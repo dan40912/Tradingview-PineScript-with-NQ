@@ -1,0 +1,1481 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>看盤考試</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#101418;--panel:#171e23;--panel2:#1d272d;--border:#303d45;--grid:#29353d;--ink:#eef2f3;--muted:#a1b0b6;--accent:#d8f77d;--on-accent:#24300b;--up:#48cea7;--down:#ff8494;--blue:#91b8fb;--violet:#c5affc;--amber:#ffc86b;--mono:"IBM Plex Mono",monospace;--shadow:0 12px 28px #0002}
+:root[data-theme=light]{color-scheme:light;--bg:#eff2ee;--panel:#fff;--panel2:#f2f5f3;--border:#ccd7d0;--grid:#e1e9e4;--ink:#152721;--muted:#516960;--accent:#d8ef92;--on-accent:#23370a;--up:#087d60;--down:#ba2c48;--blue:#275aad;--violet:#6543ad;--amber:#805000;--shadow:0 10px 28px #163d1b0b}
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]){color-scheme:light;--bg:#eff2ee;--panel:#fff;--panel2:#f2f5f3;--border:#ccd7d0;--grid:#e1e9e4;--ink:#152721;--muted:#516960;--accent:#d8ef92;--on-accent:#23370a;--up:#087d60;--down:#ba2c48;--blue:#275aad;--violet:#6543ad;--amber:#805000;--shadow:0 10px 28px #163d1b0b}}
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 "Noto Sans TC",system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button,select,input:not([type=checkbox]),textarea{min-width:0;background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:7px 10px}
+button{cursor:pointer;white-space:nowrap;font-weight:600} button:hover:not(:disabled){border-color:var(--muted)} button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{cursor:default;opacity:.45} button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+a{color:var(--blue)} h1,h2,h3,p{margin:0} h2{font-size:17px} h3{font-size:14px}
+small,.muted{color:var(--muted)} .mono,output,time{font-family:var(--mono);font-variant-numeric:tabular-nums} .pos{color:var(--up)} .neg{color:var(--down)}
+.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.wrap{max-width:1536px;margin:auto;padding:22px clamp(12px,3vw,40px) 45px}
+.mast{display:flex;justify-content:space-between;align-items:end;gap:14px;margin-bottom:16px}
+h1{font-size:clamp(29px,4vw,46px);font-weight:800;letter-spacing:-.065em;line-height:1.1;margin-bottom:7px}
+.mast p{font-size:12px;color:var(--muted)} .toolbar,.controls,.row,.chartnav{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.toolbar{padding:10px 12px;border:1px solid var(--border);border-radius:12px 12px 0 0;background:var(--panel)}
+.toolbar label{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:12px}
+.toolbar input{width:95px} .toolbar .spacer{flex:1} .toolbar select{color:var(--ink)}
+.risk{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--border);border-top:0;background:var(--panel);border-radius:0 0 12px 12px;font-size:12px}
+.risk output{margin-left:auto;white-space:nowrap} .meter{height:5px;flex:1;min-width:16px;background:var(--grid);border-radius:99px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--up);width:0} .meter i.warn{background:var(--amber)} .meter i.hot{background:var(--down)}
+.banner{padding:8px 12px;color:var(--down);border:1px solid var(--down);border-radius:8px;margin-top:8px;font-weight:700}
+.workspace{margin-top:12px;display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,315px);gap:12px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:12px;min-width:0;box-shadow:var(--shadow)}
+.charthead,.chartnav,.controls,.block,.detail{padding:10px 13px}
+.charthead{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;border-bottom:1px solid var(--border)}
+#dayTag{font-weight:700} #clock{color:var(--blue)} #quote{margin-left:auto;font-size:19px;font-weight:600}
+.chartnav{font-size:12px}.chartnav button,.chartnav summary{padding:4px 8px}
+button[aria-pressed=true]{border-color:var(--blue);color:var(--blue)}
+canvas{display:block;width:100%;height:clamp(345px,51vh,590px);touch-action:none;cursor:crosshair}
+.controls{border-top:1px solid var(--border);font-size:13px} .controls label{margin-left:auto}
+.chartarea{position:relative} #hover{position:absolute;pointer-events:none;top:5px;left:10px;max-width:calc(100% - 20px);font-size:11px;padding:5px 8px;border:1px solid var(--border);background:var(--panel);border-radius:6px;z-index:1}
+#chartMenu{position:absolute;z-index:3;background:var(--panel);padding:8px;display:grid;gap:4px;box-shadow:var(--shadow);border:1px solid var(--border);border-radius:8px}
+.layerlist{position:absolute;z-index:4;display:grid;gap:4px;background:var(--panel);padding:10px;border:1px solid var(--border);border-radius:8px}
+.side{display:grid;gap:10px;min-width:0}
+.block{display:grid;gap:8px} .block+.block{border-top:1px solid var(--border)}
+.block p{font-size:13px} .kicker{font-size:12px;font-weight:700;color:var(--muted)}
+.signal{border-left:3px solid var(--blue)} .signal.plan{border-left-color:var(--up)} .plan-order{display:grid;gap:6px;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--panel2)} .plan-order p{font-size:12px} .signal-steps{margin:0;padding-left:1.3rem;font-size:12px;color:var(--muted)} .signal-steps li+li{margin-top:3px}
+.pairs{display:grid;grid-template-columns:1fr 1fr;gap:7px} label.field{display:grid;gap:3px;font-size:12px;color:var(--muted)} label.field :is(input,select){width:100%;color:var(--ink)}
+.buy,.sell{flex:1}.buy{color:var(--up);border-color:var(--up)} .sell{color:var(--down);border-color:var(--down)}
+.trade-actions button,.logrow button{font-size:12px;padding:4px 7px}
+.log{max-height:205px;overflow:auto;display:grid;gap:5px} .logrow{display:flex;gap:7px;align-items:center;flex-wrap:wrap;font-size:12px}
+.logrow time{font-size:11px;color:var(--muted)} #positions{font-size:13px}
+#drawerOpen,#drawerClose{display:none}
+.detail{margin-top:12px} summary{cursor:pointer;font-weight:600} details[open]>summary{margin-bottom:7px}
+.levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:7px 15px;font-size:12px} .levels b{display:block}
+.review-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;margin:9px 0}
+.review-grid>article{background:var(--panel2);border-radius:8px;padding:10px} .review-grid svg{width:100%;display:block}
+#reviewCard{transform-origin:top;animation:flip .36s ease-out} @keyframes flip{from{opacity:0;transform:perspective(800px) rotateX(-18deg)}}
+.flash{animation:flash .4s ease-out}@keyframes flash{40%{color:var(--accent);transform:translateY(-2px)}}
+.table-wrap{overflow:auto;margin:5px 0 12px}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:12px} th,td{padding:7px;border-bottom:1px solid var(--border);vertical-align:top;white-space:nowrap} td:last-child{white-space:normal;min-width:125px} th{color:var(--muted)}
+textarea{width:100%;resize:vertical}
+dialog{width:min(100% - 24px,600px);max-height:86dvh;overflow:auto;color:var(--ink);background:var(--panel);border:1px solid var(--border);border-radius:13px;padding:15px}
+dialog::backdrop{background:#1119} dialog header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.strategy{border-top:1px solid var(--border);padding:9px 0}.strategy p,.strategy ul{margin:4px 0} .strategy svg{float:right;width:min(34%,136px);margin:0 0 8px 8px}
+.strategy::after{content:"";display:block;clear:both}
+#toasts{position:fixed;z-index:10;bottom:18px;right:18px;display:grid;gap:5px;pointer-events:none}
+#toasts div{background:var(--panel);color:var(--ink);border:1px solid var(--up);padding:9px 12px;border-radius:8px;box-shadow:var(--shadow)}
+footer{padding:17px 0 0;color:var(--muted);font-size:12px} footer p{margin:4px 0}
+@media(max-width:750px){
+ .wrap{padding:12px 10px 82px}.mast{align-items:start}.mast button{font-size:12px}.workspace{grid-template-columns:minmax(0,1fr)}
+ .toolbar .spacer{display:none}.toolbar label{font-size:11px}.toolbar button,.toolbar select{padding:5px 7px}
+ .charthead,.chartnav,.controls{padding:7px}.controls label{margin-left:0} #quote{font-size:15px}
+ canvas{height:345px}
+ #drawerOpen{display:block;position:fixed;z-index:4;bottom:max(10px,env(safe-area-inset-bottom));right:12px;box-shadow:var(--shadow)}
+ #drawerClose{display:inline-block;margin-left:auto}
+ #ticket{display:none;position:fixed;z-index:6;inset:auto 0 0;max-height:80dvh;overflow:auto;padding:4px 6px max(10px,env(safe-area-inset-bottom));background:var(--panel);border-radius:15px 15px 0 0}
+ #ticket[data-open=true]{display:block} #ticketShade[data-open=true]{position:fixed;inset:0;z-index:5;background:#0007}
+ #toasts{bottom:57px;max-width:calc(100% - 36px)}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<main class="wrap">
+<header class="mast">
+  <div><h1>看盤考試</h1><p>真實歷史行情：NQ 期貨 1 分K，不是模擬或隨機產生的價格</p></div>
+  <button id="btnAchievements">成就</button>
+</header>
+<section aria-label="回放設定">
+  <div class="toolbar">
+    <label>商品 <select id="instrument"><option>NQ</option><option>MNQ</option></select></label>
+    <label>每日最大停損 $ <input id="dailyLimit" type="number" min="1" step="1" value="3000"></label>
+    <label>模式 <select id="mode"><option value="free">自由交易</option><option value="blind">盲測</option><option value="quiz">猜方向小測驗</option><option value="challenge">評估挑戰</option></select></label>
+    <label>起始 <select id="start"><option value="420">07:00</option><option value="565" selected>09:25</option><option value="570">09:30</option></select></label>
+    <span class="spacer"></span><button id="btnNew">換一天</button><button id="btnSettings" aria-label="設定">⚙ 設定</button><button id="btnHelp" aria-label="快捷鍵">?</button>
+  </div>
+  <div class="risk"><strong>今日停損額度</strong><div class="meter" id="riskMeter" role="progressbar" aria-label="今日停損額度" aria-valuemin="0" aria-valuemax="100"><i></i></div><output id="riskUsed">已用 $0 / $3,000</output></div>
+  <div id="challengeStatus" class="detail card" hidden></div>
+  <div id="lockBanner" class="banner" role="status" hidden></div>
+</section>
+<section class="workspace">
+  <div class="card">
+    <div class="charthead"><span id="dayTag">正在載入交易日…</span><time id="clock"></time><output id="quote"></output></div>
+    <div class="chartnav">
+      <button data-tf="1" aria-pressed="true">1 分</button><button data-tf="5" aria-pressed="false">5 分</button><button data-tf="15" aria-pressed="false">15 分</button>
+      <button id="btnNow">回到現在</button>
+      <details><summary>圖層</summary><div id="layers" class="layerlist"></div></details>
+      <button id="btnLibrary">策略圖鑑</button>
+    </div>
+    <div class="chartarea"><canvas id="cv" aria-label="NQ 歷史 K 線與成交量"></canvas><div id="hover" class="mono" hidden></div><div id="chartMenu" hidden></div></div>
+    <div class="controls">
+      <button class="primary" id="btnPlay" disabled>▶ 播放</button><button data-step="1">+1 分</button><button data-step="5">+5 分</button>
+      <button id="btnNextSig">下一訊號</button><button id="btnEnd">看到收盤</button>
+      <label>速度 <select id="speed"><option value="1">1×</option><option value="4" selected>4×</option><option value="20">20×</option><option value="60">60×</option></select></label>
+    </div>
+  </div>
+  <aside class="side">
+    <section class="card"><div class="block"><span class="kicker">現在的狀態</span><p id="marketState">等待歷史行情</p></div><div class="block signal" id="signal"></div></section>
+    <div id="ticketShade"></div><button class="primary" id="drawerOpen">下單／部位</button>
+    <section class="card" id="ticket">
+      <div class="block" id="orderForm">
+        <div class="row"><h2>下單</h2><small id="ticketInst" class="mono"></small><button id="drawerClose">關閉</button></div>
+        <div class="pairs">
+          <label class="field">單別 <select id="orderType"><option value="market">市價</option><option value="limit">限價</option><option value="stop">停損（突破）</option></select></label>
+          <label class="field">口數 <input id="qty" type="number" min="1" step="1"></label>
+          <label class="field" id="orderPriceField" hidden>掛單價 <input id="orderPrice" type="number" min="0.25" step=".25"></label>
+          <label class="field">TP／SL 輸入 <select id="unit"><option value="points">點數</option><option value="price">價格</option></select></label>
+          <label class="field">最晚出場 <select id="end"><option value="749">12:29（計畫）</option><option value="955">15:55</option><option value="none">不限</option></select></label>
+          <label class="field">止盈 TP <input id="tp" type="number" step=".25" placeholder="不設"></label>
+          <label class="field">止損 SL <input id="sl" type="number" step=".25" placeholder="不設"></label>
+        </div>
+        <p id="riskPreview" aria-live="polite"></p><small id="ticketError" class="neg" role="status"></small>
+        <div class="row"><button id="buy" class="buy">買進 B</button><button id="sell" class="sell">賣出 S</button></div>
+      </div>
+      <div class="block">
+        <div class="row"><h2>部位與掛單</h2><output id="equity"></output></div>
+        <div id="positions"></div><div id="pending"></div>
+        <div class="row trade-actions"><button id="add">加碼</button><button id="half">減碼一半</button><button id="flatten">全部平倉 F</button><button id="reverse">反手 R</button></div>
+      </div>
+    </section>
+    <section class="card block"><h2>事件紀錄</h2><div id="log" class="log" aria-live="polite"></div></section>
+  </aside>
+</section>
+<details class="card detail" id="levelPanel"><summary>參考價位與日期</summary><div id="levels" class="levels"></div></details>
+<section id="reviewCard" class="card detail" hidden><h2>今天成績單</h2><div id="review"></div></section>
+<details class="card detail" id="journalPanel"><summary>練習紀錄</summary><div id="journal"></div></details>
+<footer><p>研究用途，不是投資建議。NQ 每點 $20、來回 $48／口。MNQ 每點 $2、來回 $4.80／口，沿用 NQ 歷史價格。淨損益＝（出場價 − 進場價）× 方向 × 點值 × 口數 − 來回成本 × 口數。</p>
+<p>資料來源為 NQ／ES 1 分K連續合約（2024-01-02～2026-11-25）。回放隨機抽樣 120 個交易日，其中 40 天為超大波動日。<a href="https://github.com/dan40912/Tradingview-PineScript-with-NQ/blob/claude/loving-cerf-pfhdfu/data/README.md">資料說明</a></p></footer>
+</main>
+<dialog id="dlg"><form id="setForm" method="dialog"><header><h2>設定</h2><button value="cancel" formnovalidate>關閉</button></header>
+<div class="pairs">
+<label class="field">每日最大停損 $ <input name="limit" type="number" min="1" step="1" required></label>
+<label class="field">預設商品 <select name="inst"><option>NQ</option><option>MNQ</option></select></label>
+<label class="field">預設口數 <input name="qty" type="number" min="1" step="1" required></label>
+<label class="field">預設起始時間 <select name="start"><option value="420">07:00</option><option value="565">09:25</option><option value="570">09:30</option></select></label>
+<label class="field">預設止盈點數 <input name="tp" type="number" min=".25" step=".25"></label>
+<label class="field">預設止損點數 <input name="sl" type="number" min=".25" step=".25"></label>
+<label class="field">預設最晚出場 <select name="end"><option value="749">12:29</option><option value="955">15:55</option><option value="none">不限</option></select></label>
+<label class="field">主題 <select name="theme"><option value="system">系統</option><option value="dark">深色</option><option value="light">淺色</option></select></label>
+</div>
+<div class="block" style="padding-inline:0">
+<label><input type="checkbox" name="pause"> 訊號時自動暫停</label>
+<label><input type="checkbox" name="oneLoss"> 虧一筆就停</label>
+<label><input type="checkbox" name="sound"> 交易音效</label>
+<label><input type="checkbox" name="hints"> 顯示快捷鍵提示</label>
+<label><input type="checkbox" name="hideDate"> 考試時隱藏日期（收盤後揭曉）</label>
+</div><button class="primary" value="save">儲存設定</button>
+</form></dialog>
+<dialog id="info"><header><h2 id="infoTitle"></h2><form method="dialog"><button>關閉</button></form></header><div id="infoBody"></div></dialog>
+<div id="toasts" aria-live="polite"></div>
+<script src="engine.js"></script>
+<script>
+(() => {
+"use strict";
+const E = window.PaperEngine;
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const fmt = (n, d = 2) => n == null || !Number.isFinite(n) ? "資料沒有" : n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const money = n => (n < 0 ? "−" : n > 0 ? "+" : "") + "$" + fmt(Math.abs(n), Number.isInteger(n) ? 0 : 2);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c]);
+const tick = p => Math.round(p * 4) / 4;
+const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
+const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };
+const defaults = { limit:3000, inst:"MNQ", qty:1, start:"565", tp:55, sl:145, end:"749", theme:"system", pause:true, oneLoss:false, sound:false, hints:true, hideDate:false };
+const settings = { ...defaults, ...read("paper.exam.settings", {}) };
+const persistSettings = () => write("paper.exam.settings", settings);
+const modes = { free:"自由交易", blind:"盲測", quiz:"猜方向小測驗", challenge:"評估挑戰" };
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const query = new URLSearchParams(location.search);
+const levelNames = { VAH:"價值區上緣 VAH", POC:"成交重心 POC", VAL:"價值區下緣 VAL", PDH:"前日高", PDL:"前日低", PDC:"前日收", ONH:"夜盤高", ONL:"夜盤低", H3:"前 3 日高", L3:"前 3 日低", H5:"前 5 日高", L5:"前 5 日低" };
+const layerGroups = { value:"價值區", prior:"前日高低收", overnight:"夜盤高低", three:"3／5 日高低", vwap:"VWAP", signals:"訊號", trades:"我的單" };
+const layers = Object.fromEntries(Object.keys(layerGroups).map(k => [k, true]));
+const levelGroup = { VAH:"value", POC:"value", VAL:"value", PDH:"prior", PDL:"prior", PDC:"prior", ONH:"overnight", ONL:"overnight", H3:"three", L3:"three", H5:"three", L5:"three" };
+let days = [], day, bars, vw, cur, mode = "free", book, timer, ended, practice, chartStart, span = 135, tf = 1;
+let events, shown, active, quiz, equityLine, reversals, session, dayStart;
+let achievementState = read("paper.exam.achievements", { unlocked:{}, done:[], clean:0, planned:0, streak:0 });
+let challenge = read("paper.exam.challenge", null);
+let journal = [], store, audioContext;
+const bar = () => bars[cur] ?? null;
+const clock = () => bar() ? bar().m + 1 : dayStart;
+const mark = () => bar()?.c ?? null;
+const dateHidden = () => settings.hideDate && !ended;
+const dateText = (td = day.td) => dateHidden() ? "日期隱藏中" : td;
+const stamp = (m, td = day.td) => dateText(td) + (m == null || m < 0 ? " · 時間資料沒有" : " " + E.hhmm(m) + " ET");
+const side = dir => dir > 0 ? "做多" : "做空";
+const label = s => s.plan ? "計畫內" : s.tier === 2 ? "藍點" : "灰點";
+const canOrder = () => day && !ended && !book.locked && mode !== "quiz";
+const roundUSD = n => Math.round(n * 100) / 100;
+const saveChallenge = () => write("paper.exam.challenge", challenge);
+
+const strategies = {
+  I2:["I2 回價值區","開盤偏離昨天的主要成交區，等價格回到區內。",[
+    "09:30 高於 VAH 只找空，低於 VAL 只找多，開在區內跳過。",
+    "要連續兩根 5 分 K 收在區內。每天最多一筆，09:58～10:02 不進場。"
+  ],"2024-01-02～2026-10-27 · 162 筆 · 止盈 61% · 平均 +$171 · 2026 平均 +$364（README，I2 v1）"],
+  前低多:["前日低破底翻","跌破前日低點後，等價格重新站上去。",[
+    "盤中低點低於前日低，5 分 K 收在前日低之上，每日第一次。",
+    "v18 進場價要在 VWAP 上方。劇烈波動與計畫日風險也可能讓這筆跳過。"
+  ],"2024-01-02～2026-10-27 · 169 筆 · 止盈 66% · 平均 +$134 · 2026 平均 −$3（README，參考點）"],
+  前高空:["前日高假突破","突破前日高點後，等價格跌回前日高下方。",[
+    "盤中高點高於前日高，5 分 K 收在前日高之下，每日第一次。",
+    "v18 進場價要在 VWAP 下方。劇烈波動與計畫日風險也可能讓這筆跳過。"
+  ],"2024-01-02～2026-10-27 · 226 筆 · 止盈 62% · 平均 +$109 · 2026 平均 +$76（README，參考點）"],
+  早盤夜低多:["早盤夜低多","美股開盤後跌破夜盤低，等收復夜盤低。",[
+    "夜盤基準是前晚 18:00～當日 09:29。5 分 K 收回，ES 同類訊號須同時或更早。",
+    "前十日振幅倍數至少 1.2。book6 另檢查 30 分鐘暴衝和計畫日風險。"
+  ],"2024-07-25～2026-11-16 · 53 筆 · 淨獲利 83.0% · 平均 +$560 · 2026 平均 +$670（v18 趨勢研究）"],
+  亞洲前低多:["亞洲前低多","亞洲盤跌破昨天美股時段的低點，再收回。",[
+    "美東 18:05～02:00 進場。5 分 K 收在前日低之上，ES 同類訊號須同時或更早。",
+    "每晚最多一筆亞洲多。美國假日跳過，book6 另檢查暴衝和計畫日風險。"
+  ],"2024-01-29～2026-11-20 · 64 筆 · 淨獲利 78.1% · 平均 +$306 · 2026 平均 +$153（v18 趨勢研究）"],
+  亞洲VAL多:["亞洲 VAL 多","亞洲盤跌到價值區下方，再收回下緣。",[
+    "美東 18:05～02:00 進場。5 分 K 收在 VAL 之上，ES 同類訊號須同時或更早。",
+    "每晚最多一筆亞洲多。美國假日跳過，book6 另檢查暴衝和計畫日風險。"
+  ],"2024-01-04～2026-11-06 · 73 筆 · 淨獲利 76.7% · 平均 +$481 · 2026 平均 +$740（v18 趨勢研究）"],
+  亞洲空:["亞洲空","亞洲盤突破前日高後跌回。",[
+    "美東 18:05～02:00 進場。5 分 K 收在前日高之下，美國假日跳過。",
+    "研究版標為觀察，未納入 book6 計畫。"
+  ]],
+  C1:["C1 開盤動能","跟隨開盤前五分鐘的強勢方向。",[
+    "09:30 開盤到 09:34 收盤的位移至少是前 10 日振幅均值的 0.15 倍。",
+    "09:35 進場。原始停損為前 10 日振幅的 0.25 倍，限制在 10～145 點。原版達 +100 點後採 100 點移動停損，無固定 TP，15:55 出場。"
+  ],"2024-01-17～2026-11-09 · 236 筆 · 淨獲利 50.8% · 平均 +$421 · 2026 平均 +$349（第二層回測，NQ 換算）"],
+  TD10:["TD10 趨勢日","10:00 找已有明顯單向趨勢的日子。",[
+    "當天沒有 C1。效率、VWAP 同側時間、EMA 斜率、DI 差、MACD 柱五項至少三張同向強票，且沒有反向強票。",
+    "10:00 開盤進場，原版 100 點固定停損、無固定 TP，15:55 出場。"
+  ],"2024-01-02～2026-11-04 · 69 筆 · 淨獲利 47.8% · 平均 +$226 · 2026 平均 −$232（第二層回測，NQ 換算）"]
+};
+const outcomeKinds = new Set(["I2","前高空","前低多","早盤夜低多"]);
+function levelDate(k) {
+  if (dateHidden()) return "日期隱藏中";
+  const source = day.sources ?? {};
+  if (k.startsWith("ON")) return source.night ? source.night[0] + " 18:00～" + source.night[1] + " 09:29 ET" : "18:00～09:29 ET · 日期資料沒有";
+  const dates = k.endsWith("3") ? source.prior3 : k.endsWith("5") ? source.prior5 : null;
+  if (k.endsWith("3") || k.endsWith("5")) return dates ? dates.join("～") : "日期資料沒有";
+  return source.prior ?? "日期資料沒有";
+}
+function signalTime(s, exit = false) {
+  const entry = s.entryET;
+  const result = s.exitET;
+  const iso = exit ? result : entry;
+  if (iso) return stamp(Number(iso.slice(11,13)) * 60 + Number(iso.slice(14,16)), iso.slice(0,10));
+  const m = exit ? s.xm : s.m;
+  return stamp(m, m < 0 && day.sources?.night ? day.sources.night[0] : day.td);
+}
+function signalKey(s) { return s.kind === "I2" ? s.dir > 0 ? "VAL" : "VAH" : ({ 前高空:"PDH", 前低多:"PDL", 早盤夜低多:"ONL", 亞洲前低多:"PDL", 亞洲VAL多:"VAL", 亞洲空:"PDH" })[s.kind]; }
+function signalEvidence(s) {
+  const location = bars.findIndex(b => b.m === s.m);
+  const prior = bars.slice(0, Math.min(cur + 1, location < 0 ? 0 : location)).filter(b => b.m >= 570);
+  const trigger = prior.at(-1);
+  const key = signalKey(s);
+  const level = day.lv[key];
+  const closing = trigger?.m === s.m - 1 ? trigger : null;
+  const details = s.evidence ?? {};
+  if (!closing || !outcomeKinds.has(s.kind)) return { key, level, details };
+  const crosses = prior.filter(b => s.dir > 0 ? b.l < level : b.h > level);
+  const extreme = crosses.reduce((a, b) => !a || (s.dir > 0 ? b.l < a.l : b.h > a.h) ? b : a, null);
+  const second = s.kind === "I2" ? prior.find(b => b.m === s.m - 6) : null;
+  return { key, level, closing, second, crossed: crosses[0], extreme, vwap: details.vwap ?? vw[location - 1], details };
+}
+function skipText(s) {
+  if (s.skip === "逆盤中趨勢") return "進場價在 VWAP 的逆向一側，未通過順勢檢查。";
+  if (s.skip.includes("再虧一筆")) return "把新單及未結部位的停損算入後，計畫日風險會超過 $3,000。";
+  if (s.skip.includes("暴衝")) return s.skip + "。波動過快，計畫跳過。";
+  if (s.skip) return s.skip;
+  if (s.tier === 2) return "第二層紙上觀察，使用獨立出場規則，未列入第一層計畫。";
+  if (s.kind === "亞洲空") return "此型態未納入第一層計畫。";
+  if (s.evidence?.esConfirmed === false) return "沒有同時或更早的 ES 同類確認，計畫跳過。";
+  return "未列入計畫。資料沒有記錄最終跳過原因。";
+}
+function signalStory(s) {
+  const e = signalEvidence(s);
+  const parts = [];
+  if (e.key) parts.push(levelNames[e.key] + " " + fmt(e.level) + "（" + levelDate(e.key) + "）。");
+  if (s.kind === "I2" && e.closing) {
+    parts.push("開盤 " + fmt(bars.find(b => b.m === 570)?.o) + " 在區外。"
+      + (e.second ? stamp(e.second.m + 1) + " 收 " + fmt(e.second.c) + "、" : "")
+      + stamp(e.closing.m + 1) + " 收 " + fmt(e.closing.c) + "，連兩根 5 分 K 收回區內。");
+  } else if (e.closing) {
+    if (e.crossed) parts.push(stamp(e.crossed.m) + (s.dir > 0 ? " 跌破，最低 " : " 突破，最高 ")
+      + fmt(s.dir > 0 ? e.extreme.l : e.extreme.h) + "（" + stamp(e.extreme.m) + "）。");
+    parts.push(stamp(e.closing.m + 1) + " 的 5 分 K 收 " + fmt(e.closing.c) + "，" + (s.dir > 0 ? "站回基準之上。" : "跌回基準之下。"));
+  } else if (s.kind === "C1" && clock() >= 575) {
+    const open = bars.find(b => b.m === 570), close = bars.find(b => b.m === 574);
+    if (open && close) parts.push("09:30 開 " + fmt(open.o) + "，09:35 收 " + fmt(close.c) + "，位移 " + fmt(close.c - open.o) + " 點，門檻 " + fmt(day.adr * .15) + " 點。");
+  } else parts.push("觸發的逐棒細節資料沒有。");
+  if (s.kind === "前高空" || s.kind === "前低多") parts.push("觸發收盤 VWAP " + fmt(e.vwap) + "。v18 以進場價同側判斷順勢。");
+  if (["亞洲前低多","亞洲VAL多","早盤夜低多"].includes(s.kind)) {
+    parts.push("ES 同步：" + (e.details.esConfirmed === true ? "通過。" : e.details.esConfirmed === false ? "未通過。" : s.plan ? "計畫入選表示通過，確認時間資料沒有。" : "資料沒有。"));
+  }
+  if (!s.plan) parts.push(skipText(s));
+  return parts;
+}
+function exitText(t, b) {
+  const at = " · " + fmt(t.exit);
+  if (t.why === "止盈" || t.why === "止損") {
+    const high = (t.dir > 0) === (t.why === "止盈");
+    return t.why + "｜" + (high ? "最高 " + fmt(b?.h) : "最低 " + fmt(b?.l)) + " 觸及 " + fmt(t.exit);
+  }
+  if (t.why === "時間到" || t.why === "收盤") return t.why + "｜以收盤價 " + fmt(t.exit) + " 平倉";
+  return t.why + at;
+}
+function historyLine(k) {
+  if (strategies[k]?.[3]) return strategies[k][3];
+  const rows = days.flatMap(d => d.sig.filter(s => s.kind === k && Number.isFinite(s.pnl)).map(s => [d.td,s.pnl]));
+  if (!rows.length) return "歷史績效資料沒有。";
+  const year = rows.filter(r => r[0].startsWith("2026"));
+  const mean = r => r.reduce((n,x) => n+x[1],0) / r.length;
+  return rows[0][0] + "～" + rows.at(-1)[0] + " · " + rows.length + " 筆 · 淨獲利 "
+    + fmt(100 * rows.filter(r => r[1] > 0).length / rows.length, 1) + "% · 平均 " + money(Math.round(mean(rows)))
+    + (year.length ? " · 2026 平均 " + money(Math.round(mean(year))) : "") + "（120 日回放抽樣，原訊號規格）";
+}
+function diagram(kind) {
+  const long = !["前高空","亞洲空"].includes(kind);
+  const path = long ? "M5 27L21 34L38 63L54 45L69 37L93 23" : "M5 49L21 42L38 13L54 31L69 39L93 53";
+  return '<svg viewBox="0 0 120 77" role="img" aria-label="價值區、突破、收回與進出場示意"><path d="M0 29h120v19H0z" fill="var(--grid)"/><path d="' + path
+    + '" fill="none" stroke="var(--blue)" stroke-width="2"/><rect x="70" y="' + (long ? 18 : 42) + '" width="42" height="13" fill="none" stroke="var(--up)"/><rect x="70" y="'
+    + (long ? 42 : 18) + '" width="42" height="15" fill="none" stroke="var(--down)"/><text x="96" y="' + (long ? 28 : 52)
+    + '" fill="var(--up)" font-size="8">TP</text><text x="96" y="' + (long ? 53 : 29)
+    + '" fill="var(--down)" font-size="8">SL</text><circle cx="69" cy="' + (long ? 37 : 39) + '" r="4" fill="var(--amber)"/><path d="M71 32l7 6-7 6" fill="none" stroke="var(--amber)"/></svg>';
+}
+function library() {
+  info("策略圖鑑", '<p><b>計畫內</b>＝第一層入選。<b>灰點</b>＝觀察或未通過過濾。<b>藍點</b>＝第二層紙上研究。</p>'
+    + '<p>日盤計畫 09:35～11:30 進場，同棒先算止損。+55／−145 來自根 README 的歷史回測配置。NQ 一口扣成本後為 +$1,052／−$2,948，大約連贏 3 次才補得回一次止損。</p>'
+    + Object.entries(strategies).map(([k,s]) => {
+      const exit = k.startsWith("亞洲") ? "觀察訊號，原樣本用 +55／−145，02:59 ET 時間出場。" : outcomeKinds.has(k)
+        ? "+55／−145，停損固定。12:29 ET 以該棒收盤平倉。" : "獨立紙上出場規格如上。";
+      return '<article class="strategy">' + diagram(k) + '<h3>' + s[0] + '</h3><p>' + s[1] + '</p><ul>'
+        + s[2].map(t => "<li>" + t + "</li>").join("") + '</ul><p>訊號確認後，下一根 1 分 K 開盤價進場。' + exit
+        + '</p><p class="muted">' + historyLine(k) + '</p></article>';
+    }).join(""));
+}
+
+function initDay(d, again = false) {
+  stop();
+  day = d;
+  bars = E.decode(d);
+  dayStart = Number($("#start").value);
+  cur = bars.findIndex(b => b.m >= dayStart) - 1;
+  if (cur < -1) cur = bars.length - 1;
+  ended = false;
+  practice = again;
+  chartStart = null;
+  book = E.createBook();
+  events = [];
+  shown = new Set();
+  active = null;
+  quiz = { total:0, correct:0, question:null, answer:null, backlog:[] };
+  equityLine = [];
+  reversals = [];
+  session = null;
+  let pv = 0, volume = 0;
+  vw = bars.map(b => {
+    if (b.m < 570) return null;
+    pv += (b.h + b.l + b.c) / 3 * b.v;
+    volume += b.v;
+    return volume ? pv / volume : null;
+  });
+  for (const s of d.sig) {
+    if (signalMinute(s) >= dayStart) continue;
+    if (mode === "quiz") quiz.backlog.push(s);
+    else shown.add(s);
+  }
+  quiz.backlog.sort((a,b) => signalMinute(a) - signalMinute(b));
+  $("#reviewCard").hidden = true;
+  $("#ticketError").textContent = "";
+  $("#chartMenu").hidden = true;
+  setTicket();
+  render();
+}
+function signalMinute(s) { return s.entryET && s.entryET.slice(0,10) !== day.td ? -1 : s.m; }
+function choose() {
+  if (!days.length) return;
+  if (mode === "challenge") {
+    if (!challenge || challenge.status !== "active") {
+      const pool = [...days];
+      const dates = [];
+      while (dates.length < 10) dates.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0].td);
+      challenge = { dates, count:0, total:0, peak:0, drawdown:0, status:"active", limit:settings.limit };
+      saveChallenge();
+    }
+    initDay(days.find(d => d.td === challenge.dates[challenge.count]));
+    return;
+  }
+  const fixed = query.get("date");
+  const pool = days.filter(d => d !== day);
+  initDay(days.find(d => d.td === fixed) ?? pool[Math.floor(Math.random() * pool.length)] ?? days[0]);
+}
+function stop() {
+  clearInterval(timer);
+  timer = null;
+  $("#btnPlay").textContent = "▶ 播放";
+}
+function play() {
+  if (!day || ended || quiz.question) return;
+  if (timer) { stop(); return; }
+  $("#btnPlay").textContent = "❚❚ 暫停";
+  timer = setInterval(() => advance(1), 1000 / Number($("#speed").value));
+}
+function log(text, m = clock(), cls = "") {
+  events.unshift({ text, m, cls });
+}
+function tradeFeedback(records) {
+  const changed = records.some(x => x.kind === "fill" || x.kind === "exit");
+  for (const e of records) {
+    if (e.kind === "fill") log(e.t.inst + " " + side(e.t.dir) + " ×" + e.t.qty + " 成交 " + fmt(e.t.entry), e.t.entryM, "pos");
+    if (e.kind === "exit") log(e.t.inst + " ×" + e.t.qty + " " + exitText(e.t,e.bar) + " · " + money(e.t.pnl), e.t.exitM, e.t.pnl >= 0 ? "pos" : "neg");
+    if (e.kind === "lock") log(e.why + "，已全部平倉並取消掛單。", e.m, "neg");
+    if (e.kind === "cancel") log("掛單到期取消。");
+  }
+  if (!changed) return;
+  for (const node of [$("#equity"),$("#quote")]) {
+    node.classList.remove("flash");
+    if (!reduced.matches) requestAnimationFrame(() => node.classList.add("flash"));
+  }
+  if (settings.sound) sound(records.some(x => x.t?.why === "止損") ? 280 : 560);
+}
+function sound(freq) {
+  if (!audioContext || audioContext.state !== "running") return;
+  const osc = audioContext.createOscillator(), gain = audioContext.createGain();
+  osc.type = "sine";
+  osc.frequency.value = freq;
+  gain.gain.value = .04;
+  gain.gain.exponentialRampToValueAtTime(.001, audioContext.currentTime + .12);
+  osc.connect(gain).connect(audioContext.destination);
+  osc.start();
+  osc.stop(audioContext.currentTime + .13);
+}
+function quizQuestion() {
+  const next = quiz.backlog.shift();
+  if (!next) return false;
+  stop();
+  quiz.question = next;
+  quiz.answer = null;
+  active = next;
+  return true;
+}
+function arrive(quiet) {
+  if (mode === "blind" || book.locked) return false;
+  const reached = day.sig.filter(s => signalMinute(s) >= dayStart && s.m <= clock() && !shown.has(s));
+  for (const s of reached) {
+    shown.add(s);
+    if (mode === "quiz") quiz.backlog.push(s);
+    else log(label(s) + " · " + strategies[s.kind]?.[0], s.m);
+  }
+  if (mode === "quiz") return quizQuestion();
+  if (!reached.length) return false;
+  active = reached[0];
+  if (!quiet && settings.pause) stop();
+  return !quiet && settings.pause;
+}
+function currentLimit() { return mode === "challenge" && challenge?.status === "active" && !practice ? challenge.limit : settings.limit; }
+function riskCheck() {
+  if (!day || ended || !bar()) return;
+  const records = [];
+  E.enforceLimit(book, bar(), currentLimit(), settings.oneLoss, records);
+  tradeFeedback(records);
+}
+function advance(n, quiet = false) {
+  if (!day || ended || quiz.question) return;
+  if (mode === "quiz" && quiz.backlog.length && quizQuestion()) { render(); return; }
+  const target = Math.min(cur + n, bars.length - 1);
+  while (cur < target) {
+    cur++;
+    tradeFeedback(E.advanceBook(book, bar(), { limit:currentLimit(), oneLoss:settings.oneLoss }));
+    equityLine.push([bar().m, E.equity(book, bar().c)]);
+    trackChallenge(equityLine.at(-1)[1]);
+    if (arrive(quiet)) break;
+  }
+  if (cur === bars.length - 1 && !quiz.question) finish();
+  render();
+}
+function answer(dir) {
+  const s = quiz.question;
+  if (!s) return;
+  const expected = s.plan ? s.dir : 0;
+  quiz.total++;
+  if (dir === expected) quiz.correct++;
+  quiz.question = null;
+  const recordedExit = s.xm;
+  if (recordedExit != null && signalMinute(s) >= dayStart) {
+    while (cur < bars.length - 1 && (bar()?.m ?? dayStart - 1) < recordedExit) {
+      cur++;
+      const reached = day.sig.filter(t => signalMinute(t) >= dayStart && t.m <= clock() && !shown.has(t));
+      reached.forEach(t => { shown.add(t); quiz.backlog.push(t); });
+    }
+  }
+  quiz.answer = { s, correct:dir === expected, expected };
+  active = s;
+  render();
+}
+function nextSignal() {
+  if (!day || ended || mode === "blind" || quiz.question) return;
+  stop();
+  chartStart = null;
+  const next = day.sig.filter(s => s.m >= dayStart && s.m >= clock() && !shown.has(s)).sort((a,b) => a.m - b.m)[0];
+  if (mode === "quiz" && quiz.backlog.length) { quizQuestion(); render(); return; }
+  if (!next) { log("今天後面沒有訊號了。"); render(); return; }
+  const i = bars.findIndex(b => b.m + 1 >= next.m);
+  if (i > cur) advance(i - cur);
+  else { arrive(false); render(); }
+}
+
+
+function ticketValue(id) {
+  const input = $(id);
+  if (input.validity.badInput || input.value === "") return null;
+  return Number(input.value);
+}
+function ticket() {
+  return { inst:$("#instrument").value, qty:ticketValue("#qty"), type:$("#orderType").value,
+    price:ticketValue("#orderPrice"), unit:$("#unit").value, tp:ticketValue("#tp"), sl:ticketValue("#sl"),
+    tEnd:$("#end").value === "none" ? 1440 : Number($("#end").value) };
+}
+function setTicket() {
+  $("#instrument").value = settings.inst;
+  $("#qty").value = settings.qty;
+  $("#tp").value = settings.tp ?? "";
+  $("#sl").value = settings.sl ?? "";
+  $("#unit").value = "points";
+  $("#orderType").value = "market";
+  $("#orderPrice").value = "";
+  $("#end").value = settings.end;
+}
+function validate(q, dir) {
+  if (!Number.isSafeInteger(q.qty) || q.qty <= 0) return "口數需為正整數。";
+  if (q.type !== "market" && !(q.price > 0 && Number.isInteger(q.price * 4))) return "請輸入有效掛單價，最小跳動 0.25 點。";
+  if (q.tEnd < clock()) return "已過最晚出場時間，請調整設定。";
+  for (const field of ["tp","sl"]) {
+    const v = q[field];
+    if (q[field] == null) continue;
+    if (!(v > 0 && Number.isInteger(v * 4))) return "TP／SL 須為正數，最小跳動 0.25 點。";
+    const ref = q.type === "market" ? mark() : q.price;
+    if (q.unit === "price" && ref != null && (v-ref)*dir*(field === "tp" ? 1 : -1) <= 0) {
+      return field.toUpperCase() + " 價格方向與目前參考價不符。";
+    }
+  }
+  return "";
+}
+function place(dir, override = {}, source = "自選") {
+  if (!canOrder()) return;
+  const q = { ...ticket(), ...override, dir, source, submitted:clock() };
+  const problem = validate(q, dir);
+  $("#ticketError").textContent = problem;
+  if (problem) return;
+  if (!E.submit(book,q)) { $("#ticketError").textContent = "部位操作待成交，請先前進一分鐘。"; return; }
+  log(q.inst + " " + side(dir) + " ×" + q.qty + " · " + ({market:"下根開盤",limit:"限價 " + fmt(q.price),stop:"停損觸發 " + fmt(q.price)})[q.type]);
+  render();
+}
+function action(kind) {
+  if (!canOrder() || book.action) return;
+  if (kind === "flat" && !book.open.length && book.orders.length) {
+    book.orders = [];
+    log("全部掛單已取消。");
+    render();
+    return;
+  }
+  if (!book.open.length) return;
+  const q = { ...ticket(), type:"market" };
+  const ps = E.positions(book);
+  if (kind === "reverse") {
+    if (ps.length !== 1) { $("#ticketError").textContent = "反手適用於單一商品與方向。混合部位可先平倉。"; return; }
+    const problem = validate({ ...q, qty:ps[0].qty }, -ps[0].dir);
+    if (problem) { $("#ticketError").textContent = problem; return; }
+    reversals.push(clock());
+  }
+  if (kind === "half" && !ps.some(p => p.qty >= 2)) return;
+  $("#ticketError").textContent = "";
+  if (kind !== "half") book.orders = [];
+  book.action = { kind, ticket:q, label:({ half:"減碼", flat:"手動平倉", reverse:"反手平倉" })[kind] };
+  log(book.action.label + "，於下一根開盤執行。");
+  render();
+}
+function renderTicket() {
+  const q = ticket();
+  const enabled = canOrder();
+  const pendingAction = book.action != null;
+  const product = E.instruments[q.inst];
+  $("#ticketInst").textContent = q.inst + " · $" + product.point + "／點";
+  $("#orderPriceField").hidden = q.type === "market";
+  const quote = q.type === "market" ? mark() : q.price;
+  const value = (dir, field) => {
+    const v = q[field];
+    if (v == null) return field === "sl" ? "無止損" : "無止盈";
+    if (q.unit === "price" && quote == null) return "等待參考價";
+    const pts = q.unit === "points" ? v * (field === "tp" ? 1 : -1) : (v - quote) * dir;
+    return money(roundUSD((pts * product.point - product.cost) * q.qty));
+  };
+  const split = q.unit === "price" && (q.sl != null || q.tp != null);
+  const preview = dir => "止損 " + value(dir,"sl") + "／止盈 " + value(dir,"tp");
+  $("#riskPreview").textContent = (split ? "多 " + preview(1) + " · 空 " + preview(-1) : preview(1))
+    + "（含成本）" + (q.sl == null ? " · 無止損，風險無上限" : "");
+  $("#riskPreview").classList.toggle("neg", q.sl == null);
+  $("#buy").textContent = settings.hints ? "買進 B" : "買進";
+  $("#sell").textContent = settings.hints ? "賣出 S" : "賣出";
+  $("#flatten").textContent = settings.hints ? "全部平倉 F" : "全部平倉";
+  $("#reverse").textContent = settings.hints ? "反手 R" : "反手";
+  $("#equity").textContent = money(roundUSD(E.equity(book,mark())));
+  $("#equity").classList.toggle("neg", E.equity(book,mark()) < 0);
+  $("#equity").classList.toggle("pos", E.equity(book,mark()) > 0);
+  for (const item of $$("#orderForm input,#orderForm select,#buy,#sell")) item.disabled = !enabled || pendingAction;
+  const positions = E.positions(book);
+  $("#positions").innerHTML = positions.map(p => {
+    const lots = book.open.filter(t => t.inst === p.inst && t.dir === p.dir);
+    const brackets = lots.map(t => '<small>' + stamp(t.entryM) + ' · ×' + t.qty + ' · SL '
+      + (t.sl == null ? "未設" : fmt(t.sl)) + ' · TP ' + (t.tp == null ? "未設" : fmt(t.tp)) + '</small>').join("<br>");
+    return '<div><b>' + p.inst + ' ' + side(p.dir) + ' ×' + p.qty + '</b> · 均價 ' + fmt(p.average) + '<br>' + brackets + '</div>';
+  }).join("") || '<small>目前空手</small>';
+  $("#pending").innerHTML = book.orders.map(o => '<div class="logrow"><time>' + stamp(o.submitted) + '</time><span>'
+    + o.inst + ' ' + side(o.dir) + ' ×' + o.qty + ' · ' + (o.type === "market" ? "下根開盤" : fmt(o.price))
+    + '</span><button data-cancel="' + o.id + '">取消</button></div>').join("");
+  $("#add").disabled = !enabled || pendingAction || positions.length !== 1;
+  $("#half").disabled = !enabled || pendingAction || !positions.some(p => p.qty >= 2);
+  $("#flatten").disabled = !enabled || pendingAction || !(book.open.length || book.orders.length);
+  $("#reverse").disabled = !enabled || pendingAction || positions.length !== 1;
+}
+function renderSignal() {
+  const target = $("#signal");
+  const s = active;
+  target.hidden = mode === "blind" && !ended;
+  target.classList.toggle("plan", Boolean(s?.plan));
+  if (target.hidden) { target.replaceChildren(); return; }
+  if (quiz.question) {
+    const q = quiz.question, e = signalEvidence(q);
+    const prompt = e.key ? levelNames[e.key] + " " + fmt(e.level) + "（" + levelDate(e.key) + "）" : "請用已出現的行情判斷。";
+    target.innerHTML = '<small class="mono">' + signalTime(q) + '</small><h2>' + (strategies[q.kind]?.[0] ?? q.kind)
+      + '</h2><p>' + prompt + '</p><p>這個訊號你會怎麼做？</p><div class="row"><button data-answer="1">做多</button><button data-answer="-1">做空</button><button data-answer="0">不做</button></div><small>目前答對 ' + quiz.correct + '／' + quiz.total + '</small>';
+    return;
+  }
+  if (!s) {
+    target.innerHTML = mode === "quiz" ? "<h2>猜方向</h2><p>每個訊號會停一下，選做多、做空或不做。</p>"
+      : "<h2>訊號解說</h2><p>回放到訊號時，這裡會顯示實際價位和觸發原因。</p>";
+    return;
+  }
+  const observed = ended || s.m < dayStart || (bar()?.m ?? -1) >= s.m;
+  const exited = ended || (s.xm != null && (s.m < dayStart || (bar()?.m ?? -1) >= s.xm));
+  const follow = s.plan && s.m === clock() && canOrder();
+  const story = '<ol class="signal-steps">' + signalStory(s).map(p => '<li>' + esc(p) + '</li>').join("") + '</ol>';
+  const q = ticket();
+  const product = E.instruments[q.inst];
+  const queued = book.orders.some(o => o.signal === day.sig.indexOf(s));
+  const planRisk = follow && q.qty > 0 ? '<div class="plan-order"><p><b>' + q.inst + ' ×' + q.qty
+    + ' · 下一根開盤</b><br>止盈 +55 點 ' + money(roundUSD((55*product.point-product.cost)*q.qty))
+    + ' · 止損 −145 點 ' + money(roundUSD((-145*product.point-product.cost)*q.qty))
+    + '（含成本）<br>未觸價則 12:29 ET 平倉</p><button class="primary" id="btnFollow"'
+    + (queued ? ' disabled>已排入計畫單 · 前進 1 分' : '>照計畫送市價單') + '</button></div>' : "";
+  const sameMinute = mode === "quiz" ? [] : [...shown].filter(item => item.m === s.m && item.m >= 420);
+  const links = sameMinute.length > 1 ? '<div class="row">' + sameMinute.map(item =>
+    '<button data-signal="' + day.sig.indexOf(item) + '" aria-pressed="' + (item === s) + '">'
+      + esc(item.kind) + '</button>').join("") + '</div>' : "";
+  const preview = observed ? "下一根開盤 " + fmt(s.entry)
+    + (s.tp != null ? " · TP " + fmt(s.tp) + "（+55）" : "")
+    + (s.sl != null ? " · SL " + fmt(s.sl) + "（−145）" : "")
+    : "實際進場價在下一根開盤揭曉。";
+  const result = exited && s.exit != null ? '<p><b>' + signalTime(s,true) + '</b> · ' + esc(exitText(s,bars.find(b => b.m === s.xm))) + ' · ' + money(roundUSD(s.pnl)) + '（原 v18 NQ 口徑）</p>' : "";
+  const answerText = quiz.answer?.s === s ? '<p><b>' + (quiz.answer.correct ? "答對" : "答錯") + '</b> · 計畫判定 ' + (quiz.answer.expected ? side(quiz.answer.expected) : "不做") + ' · ' + quiz.correct + '/' + quiz.total + '</p>' : "";
+  target.innerHTML = '<small class="mono">' + signalTime(s) + ' · ' + label(s) + '</small><h2>'
+    + esc(strategies[s.kind]?.[0] ?? s.kind) + ' · ' + side(s.dir) + '</h2>' + links + answerText + story
+    + '<p>' + preview + '</p>' + result + planRisk
+    + '<details><summary>歷史表現</summary><small>' + historyLine(s.kind) + '</small></details>';
+}
+function marketStatus() {
+  if (ended) return "回放結束，交易日與訊號已揭曉。";
+  if (book.locked) return "交易已鎖定，可以繼續回放到收盤。";
+  if (mode === "blind") return "盲測中，收盤後顯示計畫訊號。";
+  if (clock() > 690) return "已過 11:30 ET，日盤計畫不再進場。";
+  const open = bars.find(b => b.m === 570);
+  if (!open || (bar()?.m ?? -1) < 570) return "等待 09:30 開盤。前日價值區 " + fmt(day.lv.VAL) + "～" + fmt(day.lv.VAH) + "（" + levelDate("VAH") + "）。";
+  if (open.o > day.lv.VAH) return "開在 VAH " + fmt(day.lv.VAH) + " 之上 → I2 等連續兩根 5 分 K 收回區內才考慮空。";
+  if (open.o < day.lv.VAL) return "開在 VAL " + fmt(day.lv.VAL) + " 之下 → I2 等連續兩根 5 分 K 收回區內才考慮多。";
+  return "開在價值區 " + fmt(day.lv.VAL) + "～" + fmt(day.lv.VAH) + " 內，I2 今天跳過。";
+}
+function render() {
+  if (!day) return;
+  const week = "日一二三四五六"[new Date(day.td + "T00:00:00Z").getUTCDay()];
+  $("#dayTag").textContent = dateHidden() ? "日期隱藏中" : day.td + "（週" + week + "） · " + (day.contract || "連續合約");
+  $("#clock").textContent = E.hhmm(clock()) + " ET";
+  $("#quote").textContent = mark() == null ? "—" : fmt(mark());
+  $("#marketState").textContent = marketStatus();
+  $("#btnPlay").disabled = ended || Boolean(quiz.question);
+  $$("[data-step]").forEach(b => b.disabled = ended || Boolean(quiz.question));
+  $("#btnNextSig").disabled = ended || !!book.locked || mode === "blind" || Boolean(quiz.question);
+  $("#btnEnd").disabled = ended || Boolean(quiz.question);
+  $("#btnNew").disabled = mode === "challenge" && !ended && challenge?.status === "active";
+  $("#start").disabled = mode === "challenge" && !ended && (cur >= 0 && clock() > dayStart);
+  $("#dailyLimit").disabled = mode === "challenge" && challenge?.status === "active";
+  const limit = book.locked?.limit ?? currentLimit();
+  const used = Math.max(0,-E.equity(book,mark()));
+  const ratio = used / limit;
+  const meter = $("#riskMeter");
+  meter.setAttribute("aria-valuenow", Math.min(100,Math.round(ratio * 100)));
+  meter.firstElementChild.style.width = Math.min(100,ratio * 100) + "%";
+  meter.firstElementChild.className = ratio > .8 ? "hot" : ratio > .5 ? "warn" : "";
+  $("#riskUsed").textContent = "已用 " + money(roundUSD(used)).replace("+","") + " / " + money(limit).replace("+","");
+  $("#lockBanner").hidden = !book.locked;
+  if (book.locked) $("#lockBanner").textContent = book.locked.why === "每日最大停損"
+    ? "今天觸及最大停損 " + money(-book.locked.limit) + "，已全部平倉並取消掛單。"
+    : book.locked.why + "，已全部平倉並取消掛單。";
+  $("#log").innerHTML = events.slice(0,40).map(e => '<div class="logrow"><time>' + stamp(e.m) + '</time><span class="' + e.cls + '">' + esc(e.text) + '</span></div>').join("") || "<small>尚無事件</small>";
+  $("#levels").innerHTML = Object.keys(levelNames).map(k => '<div><b>' + levelNames[k] + ' ' + fmt(day.lv[k]) + '</b><small>' + levelDate(k) + '</small></div>').join("");
+  renderSignal();
+  renderTicket();
+  renderChallenge();
+  draw();
+  saveChallengeDay();
+}
+
+
+const badges = {
+  firstTP:["第一個止盈","任一實戰模式用 TP 出場", r => r.trades.some(t => t.why === "止盈")],
+  fivePlan:["有計畫地做","5 個不同交易日成交計畫內訊號", () => achievementState.planned >= 5],
+  blindWin:["盲測獲利","盲測淨損益為正", r => r.mode === "blind" && r.pnl > 0],
+  ace:["滿分方向","猜方向一天全對（至少一題）", r => r.mode === "quiz" && r.quiz.total > 0 && r.quiz.total === r.quiz.correct],
+  tenClean:["守住十天","10 個不同、有成交且未觸及停損額度的交易日", () => achievementState.clean >= 10],
+  funded:["挑戰通過","完成並通過十日評估挑戰", () => challenge?.status === "passed"],
+  highI2:["巨浪回區","在超大波動日做一筆計畫內 I2", r => r.vm >= 1.8 && r.trades.some(t => t.plan === "I2")],
+  firstDay:["第一張成績單","完成任一回放日", () => true],
+  good:["紀律 A","有成交且今日評分 A", r => r.trades.length && r.grade === "A"],
+  streak3:["三日連續","連續三個不同交易日守規則", () => achievementState.streak >= 3],
+  both:["多空都練","同日做過多單與空單", r => new Set(r.trades.map(t => t.dir)).size === 2],
+  flatEarly:["準時離場","曾在 12:29 依計畫出場", r => r.trades.some(t => t.exitM === 749 && t.why === "時間到")],
+  mix:["大小都會","同日使用 NQ 和 MNQ", r => new Set(r.trades.map(t => t.inst)).size === 2],
+};
+function trackChallenge(pnl) {
+  if (mode !== "challenge" || practice || challenge.status !== "active") return;
+  const running = challenge.total + pnl;
+  challenge.peak = Math.max(challenge.peak,running);
+  challenge.drawdown = Math.max(challenge.drawdown, challenge.peak - running);
+  if (book.locked?.why === "每日最大停損") challenge.failure ??= "觸及每日停損";
+  if (challenge.drawdown > 4500) {
+    challenge.failure ??= "總回撤超過 $4,500";
+    if (!book.locked) {
+      book.locked = { limit:challenge.limit,m:bar().m,why:"挑戰回撤超限" };
+      tradeFeedback(E.closeAll(book,bar().c,bar(),book.locked.why));
+      log(book.locked.why + "，已全部平倉並取消掛單。",bar().m,"neg");
+    }
+  }
+}
+function saveChallengeDay() {
+  if (mode !== "challenge" || practice || ended || challenge?.status !== "active") return;
+  challenge.resume = { td:day.td, cur, dayStart, book, events, equityLine, reversals,
+    shown:day.sig.map((s,i) => shown.has(s) ? i : -1).filter(i => i >= 0), active:day.sig.indexOf(active) };
+  saveChallenge();
+}
+function resumeChallenge() {
+  const r = challenge?.resume;
+  const d = days.find(x => x.td === r?.td);
+  if (!d || challenge.status !== "active") { choose(); return; }
+  // Suspend writes from initDay until the stored position book is restored.
+  const old = challenge;
+  challenge = { ...old, status:"restoring" };
+  $("#start").value = String(r.dayStart);
+  initDay(d);
+  challenge = old;
+  ({ cur, dayStart, book, events, equityLine, reversals } = r);
+  shown = new Set(r.shown.map(i => day.sig[i]));
+  active = day.sig[r.active] ?? null;
+  render();
+}
+function renderChallenge() {
+  const el = $("#challengeStatus");
+  el.hidden = mode !== "challenge" || !challenge;
+  if (el.hidden) return;
+  const pnl = ended ? 0 : E.equity(book,mark());
+  const status = challenge.status;
+  const running = challenge.total + pnl;
+  const result = status === "passed" ? "通過" : status === "failed" || challenge.failure ? "失敗｜" + (challenge.failure ?? "十天內未達 +$3,000") : "進行中";
+  el.innerHTML = '<div class="row"><b>評估挑戰 · ' + esc(result) + '</b><span>剩 ' + (10 - challenge.count)
+    + ' 天 · 累計 ' + money(roundUSD(running)) + '／+$3,000 · 最大回撤 '
+    + money(roundUSD(challenge.drawdown)).replace("+","") + '／$4,500 · 日停損 '
+    + money(challenge.limit).replace("+","") + '</span></div><progress aria-label="挑戰收益進度" max="3000" value="'
+    + clamp(running,0,3000) + '"></progress>'
+    + (ended && status === "active" ? ' <button id="btnChallengeNext">挑戰下一天</button>' : "");
+}
+function discipline(trades) {
+  const unique = Array.from(new Map(trades.map(t => [t.id,t])).values());
+  const reasons = [];
+  const count = (n, desc, pts) => { if (n) reasons.push([desc + "（" + n + " 筆）",pts]); };
+  count(unique.filter(t => t.initialSL == null).length, "下單時缺少止損", 25);
+  count(unique.filter(t => t.initialSL != null && (Math.abs(t.entry - t.initialSL) * E.instruments[t.inst].point + E.instruments[t.inst].cost) * (t.filledQty ?? t.qty) > currentLimit() / 3).length, "單筆初始風險超過日停損的 1/3", 15);
+  if (book.locked?.why === "每日最大停損") reasons.push(["觸及每日最大停損",30]);
+  if (reversals.some((m,i) => i >= 2 && m - reversals[i-2] <= 5)) reasons.push(["5 分鐘內反手 3 次",20]);
+  const hasPlan = unique.some(t => t.plan);
+  if (mode !== "quiz" && day.sig.some(s => s.plan && s.m >= dayStart) && !hasPlan) reasons.push(["未成交計畫內訊號",10]);
+  const score = Math.max(0,100 - reasons.reduce((n,r) => n+r[1],0));
+  const grade = score >= 90 ? "A" : score >= 80 ? "B" : score >= 70 ? "C" : score >= 60 ? "D" : "F";
+  return { reasons, score, grade, hasPlan };
+}
+function classification(t) {
+  const i = bars.findIndex(b => b.m === t.entryM);
+  const prev = bars.find(b => b.m === t.entryM - 5);
+  const priorVWAP = vw[i-1];
+  const mid = (day.lv.VAH + day.lv.VAL) / 2;
+  const items = [];
+  // The 25-point chase threshold and central half of the value area are review heuristics.
+  if (prev && (t.entry - prev.o) * t.dir > 25) items.push("追高殺低：進場前 5 分鐘已同向超過 25 點，試著等回測。");
+  if (t.initialSL == null) items.push("無初始止損：送單前先決定可承受的出場價。");
+  if (priorVWAP != null && (t.entry - priorVWAP) * t.dir < 0) items.push("逆 VWAP：先檢查這筆有沒有逆勢進場的理由。");
+  if (t.entryM < 575 || t.entryM > 690) items.push("計畫時段外：留意風險及流動性是否不同。");
+  if (Math.abs(t.entry-mid) <= (day.lv.VAH-day.lv.VAL)/4) items.push("價值區中央：可以先觀察價格在區緣的反應。");
+  return items;
+}
+const pointStrategy = (t, tEnd) => ({ ...t, tp:t.entry + t.dir * 55, sl:t.entry - t.dir * 145, tEnd });
+function simulate(t, keepBrackets) {
+  if (!keepBrackets && t.entryM > 749) return null;
+  const spec = keepBrackets ? pointStrategy(t,t.tEnd) : { ...t,tp:null,sl:null,tEnd:749 };
+  const order = { ...spec, exit:undefined, exitM:undefined, pnl:undefined };
+  return E.runTrade(day,order);
+}
+function planMark(s, b) {
+  if (s.m < 420) return s.xm <= b.m ? s.pnl ?? 0 : 0;
+  if (s.m > b.m) return 0;
+  if (s.xm != null && s.xm <= b.m && Number.isFinite(s.pnl)) return s.pnl;
+  return E.pnlUSD({ dir:s.dir, qty:1, entry:s.entry, exit:b.c }, "NQ");
+}
+function reviewCurve() {
+  const base = day.sig.filter(s => s.plan);
+  const source = equityLine.map(([m, a]) => [m,a,base.reduce((sum,s) => sum + planMark(s,bars.find(b => b.m === m)),0)]);
+  if (!source.length) return "<small>權益資料沒有。</small>";
+  const ys = source.flatMap(r => r.slice(1));
+  const lo = Math.min(0,...ys), hi = Math.max(1,...ys);
+  const from = source[0][0], dt = Math.max(1,source.at(-1)[0]-from);
+  const path = i => source.map(r => (6 + 298*(r[0]-from)/dt).toFixed(1) + "," + (79 - 72*(r[i]-lo)/(hi-lo)).toFixed(1)).join(" ");
+  return '<svg viewBox="0 0 310 86" aria-label="當日權益曲線"><polyline points="' + path(1)
+    + '" fill="none" stroke="var(--up)" stroke-width="1.5"/><polyline points="' + path(2) + '" fill="none" stroke="var(--blue)" stroke-width="1.5"/></svg>'
+    + '<small class="pos">你的權益</small> · <small style="color:var(--blue)">v18 計畫（1 口 NQ 含亞洲盤）</small>';
+}
+function finish() {
+  if (ended) return;
+  stop();
+  tradeFeedback(E.closeAll(book,bar().c,bar(),"收盤"));
+  const pnl = roundUSD(E.equity(book,mark()));
+  equityLine.push([bar().m,pnl]);
+  trackChallenge(pnl);
+  for (const t of book.closed) {
+    t.plan = day.sig.find(s => s.plan && s.dir === t.dir && s.m === t.entryM)?.kind ?? "";
+    t.faults = classification(t);
+  }
+  if (mode === "challenge" && !practice && challenge.status === "active") {
+    challenge.total = roundUSD(challenge.total + pnl);
+    challenge.count++;
+    if (challenge.failure) challenge.status = "failed";
+    else if (challenge.count === 10) challenge.status = challenge.total >= 3000 ? "passed" : "failed";
+    challenge.resume = null;
+    saveChallenge();
+  }
+  ended = true;
+  if (mode === "blind") active = day.sig.find(s => s.plan) ?? day.sig[0];
+  const dates = new Set(book.closed.map(t => t.inst));
+  const results = discipline(book.closed);
+  const score = mode === "quiz" ? null : results.score;
+  const grade = mode === "quiz" ? "—" : results.grade;
+  session = { id:String(Date.now()) + "-" + day.td, at:Date.now(), td:day.td, m:clock(), inst:[...dates].join("／") || ticket().inst, mode,
+    score, grade, reasons:results.reasons, pnl, trades:book.closed, vm:day.vm,
+    quiz:{ total:quiz.total,correct:quiz.correct }, note:"" };
+  if (!practice) updateAchievements(session,results.hasPlan);
+  renderReview();
+}
+function updateAchievements(record, hasPlan) {
+  const { td } = record;
+  const first = !achievementState.done.includes(td) && record.trades.length > 0;
+  if (first) {
+    achievementState.done.push(td);
+    if (book.locked?.why !== "每日最大停損") achievementState.clean++;
+    if (hasPlan) achievementState.planned++;
+    achievementState.streak = record.score >= 90 && !book.locked ? achievementState.streak + 1 : 0;
+  }
+  const { unlocked } = achievementState;
+  for (const [k,[title,,validate]] of Object.entries(badges)) {
+    if (unlocked[k] || !validate(record)) continue;
+    unlocked[k] = record.td;
+    const t = document.createElement("div");
+    t.textContent = "成就解鎖 · " + title;
+    $("#toasts").append(t);
+    setTimeout(() => t.remove(),4800);
+  }
+  write("paper.exam.achievements",achievementState);
+}
+function table(headers, rows) {
+  return '<div class="table-wrap"><table><thead><tr>' + headers.map(h => "<th>" + h + "</th>").join("")
+    + "</tr></thead><tbody>" + rows.map(r => "<tr>" + r.map(c => "<td>" + c + "</td>").join("") + "</tr>").join("")
+    + (!rows.length ? '<tr><td colspan="' + headers.length + '">沒有紀錄</td></tr>' : "") + "</tbody></table></div>";
+}
+function renderReview() {
+  const s = session;
+  const trades = s.trades;
+  const ref = day.sig.filter(x => x.plan);
+  const sum = rows => roundUSD(rows.reduce((n,t) => n + (t?.pnl ?? 0),0));
+  const what = trades.map(t => simulate(t,true));
+  const toEnd = trades.map(t => simulate(t,false)).filter(Boolean);
+  const matched = trades.filter(t => t.plan);
+  const grade = mode === "quiz" ? (s.quiz.total ? fmt(100*s.quiz.correct/s.quiz.total,0) + "% · " + s.quiz.correct + "/" + s.quiz.total : "今天沒有題目")
+    : s.grade + " · " + s.score + "/100";
+  const losses = s.reasons.map(([r,p]) => '<li>' + esc(r) + ' −' + p + '</li>').join("");
+  const tradeRows = trades.map(t => [stamp(t.entryM),t.inst + " " + side(t.dir) + " ×" + t.qty,fmt(t.entry),
+    stamp(t.exitM),fmt(t.exit),money(roundUSD(t.pnl)),fmt(t.mae) + "／" + fmt(t.mfe),esc(exitText(t,bars.find(b => b.m === t.exitM)))
+      + (t.faults.length ? "<br><small>" + t.faults.map(esc).join("<br>") + "</small>" : "")]);
+  const signals = day.sig.map(x => [signalTime(x),esc(strategies[x.kind]?.[0] ?? x.kind),label(x),fmt(x.entry),signalTime(x,true),
+    fmt(x.exit),Number.isFinite(x.pnl) ? money(roundUSD(x.pnl)) : "資料沒有",esc(exitText(x,bars.find(b => b.m === x.xm))) + (x.plan ? "" : "<br>" + esc(skipText(x)))]);
+  $("#review").innerHTML = '<div class="review-grid"><article><h3>' + s.td + ' · ' + modes[mode] + '</h3><p>成績 <b>'
+    + (practice ? "練習重看，未計分" : grade) + '</b> · 淨損益 <b>' + money(s.pnl) + '</b></p><p>遵守規則連續 '
+    + achievementState.streak + ' 天</p><p>當日波動背景 ' + fmt(day.vm) + '× · 前 10 日均幅 ' + fmt(day.adr,1)
+    + ' 點（' + s.td + ' 的盤前基準）</p>' + (losses ? '<ul>' + losses + '</ul>' : '')
+    + '</article><article><h3>當日權益</h3>' + reviewCurve() + '</article><article><h3>如果換一種做法</h3><p>同進場，用 +55／−145：'
+    + money(sum(what)) + '</p><p>同進場，持有到 12:29：' + money(sum(toEnd)) + '（' + toEnd.length + ' 筆，排除 12:29 後）</p><p>只留你的計畫內單：'
+    + money(sum(matched)) + '（' + matched.length + ' 筆）</p><p>完整 v18 計畫：' + money(sum(ref)) + '（' + ref.length + ' 筆，NQ 歷史樣本）</p></article></div>'
+    + '<h3>你的單</h3>' + table(["進場 ET","商品／方向","進場價","出場 ET","出場價","淨損益","MAE／MFE（點）","出場與檢討"],tradeRows)
+    + '<h3>v18 當天全部訊號</h3>' + table(["進場 ET","訊號","分類","進場價","出場 ET","出場價","淨損益","說明"],signals)
+    + '<label class="field">這一天學到什麼？<textarea id="note" rows="2" maxlength="2000"></textarea></label>'
+    + '<div class="row"><button id="btnSave" class="primary">存進練習紀錄</button><button id="btnReplay">重看這一天</button><output id="saveMsg" role="status"></output></div>';
+  $("#reviewCard").hidden = false;
+}
+const journalKey = "paper.journal";
+async function initStore() {
+  useLocal();
+  try {
+    const [db, user] = await Promise.all([window.claude?.use?.("db"),window.claude?.use?.("user")]);
+    const uid = user ? await user.id() : null;
+    if (!db || !uid) return;
+    const col = db.collection("data/users/" + uid);
+    const timeout = setTimeout(() => { if (store?.pending) useLocal(); },10000);
+    store = { col, pending:true };
+    col.onSnapshot(snap => {
+      clearTimeout(timeout);
+      store = { col };
+      const cloud = snap.docs.map(d => ({ id:d.id,...d.data() })).filter(r => r.td);
+      const cloudIds = new Set(cloud.map(r => r.id));
+      journal = [...cloud,...read(journalKey,[]).filter(r => !cloudIds.has(r.id))];
+      renderJournal();
+    },() => { clearTimeout(timeout); useLocal(); });
+  } catch { useLocal(); }
+}
+function useLocal() {
+  store = null;
+  journal = read(journalKey,[]);
+  renderJournal();
+}
+async function saveRecord(record) {
+  if (store?.col && !store.pending) {
+    try { await store.col.doc(record.id).set(record); return "已存至 Artifact 個人紀錄"; }
+    catch { useLocal(); }
+  }
+  journal = [record,...journal.filter(r => r.id !== record.id)];
+  const ok = write(journalKey,journal);
+  renderJournal();
+  return ok ? "已存至本機紀錄" : "本機儲存無法寫入";
+}
+function renderJournal() {
+  const data = [...journal].sort((a,b) => b.at-a.at);
+  const cats = { ...modes, legacy:"舊版練習" };
+  $("#journal").innerHTML = Object.entries(cats).map(([k,title]) => {
+    const group = data.filter(r => (r.mode ?? "legacy") === k);
+    const total = group.reduce((n,r) => n + (r.pnl ?? 0),0);
+    const rows = group.map(r => [esc(r.td) + " " + (r.m == null ? "時間資料沒有" : E.hhmm(r.m) + " ET"),
+      esc(r.inst ?? "MNQ"),title,esc(r.grade ?? "—"),money(roundUSD(r.pnl ?? 0)),esc(r.note ?? "")]);
+    return '<details><summary>' + title + ' · ' + group.length + ' 日 · ' + money(roundUSD(total)) + '</summary>'
+      + table(["交易日／時間","商品","模式","評分","淨損益","心得"],rows) + '</details>';
+  }).join("");
+}
+
+
+const cv = $("#cv"), ctx = cv.getContext("2d");
+let geometry, hover, drag, press, menuPrice = null;
+function aggregate(list) {
+  const grouped = new Map();
+  for (const b of list) {
+    const m = 420 + Math.floor((b.m-420)/tf)*tf;
+    const g = grouped.get(m);
+    if (!g) grouped.set(m,{ ...b,m });
+    else { g.h = Math.max(g.h,b.h); g.l = Math.min(g.l,b.l); g.c = b.c; g.v += b.v; }
+  }
+  return [...grouped.values()];
+}
+function draw() {
+  if (!day) return;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  const dpr = devicePixelRatio || 1;
+  if (cv.width !== Math.round(W*dpr) || cv.height !== Math.round(H*dpr)) {
+    cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr);
+  }
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+  const styles = getComputedStyle(document.documentElement);
+  const col = k => styles.getPropertyValue("--" + k).trim();
+  const left = 8, right = W - 70, top = 12, bottom = H - 60, volEnd = H - 25;
+  const maxStart = Math.max(420,clock() + (span*.11) - span);
+  const from = clamp(chartStart ?? maxStart,420,maxStart);
+  const to = from + span;
+  const x = m => left + (m-from)/span*(right-left);
+  const step = span > 240 ? 60 : span > 100 ? 30 : span > 50 ? 15 : 5;
+  const visible = aggregate(bars.slice(0,cur+1)).filter(b => b.m + tf >= from && b.m < to);
+  const base = mark() ?? day.lv.POC;
+  const prices = visible.flatMap(b => [b.l,b.h]);
+  const rawLow = Math.min(...(prices.length ? prices : [base-20]));
+  const rawHigh = Math.max(...(prices.length ? prices : [base+20]));
+  const range = Math.max(22,rawHigh-rawLow);
+  let lo = (rawLow+rawHigh-range)/2, hi = lo+range;
+  const handles = [];
+  if (layers.trades && canOrder()) {
+    for (const t of book.open) {
+      if (t.tp != null) handles.push({ target:t,key:"tp",name:"TP",color:"up" });
+      if (t.sl != null) handles.push({ target:t,key:"sl",name:"SL",color:"down" });
+    }
+    for (const o of book.orders) {
+      if (o.type !== "market") handles.push({ target:o,key:"price",name:o.type === "limit" ? "限價" : "突破",color:"amber" });
+    }
+    lo = Math.min(lo,...handles.map(h => h.target[h.key]));
+    hi = Math.max(hi,...handles.map(h => h.target[h.key]));
+  }
+  const levelLines = Object.keys(levelNames).filter(k => layers[levelGroup[k]] && Number.isFinite(day.lv[k]));
+  if (active && (ended || mode !== "blind") && !quiz.question && layers.signals) {
+    const evidence = signalEvidence(active);
+    if (evidence.key && Number.isFinite(evidence.level) && evidence.closing && evidence.closing.m >= from) {
+      lo = Math.min(lo,evidence.level);
+      hi = Math.max(hi,evidence.level);
+    }
+  }
+  const pad = (hi-lo)*.085;
+  lo -= pad; hi += pad;
+  if (drag?.handle) ({ lo,hi } = drag);
+  const y = p => top + (hi-p)/(hi-lo)*(bottom-top);
+  const priceAt = py => hi - (py-top)/(bottom-top)*(hi-lo);
+  const minuteAt = px => from + (px-left)/(right-left)*span;
+  const markers = [];
+  geometry = { x,y,lo,hi,priceAt,minuteAt,from,to,right,top,bottom,width:right-left,handles,markers };
+  const line = (x1,y1,x2,y2,color,width = 1,dash = []) => {
+    ctx.strokeStyle = col(color); ctx.lineWidth = width; ctx.setLineDash(dash);
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); ctx.setLineDash([]);
+  };
+  const txt = (text,tx,ty,color = "muted") => { ctx.fillStyle = col(color); ctx.fillText(text,tx,ty); };
+  ctx.font = "11px " + styles.getPropertyValue("--mono");
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = col("panel2");
+  ctx.fillRect(left,top,Math.max(0,Math.min(right,x(570))-left),volEnd-top);
+  const rough = (hi-lo)/7, magnitude = 10**Math.floor(Math.log10(rough));
+  const pStep = ([1,2,2.5,5,10].find(n => n*magnitude >= rough) ?? 10)*magnitude;
+  for (let p = Math.ceil(lo/pStep)*pStep; p <= hi; p += pStep) {
+    line(left,y(p),right,y(p),"grid");
+    txt(fmt(p,pStep < 1 ? 2 : 0),right+5,y(p));
+  }
+  for (let m = Math.ceil(from/step)*step; m <= to && m <= 960; m += step) {
+    line(x(m),top,x(m),volEnd,"grid");
+    txt(E.hhmm(m),x(m)-15,volEnd+13);
+  }
+  ctx.save(); ctx.beginPath(); ctx.rect(left,top,right-left,volEnd-top); ctx.clip();
+  if (layers.value) {
+    ctx.fillStyle = col("violet"); ctx.globalAlpha = .085;
+    ctx.fillRect(left,y(day.lv.VAH),right-left,y(day.lv.VAL)-y(day.lv.VAH)); ctx.globalAlpha = 1;
+  }
+  const key = active && !quiz.question && layers.signals && (mode !== "blind" || ended) ? signalKey(active) : null;
+  const references = new Map();
+  for (const k of new Set([...levelLines,...(key ? [key] : [])])) {
+    const p = day.lv[k];
+    if (p > lo && p < hi) (references.get(p) ?? references.set(p,[]).get(p)).push(k);
+  }
+  let labelY = top - 12;
+  for (const [p,keys] of [...references].sort((a,b) => b[0]-a[0])) {
+    const focused = keys.includes(key);
+    const color = focused ? "amber" : keys.some(k => levelGroup[k] === "value") ? "violet" : "muted";
+    line(left,y(p),right,y(p),color,focused ? 2 : 1,[4,5]);
+    labelY = Math.max(y(p)-7,labelY+12);
+    if (labelY < bottom-2) txt(keys.join(" / "),left+4,labelY,color);
+  }
+  if (layers.vwap) {
+    let previous;
+    for (let i = 0; i <= cur; i++) {
+      if (vw[i] == null || bars[i].m < from-1) continue;
+      const point = [x(bars[i].m+.5),y(vw[i])];
+      if (previous) line(...previous,...point,"amber",1.3);
+      previous = point;
+    }
+  }
+  const maxVolume = Math.max(1,...visible.map(b => b.v));
+  const width = Math.max(1,(right-left)/span*tf*.69);
+  for (const b of visible) {
+    const xx = x(b.m+tf/2), color = b.c >= b.o ? "up" : "down";
+    line(xx,y(b.h),xx,y(b.l),color);
+    ctx.fillStyle = col(color);
+    ctx.fillRect(xx-width/2,y(Math.max(b.o,b.c)),width,Math.max(1,Math.abs(y(b.o)-y(b.c))));
+    const volume = (volEnd-bottom-4)*b.v/maxVolume;
+    ctx.globalAlpha = .53; ctx.fillRect(xx-width/2,volEnd-volume,width,volume); ctx.globalAlpha = 1;
+  }
+  if (layers.signals && (mode !== "blind" || ended)) {
+    const show = ended ? day.sig : mode === "quiz" ? quiz.answer ? [quiz.answer.s] : [] : [...shown];
+    for (const s of show) {
+      if (s.m < from || s.m > to || s.m < 420 || (mode === "quiz" && quiz.question)) continue;
+      const i = bars.findIndex(b => b.m === s.m);
+      const b = i <= cur ? bars[i] : bar();
+      if (!b) continue;
+      const px = x(s.m+.5), py = clamp(y(s.dir > 0 ? b.l : b.h) + s.dir*11,top+8,bottom-8);
+      const color = s.plan ? s.dir > 0 ? "up" : "down" : s.tier === 2 ? "blue" : "muted";
+      markers.push({ s,x:px,y:py });
+      ctx.fillStyle = col(color); ctx.beginPath(); ctx.moveTo(px,py-s.dir*6);
+      ctx.lineTo(px-5,py+s.dir*4); ctx.lineTo(px+5,py+s.dir*4); ctx.fill();
+      if (s === active) {
+        const e = signalEvidence(s);
+        if (e.closing || e.details.close) {
+          const closeM = e.closing?.m ?? e.details.close?.m;
+          const x0 = x(closeM-4), x1 = x(closeM+1);
+          ctx.strokeStyle = col("amber"); ctx.strokeRect(x0,top+3,Math.max(1,x1-x0),bottom-top-6);
+          if (e.second) ctx.strokeRect(x(e.second.m-4),top+3,Math.max(1,x(e.second.m+1)-x(e.second.m-4)),bottom-top-6);
+        }
+        if (i <= cur && s.tp != null && s.sl != null) {
+          const x1 = x(Math.min(s.m+30,clock()+1));
+          for (const [p,c] of [[s.tp,"up"],[s.sl,"down"]]) {
+            ctx.strokeStyle = col(c); ctx.globalAlpha=.72;
+            ctx.strokeRect(px,Math.min(y(p),y(s.entry)),Math.max(3,x1-px),Math.abs(y(p)-y(s.entry)));
+            ctx.globalAlpha=1;
+          }
+        }
+      }
+    }
+  }
+  if (layers.trades) {
+    for (const t of [...book.closed,...book.open]) {
+      const xp = x(t.entryM+.5), yp = y(t.entry);
+      const color = t.dir > 0 ? "up" : "down";
+      const tx = t.exitM != null ? x(t.exitM+.5) : x(clock());
+      line(xp,yp,tx,y(t.exit ?? mark()),color,1.4,[3,3]);
+      ctx.fillStyle = col(color); ctx.fillRect(xp-3,yp-3,6,6);
+    }
+    for (const h of handles) {
+      const p = h.target[h.key];
+      line(left,y(p),right,y(p),h.color,1.6,[7,4]);
+      txt(h.name + " " + fmt(p),Math.max(left,right-125),y(p)-8,h.color);
+    }
+  }
+  if (bar() && clock() >= from && clock() <= to) line(x(clock()),top,x(clock()),volEnd,"blue",1,[3,4]);
+  if (hover && !drag && hover.x >= left && hover.x <= right && hover.y >= top && hover.y <= bottom) {
+    line(hover.x,top,hover.x,volEnd,"muted",1,[3,3]); line(left,hover.y,right,hover.y,"muted",1,[3,3]);
+  }
+  ctx.restore();
+  if (mark() != null && mark() >= lo && mark() <= hi) {
+    ctx.fillStyle = col("blue"); ctx.fillRect(right+1,y(mark())-8,W-right-1,16);
+    txt(fmt(mark()),right+4,y(mark()),"panel");
+  }
+  drawHover();
+}
+function drawHover() {
+  const tooltip = $("#hover");
+  if (!geometry || !hover || drag?.handle) { if (!drag?.handle) tooltip.hidden = true; return; }
+  const { markers,minuteAt,priceAt,top,bottom,width } = geometry;
+  if (hover.y < top || hover.y > bottom || hover.x > width+8) { tooltip.hidden = true; return; }
+  const hit = markers.find(p => Math.hypot(p.x-hover.x,p.y-hover.y) < 12);
+  const p = tick(priceAt(hover.y));
+  const m = Math.floor(minuteAt(hover.x));
+  if (m > clock() || m < 420) { tooltip.hidden = true; return; }
+  const i = bars.findIndex(b => b.m === m);
+  const v = i >= 0 && i <= cur ? vw[i] : null;
+  tooltip.hidden = false;
+  tooltip.textContent = hit
+    ? signalTime(hit.s) + " · " + label(hit.s) + " · " + strategies[hit.s.kind]?.[0] + " · " + (hit.s.plan ? side(hit.s.dir) : skipText(hit.s))
+    : stamp(m) + " · " + fmt(p) + " · Δ VWAP " + fmt(v == null ? null : p-v) + "／前日高 " + fmt(p-day.lv.PDH) + "／前日低 " + fmt(p-day.lv.PDL);
+}
+function point(e) {
+  const r = cv.getBoundingClientRect();
+  return { x:e.clientX-r.left,y:e.clientY-r.top };
+}
+function axisMenu(p) {
+  if (!canOrder() || !geometry || p.y < geometry.top || p.y > geometry.bottom) return;
+  stop();
+  const pop = $("#chartMenu");
+  menuPrice = tick(geometry.priceAt(p.y));
+  pop.innerHTML = '<small>' + fmt(menuPrice) + '</small>'
+    + [["limit",1,"買進限價"],["limit",-1,"賣出限價"],["stop",1,"買進停損"],["stop",-1,"賣出停損"]]
+      .map(([type,dir,text]) => '<button data-price-order="' + type + '" data-dir="' + dir + '">' + text + '</button>').join("");
+  pop.style.left = clamp(p.x,4,cv.clientWidth-128) + "px";
+  pop.style.top = clamp(p.y,4,cv.clientHeight-184) + "px";
+  pop.hidden = false;
+}
+function handleRisk(h,p) {
+  const t = h.target;
+  const entry = h.key === "price" ? p : t.entry;
+  const compare = h.key === "tp" ? p : h.key === "sl" ? p : E.bracket(t,entry,"sl");
+  return compare == null ? "無止損" : (h.key === "tp" ? "止盈 " : "止損 ") + money(roundUSD(E.pnlUSD({ ...t,entry,exit:compare }))) + "（含成本）";
+}
+cv.addEventListener("contextmenu", e => { e.preventDefault(); axisMenu(point(e)); });
+cv.addEventListener("pointerdown",e => {
+  if (!geometry || e.button !== 0) return;
+  const p = point(e);
+  if (e.altKey) { axisMenu(p); return; }
+  $("#chartMenu").hidden = true;
+  const g = geometry;
+  const crop = p.y >= g.top && p.y <= g.bottom;
+  const h = crop ? [...g.handles].reverse().find(i => Math.abs(g.y(i.target[i.key])-p.y) <= 7) : null;
+  if (h) {
+    stop();
+    drag = { handle:h, price:h.target[h.key], lo:g.lo, hi:g.hi, priceAt:g.priceAt, offset:g.y(h.target[h.key])-p.y, pointer:e.pointerId };
+  } else {
+    drag = { point:p,from:g.from, width:g.width, pointer:e.pointerId };
+    if (e.pointerType === "touch") press = setTimeout(() => { drag = null; axisMenu(p); },490);
+  }
+  cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener("pointermove",e => {
+  if (!geometry) return;
+  const p = point(e);
+  hover = p;
+  if (drag?.handle) {
+    const h = drag.handle;
+    const price = tick(drag.priceAt(p.y+drag.offset));
+    const correctSide = h.key === "price" || mark() == null
+      || (price-mark()) * h.target.dir * (h.key === "tp" ? 1 : -1) > 0;
+    if (price > 0 && correctSide) h.target[h.key] = price;
+    const tt = $("#hover");
+    tt.hidden = false;
+    tt.textContent = h.name + " " + fmt(h.target[h.key]) + " · " + handleRisk(h,h.target[h.key]);
+  } else if (drag?.point) {
+    const dx = p.x-drag.point.x;
+    if (Math.hypot(dx,p.y-drag.point.y) > 7) {
+      clearTimeout(press);
+      drag.moved = true;
+    }
+    if (drag.moved) chartStart = clamp(drag.from-dx/drag.width*span,420,Math.max(420,clock()-span*.89));
+  }
+  draw();
+});
+function release(e) {
+  clearTimeout(press);
+  if (!drag) return;
+  if (drag.handle) {
+    const h = drag.handle;
+    const p = h.target[h.key];
+    if (e.type === "pointercancel") h.target[h.key] = drag.price;
+    else if (drag.price !== p) log(h.name + " 調整至 " + fmt(p) + " · " + handleRisk(h,p));
+  } else if (!drag.moved && e.type === "pointerup") {
+    const p = point(e);
+    const hit = geometry?.markers.find(v => Math.hypot(v.x-p.x,v.y-p.y) < 13);
+    if (hit && !quiz.question) active = hit.s;
+  }
+  drag = null;
+  render();
+}
+cv.addEventListener("pointerup",release);
+cv.addEventListener("pointercancel",release);
+cv.addEventListener("pointerleave",() => { hover = null; if (!drag) draw(); });
+cv.addEventListener("wheel",e => {
+  if (!geometry) return;
+  e.preventDefault();
+  const p = point(e);
+  const m = geometry.minuteAt(p.x);
+  const weight = clamp((p.x-8)/geometry.width,0,1);
+  span = clamp(span*(e.deltaY > 0 ? 1.2 : .83),24,540);
+  chartStart = clamp(m-span*weight,420,Math.max(420,clock()-span*.89));
+  draw();
+},{ passive:false });
+new ResizeObserver(draw).observe(cv);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",draw);
+
+
+function info(title, body) {
+  stop();
+  $("#infoTitle").textContent = title;
+  $("#infoBody").innerHTML = body;
+  $("#info").showModal();
+}
+function shortcuts() {
+  info("快捷鍵", '<dl><dt>空白鍵</dt><dd>播放／暫停</dd><dt>→、Shift + →</dt><dd>前進 1、5 分鐘</dd>'
+    + '<dt>B／S</dt><dd>按下單區設定買進／賣出</dd><dt>F／R</dt><dd>全平／反手，下一根開盤成交</dd>'
+    + '<dt>N</dt><dd>下一訊號</dd><dt>Alt ＋ 點擊／右鍵／長按</dt><dd>從圖上送價位掛單</dd></dl>');
+}
+function achievements() {
+  info("成就", '<p>遵守規則連續 ' + achievementState.streak + ' 天</p>'
+    + Object.entries(badges).map(([k,[title,rule]]) => '<article class="strategy"><h3>' + title + '</h3><p>' + rule + '</p><small>'
+      + (achievementState.unlocked[k] ? "已解鎖 · " + achievementState.unlocked[k] : "未解鎖") + '</small></article>').join(""));
+}
+function setTheme() {
+  document.documentElement.dataset.theme = settings.theme;
+  draw();
+}
+function setDrawer(open) {
+  $("#ticket").dataset.open = String(open);
+  $("#ticketShade").dataset.open = String(open);
+  if (open) $("#drawerClose").focus();
+  else $("#drawerOpen").focus();
+}
+$("#drawerOpen").onclick = () => setDrawer(true);
+$("#drawerClose").onclick = $("#ticketShade").onclick = () => setDrawer(false);
+$("#layers").innerHTML = Object.entries(layerGroups).map(([k,name]) => '<label><input type="checkbox" data-layer="' + k + '" checked> ' + name + '</label>').join("");
+$("#layers").onchange = e => {
+  if (!e.target.dataset.layer) return;
+  layers[e.target.dataset.layer] = e.target.checked;
+  draw();
+};
+$("#btnNow").onclick = () => { chartStart = null; draw(); };
+$$("[data-tf]").forEach(b => b.onclick = () => {
+  tf = Number(b.dataset.tf);
+  $$("[data-tf]").forEach(x => x.setAttribute("aria-pressed",String(x === b)));
+  draw();
+});
+$("#btnHelp").onclick = shortcuts;
+$("#btnLibrary").onclick = library;
+$("#btnAchievements").onclick = achievements;
+$("#btnPlay").onclick = play;
+$("#btnNextSig").onclick = nextSignal;
+$("#btnEnd").onclick = () => {
+  if (!day) return;
+  stop();
+  chartStart = null;
+  advance(bars.length-cur,true);
+  if (ended) $("#reviewCard").scrollIntoView({ block:"start" });
+};
+$$("[data-step]").forEach(b => b.onclick = () => { stop(); advance(Number(b.dataset.step)); });
+$("#speed").onchange = () => { if (timer) { stop(); play(); } };
+$("#btnNew").onclick = choose;
+$("#start").onchange = () => {
+  if (!day) return;
+  initDay(day,practice || (ended || events.length > 0) && clock() > dayStart);
+};
+$("#mode").onchange = () => {
+  mode = $("#mode").value;
+  if (mode === "challenge") resumeChallenge();
+  else choose();
+};
+$("#dailyLimit").value = settings.limit;
+$("#dailyLimit").onchange = e => {
+  const v = e.target.valueAsNumber;
+  if (Number.isSafeInteger(v) && v > 0) settings.limit = v;
+  e.target.value = settings.limit;
+  persistSettings();
+  riskCheck();
+  render();
+};
+$("#instrument").onchange = () => { settings.inst = $("#instrument").value; persistSettings(); if (day) { renderTicket(); renderSignal(); } };
+$("#orderForm").oninput = () => { if (day) { renderTicket(); renderSignal(); } };
+$("#buy").onclick = () => place(1);
+$("#sell").onclick = () => place(-1);
+$("#add").onclick = () => {
+  const position = E.positions(book)[0];
+  if (position) place(position.dir,{ inst:position.inst,type:"market" },"加碼");
+};
+$("#half").onclick = () => action("half");
+$("#reverse").onclick = () => action("reverse");
+$("#flatten").onclick = () => action("flat");
+$("#pending").onclick = e => {
+  const id = Number(e.target.dataset.cancel);
+  if (!id || !canOrder()) return;
+  book.orders = book.orders.filter(o => o.id !== id);
+  log("掛單已取消。");
+  render();
+};
+$("#chartMenu").onclick = e => {
+  const b = e.target.closest("[data-price-order]");
+  if (!b) return;
+  const p = menuPrice;
+  const type = b.dataset.priceOrder;
+  $("#orderType").value = type;
+  $("#orderPrice").value = p;
+  place(Number(b.dataset.dir), { type,price:p }, "圖上下單");
+  $("#chartMenu").hidden = true;
+};
+$("#signal").onclick = e => {
+  if (e.target.dataset.answer != null) answer(Number(e.target.dataset.answer));
+  if (e.target.dataset.signal != null) { active = day.sig[Number(e.target.dataset.signal)]; render(); }
+  if (e.target.id === "btnFollow" && active) {
+    place(active.dir,{ type:"market",tp:55,sl:145,unit:"points",tEnd:749,signal:day.sig.indexOf(active) },"照計畫");
+  }
+};
+$("#review").onclick = async e => {
+  if (e.target.id === "btnReplay") {
+    initDay(day,true);
+    window.scrollTo(0,0);
+  }
+  if (e.target.id === "btnSave" && session) {
+    const record = { ...session, note:$("#note").value.trim(), practice };
+    if (practice) { record.grade = "練習"; record.score = null; }
+    $("#btnSave").disabled = true;
+    try {
+      const msg = await saveRecord(record);
+      if (session?.id === record.id) {
+        $("#saveMsg").textContent = msg;
+        $("#journalPanel").open = true;
+        $("#journal").querySelectorAll("details")[Object.keys(modes).indexOf(record.mode)]?.setAttribute("open","");
+      }
+    } finally {
+      if (session?.id === record.id) $("#btnSave").disabled = false;
+    }
+  }
+};
+$("#challengeStatus").onclick = e => { if (e.target.id === "btnChallengeNext") choose(); };
+$("#btnSettings").onclick = () => {
+  stop();
+  const form = $("#setForm");
+  for (const [k,v] of Object.entries(settings)) {
+    const field = form.elements.namedItem(k);
+    if (!field) continue;
+    if (field.type === "checkbox") field.checked = v;
+    else field.value = v ?? "";
+  }
+  form.elements.namedItem("limit").disabled = mode === "challenge" && challenge.status === "active";
+  $("#dlg").showModal();
+};
+$("#setForm").onsubmit = e => {
+  if (e.submitter?.value !== "save") return;
+  for (const k of Object.keys(defaults)) {
+    const field = e.currentTarget.elements.namedItem(k);
+    if (!field || field.disabled) continue;
+    settings[k] = field.type === "checkbox" ? field.checked
+      : field.type === "number" ? field.value ? field.valueAsNumber : null : field.value;
+  }
+  $("#dailyLimit").value = settings.limit;
+  if (!day || !events.length && clock() === dayStart && mode !== "challenge") $("#start").value = settings.start;
+  persistSettings();
+  if (settings.sound) enableSound();
+  if (day) {
+    setTicket();
+    riskCheck();
+    if (Number($("#start").value) !== dayStart) initDay(day,practice);
+    else render();
+  }
+  setTheme();
+};
+function enableSound() {
+  if (!settings.sound || reduced.matches || !window.AudioContext) return;
+  audioContext ??= new AudioContext();
+  audioContext.resume().catch(() => {});
+}
+document.addEventListener("pointerdown",enableSound,{ passive:true });
+document.addEventListener("keydown",e => {
+  if (e.key === "Escape") {
+    $("#chartMenu").hidden = true;
+    if ($("#ticket").dataset.open === "true" && !document.querySelector("dialog[open]")) setDrawer(false);
+  }
+  if (!day || e.target.closest("input,textarea,select,dialog") || document.querySelector("dialog[open]") || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  enableSound();
+  const key = e.key.toLowerCase();
+  if (e.code === "Space" && !e.target.closest("button,summary")) { e.preventDefault(); play(); }
+  if (key === "arrowright") { e.preventDefault(); stop(); advance(e.shiftKey ? 5 : 1); }
+  if (key === "n") nextSignal();
+  if (key === "b" || key === "s") place(key === "b" ? 1 : -1);
+  if (key === "f" || key === "r") action(key === "f" ? "flat" : "reverse");
+  if (key === "?") shortcuts();
+});
+$("#start").value = settings.start;
+$("#instrument").value = settings.inst;
+setTheme();
+initStore();
+fetch("days.json").then(r => {
+  if (!r.ok) throw new Error("days.json " + r.status);
+  return r.json();
+}).then(data => {
+  days = data;
+  const requested = query.get("mode");
+  if (requested && Object.hasOwn(modes,requested)) mode = requested;
+  else if (challenge?.status === "active") mode = "challenge";
+  $("#mode").value = mode;
+  if (mode === "challenge") resumeChallenge();
+  else choose();
+}).catch(e => {
+  $("#dayTag").textContent = "無法讀取歷史行情。請確認 days.json 與本頁一起載入。";
+  console.error(e);
+});
+})();
+</script>
+</body>
+</html>
