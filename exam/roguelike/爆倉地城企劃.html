@@ -1,0 +1,486 @@
+<title>爆倉地城</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<style>
+/* Layout: 街機機台。開場是一排手機畫面示意（橫向捲動），下面是企劃章節，每章是一塊像素邊框的面板。單一深色主題。 */
+:root{
+  color-scheme:dark;
+  --void:#130f22; --panel:#1e1736; --panel2:#2a2049; --line:#43356e; --ink:#f4ead4; --muted:#a898c8; --dim:#6f6394;
+  --gold:#ffc84a; --up:#4fd27a; --down:#ff5a5f; --cyan:#5ee0ff; --tilt:#c46bff; --skin:#f2b48a;
+  --f-px:"Press Start 2P","Silkscreen","Noto Sans TC",monospace; --f-px2:"Silkscreen","Noto Sans TC",monospace; --f-body:"Noto Sans TC",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{background:var(--void);color:var(--ink)}
+body{font-family:var(--f-body);font-size:15px;line-height:1.7;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 60px;
+  background-image:radial-gradient(color-mix(in srgb,var(--line) 55%,transparent) 1px,transparent 1px);background-size:6px 6px}
+.wrap{max-width:1120px;margin:0 auto;display:grid;gap:28px}
+h1,h2,h3{margin:0;text-wrap:balance}
+h1{font-family:var(--f-body);font-weight:900;font-size:clamp(34px,7vw,60px);line-height:1.05;letter-spacing:.02em;text-shadow:4px 4px 0 var(--down),8px 8px 0 #000}
+h2{font-weight:900;font-size:24px;letter-spacing:.02em;text-shadow:3px 3px 0 #000;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h2 .lv{font-family:var(--f-px);font-size:10px;color:var(--void);background:var(--gold);padding:5px 7px;text-shadow:none}
+h3{font-size:16px;font-weight:700;color:var(--gold)}
+p{margin:0;max-width:68ch}
+.px{font-family:var(--f-px);letter-spacing:.02em}
+.muted{color:var(--muted)} .up{color:var(--up)} .dn{color:var(--down)} .gold{color:var(--gold)} .cy{color:var(--cyan)} .tl{color:var(--tilt)}
+b{font-weight:700}
+/* pixel box: stepped corners via box-shadow */
+.pbox{background:var(--panel);position:relative;padding:18px 18px;box-shadow:0 -4px 0 0 var(--line),0 4px 0 0 var(--line),-4px 0 0 0 var(--line),4px 0 0 0 var(--line),8px 8px 0 0 #000;margin:4px}
+.hero{display:grid;gap:14px;padding-top:10px}
+.tag{font-family:var(--f-px);font-size:10px;color:var(--cyan)}
+.lede{font-size:17px;max-width:62ch}
+.lede b{color:var(--gold)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{font-size:12.5px;background:var(--panel2);padding:3px 9px;box-shadow:0 0 0 2px var(--line)}
+
+/* phone strip */
+.strip{overflow-x:auto;padding:8px 4px 20px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
+.phones{display:flex;gap:22px;width:max-content}
+.phone{width:300px;flex:none;scroll-snap-align:start;display:grid;gap:8px}
+.cap{font-size:13px;color:var(--muted);text-align:center}
+.cap b{color:var(--ink)}
+.scr{width:300px;height:620px;background:#0b0816;position:relative;overflow:hidden;padding:10px;display:flex;flex-direction:column;gap:7px;
+  box-shadow:0 -6px 0 0 #3a3a52,0 6px 0 0 #3a3a52,-6px 0 0 0 #3a3a52,6px 0 0 0 #3a3a52,-6px -6px 0 0 #0b0816,12px 12px 0 0 #000}
+canvas.spr,canvas.big{image-rendering:pixelated;image-rendering:crisp-edges;display:inline-block;vertical-align:middle}
+/* HUD in phone */
+.hud{display:grid;gap:4px;background:#171128;padding:7px 8px;box-shadow:0 0 0 2px var(--line)}
+.hudrow{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.lbl{font-family:var(--f-body);font-size:10.5px;color:var(--muted)}
+.eq{font-family:var(--f-px);font-size:17px;color:var(--ink)}
+.fl{font-family:var(--f-px);font-size:21px}
+.fl.up{color:var(--up);text-shadow:0 0 8px color-mix(in srgb,var(--up) 60%,transparent)}
+.small{font-family:var(--f-px2);font-size:10px}
+.bars{display:grid;grid-template-columns:auto 1fr auto;gap:3px 6px;align-items:center;font-size:10px}
+.meter{height:8px;background:#2a2342;box-shadow:0 0 0 1px #000;position:relative}
+.meter i{position:absolute;inset:0 auto 0 0;display:block}
+.tug{position:relative;height:30px;background:linear-gradient(90deg,color-mix(in srgb,var(--down) 35%,#171128) 0 30%,#171128 30% 30.5%,color-mix(in srgb,var(--up) 30%,#171128) 30.5% 100%);box-shadow:0 0 0 2px var(--line)}
+.tug .end{position:absolute;top:50%;transform:translateY(-50%)}
+.tug .mk{position:absolute;top:-4px;width:6px;height:38px;background:var(--gold);box-shadow:0 0 0 2px #000}
+.tugl{display:flex;justify-content:space-between;font-family:var(--f-px2);font-size:10px}
+.chart{position:relative;flex:1;min-height:0;background:#0f0b1c;box-shadow:0 0 0 2px var(--line)}
+.chart canvas{width:100%;height:100%}
+.pop{position:absolute;font-family:var(--f-px);font-size:11px;color:var(--up);text-shadow:2px 2px 0 #000;animation:pop 1.6s steps(8) infinite}
+@keyframes pop{0%{transform:translateY(6px);opacity:0}20%{opacity:1}100%{transform:translateY(-22px);opacity:0}}
+.ctrl{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pbtn{font-family:var(--f-px);font-size:13px;color:#fff;padding:12px 4px;text-align:center;box-shadow:inset -4px -4px 0 rgba(0,0,0,.35),inset 4px 4px 0 rgba(255,255,255,.18),0 0 0 2px #000}
+.pbtn.b{background:#22a85a} .pbtn.s{background:#d9383e} .pbtn.g{background:#4b4368;font-size:10px;padding:9px 4px} .pbtn.y{background:#c99419;color:#1a1206;font-size:10px;padding:9px 4px}
+.ctrl3{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:6px}
+.toprow{display:flex;justify-content:space-between;align-items:center;font-family:var(--f-px2);font-size:10px;color:var(--muted)}
+.hearts{display:flex;gap:2px}
+.face{position:absolute;right:6px;bottom:6px}
+.bubble{position:absolute;right:42px;bottom:22px;background:var(--ink);color:#120e1f;font-size:10.5px;padding:3px 6px;box-shadow:0 0 0 2px #000;max-width:120px;line-height:1.3}
+/* map screen */
+.map{flex:1;display:grid;gap:6px;align-content:start}
+.dayrow{display:grid;grid-template-columns:62px 1fr;gap:6px;align-items:center}
+.dayrow .d{font-family:var(--f-px2);font-size:10px;line-height:1.3;color:var(--muted)}
+.dayrow .d b{color:var(--ink);font-family:var(--f-px);font-size:9px;display:block}
+.nodes{display:flex;gap:6px;align-items:center}
+.node{width:44px;height:44px;display:grid;place-items:center;background:#1b1430;box-shadow:0 0 0 2px var(--line);position:relative}
+.node.done{opacity:.45}
+.node.now{box-shadow:0 0 0 2px var(--gold),0 0 12px var(--gold)}
+.node.pick{box-shadow:0 0 0 2px var(--cyan)}
+.node small{position:absolute;bottom:-1px;left:0;right:0;text-align:center;font-size:8.5px;color:var(--muted)}
+.dayrow.cur .d{color:var(--gold)}
+.weather{font-size:11px;background:#171128;padding:6px 8px;box-shadow:0 0 0 2px var(--line);line-height:1.45}
+/* blowup */
+.dead{flex:1;display:grid;align-content:start;gap:9px;text-align:center;justify-items:center}
+.dead h4{margin:0;font-family:var(--f-px);font-size:20px;color:var(--down);text-shadow:3px 3px 0 #000}
+.opt{width:100%;text-align:left;background:#1b1430;box-shadow:0 0 0 2px var(--line);padding:8px 9px;display:grid;gap:2px;font-size:11.5px;line-height:1.45}
+.opt b{font-size:13px}
+.opt.hot{box-shadow:0 0 0 2px var(--gold)}
+/* reward */
+.cards{display:grid;gap:8px}
+.card{background:#1b1430;box-shadow:0 0 0 2px var(--line);padding:8px;display:grid;grid-template-columns:40px 1fr;gap:8px;align-items:center;font-size:11.5px;line-height:1.45}
+.card b{font-size:13px;display:block}
+.card .rar{font-family:var(--f-px2);font-size:9px}
+.card.sel{box-shadow:0 0 0 2px var(--gold),0 0 10px var(--gold)}
+
+/* doc sections */
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}
+.sec{display:grid;gap:14px}
+.item{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:start}
+.item p{font-size:14.5px}
+.loop{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+.loop span.st{background:var(--panel2);padding:6px 10px;box-shadow:0 0 0 2px var(--line)}
+.loop span.ar{font-family:var(--f-px);font-size:10px;color:var(--gold)}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:560px;font-size:14px}
+th,td{padding:8px 10px;text-align:left;vertical-align:top;border-bottom:2px solid var(--line)}
+th{font-family:var(--f-px2);font-size:11px;color:var(--cyan);font-weight:400;text-transform:uppercase}
+td:first-child{white-space:nowrap;font-weight:700}
+.story{display:grid;gap:10px;counter-reset:s}
+.story .ev{display:grid;grid-template-columns:96px 1fr;gap:12px;align-items:start}
+.story .t{font-family:var(--f-px);font-size:9px;line-height:1.6;color:var(--gold);padding-top:4px}
+.loot{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px}
+.loot .card{font-size:13.5px}
+.loot .card b{font-size:14.5px}
+.rare-c{color:#9fb3c8}.rare-r{color:var(--cyan)}.rare-e{color:var(--tilt)}.rare-x{color:var(--down)}
+.note{font-size:13px;color:var(--muted)}
+.callout{background:var(--panel2);box-shadow:0 0 0 2px var(--gold);padding:12px 14px;display:grid;gap:6px}
+.foot{font-size:12.5px;color:var(--dim);max-width:90ch}
+@media (max-width:560px){.story .ev{grid-template-columns:1fr;gap:2px}.pbox{padding:14px 14px}}
+@media (prefers-reduced-motion:reduce){.pop{animation:none;opacity:1}}
+</style>
+
+<div class="wrap">
+  <header class="hero">
+    <span class="tag">看盤考試 · ROGUELIKE MODE · 企劃 v0.1</span>
+    <h1>爆倉地城</h1>
+    <p class="lede">用<b>真實的 NQ 歷史行情</b>，一口氣闖<b>連續 5 個交易日</b>。帳戶淨值就是血量，停損是護甲，每日停損是護盾，「上頭值」滿了你的手會開始不聽使喚。爆倉不是結束，是一場復盤考試。</p>
+    <div class="chips"><span class="chip">手機直式、單手操作</span><span class="chip">像素風</span><span class="chip">每局 15～25 分鐘</span><span class="chip">死了重來，帳號會成長</span><span class="chip">分數看紀律，不只看賺多少</span></div>
+  </header>
+
+  <div class="strip" aria-label="手機畫面示意（可左右滑）">
+    <div class="phones">
+      <!-- 1. 交易畫面 -->
+      <div class="phone">
+        <div class="scr">
+          <div class="toprow"><span>DAY 3/5 · 2025-04-09 週三</span><span class="hearts"><canvas class="spr" data-s="heart" data-k="2"></canvas><canvas class="spr" data-s="heart" data-k="2"></canvas><canvas class="spr" data-s="heartE" data-k="2"></canvas></span></div>
+          <div class="hud">
+            <div class="hudrow"><span class="lbl">帳戶淨值（含浮動）</span><span class="lbl">開局 $50,000</span></div>
+            <div class="hudrow"><span class="eq">$51,236</span><span class="small up">▲ +2.5%</span></div>
+            <div class="hudrow" style="margin-top:3px"><span class="lbl">浮動損益 · 多 2 MNQ @ 17,421.75</span></div>
+            <div class="hudrow"><span class="fl up">+$204</span><span class="small up">+51.00 點 · +1.2R</span></div>
+            <div class="tug" aria-label="現價在停損和止盈之間的位置"><span class="end" style="left:4px"><canvas class="spr" data-s="skull" data-k="2"></canvas></span><span class="end" style="right:4px"><canvas class="spr" data-s="chest" data-k="2"></canvas></span><span class="mk" style="left:66%"></span></div>
+            <div class="tugl"><span class="dn">SL 17,380 −$167</span><span class="up">TP 17,520 +$393</span></div>
+            <div class="bars" style="margin-top:4px">
+              <canvas class="spr" data-s="shield" data-k="1"></canvas><div class="meter"><i style="width:82%;background:var(--cyan)"></i></div><span class="small cy">$2,460</span>
+              <canvas class="spr" data-s="fire" data-k="1"></canvas><div class="meter"><i style="width:28%;background:var(--tilt)"></i></div><span class="small tl">上頭 28</span>
+            </div>
+          </div>
+          <div class="chart"><canvas id="mini" class="big"></canvas><span class="pop" style="left:178px;top:28px">+$12</span>
+            <div class="bubble">「穩住，還差 47 點到寶箱」</div>
+            <canvas class="spr face" data-s="faceHappy" data-k="3"></canvas></div>
+          <div class="ctrl"><div class="pbtn s">SELL<br><span class="small">17,472.75</span></div><div class="pbtn b">BUY<br><span class="small">17,473.00</span></div></div>
+          <div class="ctrl3"><div class="pbtn g">− 2 口 ＋</div><div class="pbtn y">⏩ 按住快轉</div><div class="pbtn g">全平</div></div>
+        </div>
+        <p class="cap"><b>交易畫面</b>：最上面永遠是淨值和浮動損益，<br>中間那條是「離停損、離止盈還多遠」</p>
+      </div>
+
+      <!-- 2. 地圖 -->
+      <div class="phone">
+        <div class="scr">
+          <div class="toprow"><span>RUN #12 · 標準 5 天</span><span class="gold">◆ 86 籌碼</span></div>
+          <div class="weather"><b class="gold">本局：2025-04-07（一）～ 04-11（五）NQM25</b><br>開局天氣：上週五（04-04）振幅 <span class="dn">720 點</span>，盤中一路殺到收盤。今天的地城很顛。</div>
+          <div class="map">
+            <div class="dayrow"><span class="d"><b>DAY1</b>04-07 一</span><div class="nodes"><span class="node done"><canvas class="spr" data-s="moon" data-k="3"></canvas><small>夜盤</small></span><span class="node done"><canvas class="spr" data-s="sword" data-k="3"></canvas><small>開盤</small></span><span class="node done"><canvas class="spr" data-s="frog" data-k="3"></canvas><small>午盤</small></span><span class="node done"><canvas class="spr" data-s="glass" data-k="3"></canvas><small>尾盤</small></span></div></div>
+            <div class="dayrow"><span class="d"><b>DAY2</b>04-08 二</span><div class="nodes"><span class="node done"><canvas class="spr" data-s="moon" data-k="3"></canvas><small>夜盤</small></span><span class="node done"><canvas class="spr" data-s="sword" data-k="3"></canvas><small>開盤</small></span><span class="node done"><canvas class="spr" data-s="shop" data-k="3"></canvas><small>商店</small></span><span class="node done"><canvas class="spr" data-s="glass" data-k="3"></canvas><small>尾盤</small></span></div></div>
+            <div class="dayrow cur"><span class="d"><b>DAY3</b>04-09 三</span><div class="nodes"><span class="node done"><canvas class="spr" data-s="moon" data-k="3"></canvas><small>夜盤</small></span><span class="node now"><canvas class="spr" data-s="sword" data-k="3"></canvas><small>開盤</small></span><span class="node pick"><canvas class="spr" data-s="frog" data-k="3"></canvas><small>午盤</small></span><span class="node pick"><canvas class="spr" data-s="glass" data-k="3"></canvas><small>尾盤</small></span></div></div>
+            <div class="dayrow"><span class="d"><b>DAY4</b>04-10 四</span><div class="nodes"><span class="node"><canvas class="spr" data-s="moon" data-k="3"></canvas><small>夜盤</small></span><span class="node"><canvas class="spr" data-s="sword" data-k="3"></canvas><small>開盤</small></span><span class="node"><canvas class="spr" data-s="tent" data-k="3"></canvas><small>休息</small></span><span class="node"><canvas class="spr" data-s="glass" data-k="3"></canvas><small>尾盤</small></span></div></div>
+            <div class="dayrow"><span class="d"><b>DAY5</b>04-11 五</span><div class="nodes"><span class="node"><canvas class="spr" data-s="moon" data-k="3"></canvas><small>夜盤</small></span><span class="node"><canvas class="spr" data-s="sword" data-k="3"></canvas><small>開盤</small></span><span class="node"><canvas class="spr" data-s="glass" data-k="3"></canvas><small>尾盤</small></span><span class="node"><canvas class="spr" data-s="crown" data-k="3"></canvas><small>週結算</small></span></div></div>
+          </div>
+          <div class="weather">今天的任務（二選一）：<br><span class="gold">◆ 收盤前 +1R 以上</span>　或　<span class="cy">◆ 最多 2 筆、每筆都有停損</span><br>體力 <span class="gold">■■□</span>：今天還能進 2 個時段，沒進的時段會快轉（持倉照樣跑）。</div>
+        </div>
+        <p class="cap"><b>地圖</b>：一列就是一個真實交易日，<br>時間只能往前，每天挑時段闖</p>
+      </div>
+
+      <!-- 3. 爆倉 -->
+      <div class="phone">
+        <div class="scr">
+          <div class="toprow"><span>DAY 4/5 · 2025-04-10 週四 12:27</span><span class="hearts"><canvas class="spr" data-s="heartE" data-k="2"></canvas><canvas class="spr" data-s="heartE" data-k="2"></canvas><canvas class="spr" data-s="heartE" data-k="2"></canvas></span></div>
+          <div class="dead">
+            <canvas class="spr" data-s="skull" data-k="8"></canvas>
+            <h4>爆倉！</h4>
+            <p style="font-size:12px;line-height:1.5">淨值 <b class="dn px" style="font-size:12px">$4,180</b> 跌破爆倉線 $5,000。<br>致命一擊：<b>空 6 MNQ，停損被你往上拉了 3 次</b>（凹單 ×3）。</p>
+            <div class="opt hot"><b class="gold">① 復盤贖回（這局限一次）</b>回到 11:40，答 3 題：停損該放哪？哪一筆是報復單？答對 2 題，淨值回到 $25,000、❤ 補 1。</div>
+            <div class="opt"><b class="cy">② 小資重生</b>帶 $10,000 繼續，但只能做 MNQ、每筆最多 1 口。分數 ×0.5。</div>
+            <div class="opt"><b class="tl">③ 背上傷疤</b>淨值回到 $30,000，但永久抽一張詛咒：<span class="dn">「手抖：下單口數隨機 +1」</span>。</div>
+            <div class="opt"><b class="muted">④ 收工結算</b>拿走這局的籌碼和經驗，看死亡回顧。</div>
+          </div>
+        </div>
+        <p class="cap"><b>爆倉</b>：可以補救，但每一種都有代價，<br>最便宜的是「看懂自己哪裡錯」</p>
+      </div>
+
+      <!-- 4. 獎勵 -->
+      <div class="phone">
+        <div class="scr">
+          <div class="toprow"><span>DAY 2 收盤 · 2025-04-08</span><span class="gold">◆ +24</span></div>
+          <div class="hud">
+            <div class="hudrow"><span class="lbl">今天</span><span class="lbl">守規則 5/5</span></div>
+            <div class="hudrow"><span class="eq up">+$612</span><span class="small">+1.4R · 3 筆</span></div>
+            <div class="hudrow"><span class="lbl">淨值</span><span class="small">$51,032（已實現，無持倉）</span></div>
+          </div>
+          <p style="font-size:12.5px;text-align:center;margin:4px 0" class="gold">選一個遺物帶走</p>
+          <div class="cards">
+            <div class="card sel"><canvas class="spr" data-s="tea" data-k="4"></canvas><div><b>冷靜奶茶</b><span class="rar rare-r">稀有</span><br>每次停損後自動暫停 60 秒，上頭值 −15。</div></div>
+            <div class="card"><canvas class="spr" data-s="lock" data-k="4"></canvas><div><b>鐵律鎖頭</b><span class="rar rare-e">史詩</span><br>停損只能往有利方向移動。每筆有停損的交易籌碼 ×2。</div></div>
+            <div class="card"><canvas class="spr" data-s="glasses" data-k="4"></canvas><div><b>VWAP 眼鏡</b><span class="rar rare-c">普通</span><br>圖上顯示 VWAP，價格碰到時閃一下。</div></div>
+          </div>
+          <div class="weather" style="margin-top:auto">明天的天氣：今天振幅 <b class="dn">1,383 點</b>。系統建議口數自動減半。<br>留倉過夜？<span class="gold">你目前空手 ✓</span></div>
+        </div>
+        <p class="cap"><b>每天收盤</b>：結算、三選一遺物，<br>再看明天的天氣</p>
+      </div>
+    </div>
+  </div>
+
+  <section class="pbox sec" id="clear">
+    <h2><span class="lv">FIX</span>先解決你說的：錢要一眼看懂</h2>
+    <p>現在的看盤考試把損益拆在帳戶列、部位卡、表格裡，眼睛要跳三個地方。地城版只留一個 HUD，固定在最上面，永遠是這個順序：</p>
+    <div class="grid3">
+      <div class="item"><canvas class="spr" data-s="coin" data-k="4"></canvas><p><b>帳戶淨值</b>：最大字。＝已實現餘額＋浮動損益，旁邊標「比開局 +2.5%」。沒有持倉時標「已實現，無持倉」。</p></div>
+      <div class="item"><canvas class="spr" data-s="fire" data-k="4"></canvas><p><b>浮動損益</b>：第二大字，綠賺紅虧，同時寫錢、點數、R 倍數（+$204 · +51 點 · +1.2R）。數字每跳一次，K 線上冒出 <span class="up">+$12</span>／<span class="dn">−$30</span> 的傷害數字。</p></div>
+      <div class="item"><canvas class="spr" data-s="chest" data-k="4"></canvas><p><b>拔河條</b>：左邊骷髏是停損，右邊寶箱是止盈，金色游標是現價。兩端直接寫「SL −$167」「TP +$393」，一看就知道還能虧多少、還差多少。</p></div>
+    </div>
+    <p class="note">再加三個「感覺得到」的回饋：浮虧時畫面邊緣慢慢變紅、角色開始冒汗；跨過成本價的那一下有音效；浮盈回吐超過一半時角色會碎念「要不要先收一點？」。</p>
+  </section>
+
+  <section class="pbox sec" id="loop">
+    <h2><span class="lv">LOOP</span>一局怎麼玩</h2>
+    <div class="loop"><span class="st">選職業＋難度</span><span class="ar">▶</span><span class="st">抽一段<b>連續 5 個真實交易日</b></span><span class="ar">▶</span><span class="st">每天選任務、挑 2～3 個時段闖</span><span class="ar">▶</span><span class="st">收盤結算、拿遺物</span><span class="ar">▶</span><span class="st">隔天繼續（持倉可以過夜）</span><span class="ar">▶</span><span class="st">週五「週結算」</span><span class="ar">▶</span><span class="st">升級帳號、再來一局</span></div>
+    <div class="grid2">
+      <div class="sec"><h3>為什麼是連續的日子</h3>
+        <p>每局從資料裡隨機挑一個起點，往後抓連續的交易日（2024-01 到 2026-11 一共約 750 個交易日），週末、假日、換月都照真實日曆走。好處是故事連得起來：昨天的高低點、價值區就是今天的關卡地形；昨晚留的單，今天開盤跳空你得自己吞。</p>
+        <p>局長三種：<b>短局 3 天</b>（約 10 分鐘，搭捷運玩）、<b>標準 5 天＝一週</b>、<b>長征 20 天＝一個月</b>。</p></div>
+      <div class="sec"><h3>一天裡的關卡（時段）</h3>
+        <p>每天切成 4 個時段格子，體力決定你能親自進幾格（預設 2 格）。沒進的格子會用 60 倍速快轉，<b>但你的持倉照樣跑</b>，所以「帶單快轉」本身就是賭注。</p>
+        <div class="tw"><table><thead><tr><th>格子</th><th>真實時間（美東）</th><th>特性</th></tr></thead><tbody>
+          <tr><td><canvas class="spr" data-s="moon" data-k="2"></canvas> 夜盤</td><td>前一晚 18:00～08:59</td><td>波動小、量少，適合練限價單。</td></tr>
+          <tr><td><canvas class="spr" data-s="sword" data-k="2"></canvas> 開盤</td><td>09:25～10:30</td><td>精英關：前 15 分鐘最兇。過關籌碼 ×1.5。</td></tr>
+          <tr><td><canvas class="spr" data-s="frog" data-k="2"></canvas> 午盤</td><td>11:30～13:30</td><td>沼澤：量縮、假突破多。考耐心。</td></tr>
+          <tr><td><canvas class="spr" data-s="glass" data-k="2"></canvas> 尾盤</td><td>14:30～15:59</td><td>收割者：收盤前一定要決定要不要留倉。</td></tr>
+        </tbody></table></div>
+        </div>
+    </div>
+  </section>
+
+  <section class="pbox sec" id="story">
+    <h2><span class="lv">DEMO</span>一局實況：2025-04-07 ～ 04-11（真實行情）</h2>
+    <p class="note">下面的價格、時間、振幅都是資料裡的真實數字（NQM25 1 分K）；玩家的操作和損益是示範。</p>
+    <div class="story">
+      <div class="ev"><span class="t">DAY1 一<br>09:44</span><p>開局天氣就寫著「上週五振幅 720 點」。開盤不到 15 分鐘，NQ 從 16,925 殺到 <b>16,673.5</b>（09:44），33 分鐘後又拉到 <b>18,361.5</b>（10:17）。這天振幅 <b class="dn">1,688 點</b>。拿新手職業的玩家只有 MNQ、自動帶停損，被掃了兩次，用掉一顆 ❤。</p></div>
+      <div class="ev"><span class="t">DAY2 二<br>收盤</span><p>開在 18,150.5，最高 18,357.25（10:28），收盤前殺到 <b>16,973.5</b>（15:49）。玩家在商店買了「冷靜奶茶」，下午只做了一筆空單。收盤時系統問：「要留空單過夜嗎？」他選了平倉，拿到「不留倉」任務的籌碼。</p></div>
+      <div class="ev"><span class="t">DAY3 三<br>09:30→15:55</span><p>今天就是開頭那張交易畫面。開盤第一分鐘的 17,202.25 就是全天低點，之後一路往上，<b>15:55 來到 19,386.75</b>，振幅 <b class="up">2,184.5 點</b>。寶箱在 17,520 先到手（+$393）。如果你在尾盤格子裡死抱空單，這一天會直接把你送去爆倉畫面。</p></div>
+      <div class="ev"><span class="t">DAY4 四<br>12:27</span><p>開在 18,790.25，中午殺到 <b>17,919</b>（12:27），收在 18,485.75。爆倉畫面的示範就發生在這裡：玩家空單一路凹、停損往上拉了三次。他選了「復盤贖回」，答對 2 題，帶著傷回到場上。</p></div>
+      <div class="ev"><span class="t">DAY5 五<br>週結算</span><p>振幅縮到 603.5 點，收 18,809.5。週結算看三件事：淨值、最大回撤、紀律分。這週如果你一筆都沒凹單，就算賺得不多，排名也會比賭贏的人高。</p></div>
+    </div>
+  </section>
+
+  <section class="pbox sec" id="hp">
+    <h2><span class="lv">HP</span>你身上的五條命脈</h2>
+    <div class="grid3">
+      <div class="item"><canvas class="spr" data-s="coin" data-k="4"></canvas><p><b>淨值（血量）</b>：開局 $50,000，整局延續。跌破<b class="dn">爆倉線 $5,000</b>（開局的 10%）就是爆倉。</p></div>
+      <div class="item"><canvas class="spr" data-s="shield" data-k="4"></canvas><p><b>每日停損（護盾）</b>：預設 $3,000，每個交易日 18:00 回滿。被打穿：當天強制平倉收工、扣 1 顆 ❤。</p></div>
+      <div class="item"><canvas class="spr" data-s="heart" data-k="4"></canvas><p><b>❤ 命（3 顆）</b>：不會自己長回來，只有休息站、遺物、復盤贖回能補。0 顆＝爆倉流程。</p></div>
+      <div class="item"><canvas class="spr" data-s="fire" data-k="4"></canvas><p><b>上頭值（0～100）</b>：連敗、凹單、攤平、裸單都會漲；守規則平倉、休息會降。這是整個遊戲最重要的反派。</p></div>
+      <div class="item"><canvas class="spr" data-s="bolt" data-k="4"></canvas><p><b>體力</b>：每天 2～3 點，決定能親自進幾個時段。不夠用就是要你挑：開盤廝殺，還是尾盤收割？</p></div>
+      <div class="item"><canvas class="spr" data-s="gem" data-k="4"></canvas><p><b>籌碼</b>：商店貨幣。主要靠<b>紀律</b>拿，不是靠賺錢：有停損 +1、完成任務 +10、照計畫平倉 +2。</p></div>
+    </div>
+  </section>
+
+  <section class="pbox sec" id="risk">
+    <h2><span class="lv">RISK</span>風控就是裝備：遊戲規則</h2>
+    <div class="tw"><table><thead><tr><th>規則</th><th>遊戲裡怎麼呈現</th><th>違反的代價</th></tr></thead><tbody>
+      <tr><td>每筆都要停損</td><td>下單後 10 秒內沒放停損，角色進入「裸奔」狀態（像素角色真的只穿內褲）。</td><td>每秒上頭 +1，這筆不給籌碼。</td></tr>
+      <tr><td>單筆風險 ≤ 1R</td><td>1R 預設＝淨值 1%。下單前顯示「這筆最多虧 $420（0.8%）」。</td><td>超過 2% 要長按 2 秒才送得出去（梭哈警告），上頭 +10。</td></tr>
+      <tr><td>停損不能往外拉</td><td>拖曳骷髏往遠處移，會跳出「凹單」印章。</td><td>每次上頭 +15，詛咒池權重提高。</td></tr>
+      <tr><td>虧損不攤平</td><td>對虧損部位加碼會被標記「攤平」。</td><td>上頭 +20，該筆最大虧損算進護盾 ×1.5。</td></tr>
+      <tr><td>連敗要停</td><td>連虧 2 筆自動進「冷靜小遊戲」：跟著像素方塊呼吸 10 秒。</td><td>不能跳過；做完上頭 −20。</td></tr>
+      <tr><td>每日停損</td><td>護盾條，打穿就收工。</td><td>當天結束、扣 1 顆 ❤。</td></tr>
+      <tr><td>波動大就縮手</td><td>每天開盤前的「天氣」用<b>前幾天</b>的振幅算（不偷看未來），建議口數自動調整。</td><td>超過建議口數：籌碼 ×0.5。</td></tr>
+      <tr><td>留倉要有理由</td><td>收盤前跳出「要留倉過夜嗎？」，要付夜間保證金。</td><td>隔天真實跳空直接吃進淨值。</td></tr>
+    </tbody></table></div>
+    <div class="callout"><b class="gold">上頭值的副作用（越高越難玩）</b>
+      <p>30 以上：畫面輕微晃動。50 以上：報價延遲 0.5 秒、數字變模糊。70 以上：畫面角落開始閃「報復交易！雙倍口數！」的誘惑按鈕（按下去口數 ×2、上頭 +30）。100：角色「斷線」，強制休息一整個時段。</p></div>
+  </section>
+
+  <section class="pbox sec" id="death">
+    <h2><span class="lv">DEATH</span>爆倉之後：補救機制</h2>
+    <div class="grid2">
+      <div class="sec">
+        <h3>兩種倒下</h3>
+        <p><b>護盾破（小死）</b>：當天收工、扣 1 顆 ❤，隔天繼續。回到地圖時可以花籌碼買「繃帶」把上頭值清掉一半。</p>
+        <p><b>爆倉（大死）</b>：淨值跌破爆倉線 $5,000，或 ❤ 歸零。跳出補救選單，<b>每局只能補救一次</b>。</p>
+      </div>
+      <div class="sec">
+        <h3>補救選單</h3>
+        <p><b class="gold">復盤贖回</b>：時間倒回致命那筆的 30 分鐘前，給 3 題選擇題（例：「停損該放在哪？」選項是圖上 4 條線）。答對 2 題，淨值回到開局一半、❤ +1。題目由實際發生的事生成，所以爆倉越慘，考題越具體。</p>
+        <p><b class="cy">小資重生</b>：$10,000 繼續，只能做 MNQ、每筆 1 口，分數 ×0.5。</p>
+        <p><b class="tl">背上傷疤</b>：淨值回到 $30,000，但抽一張永久詛咒帶到局末。</p>
+        <p><b class="muted">收工</b>：結算、看死亡回顧。</p>
+      </div>
+    </div>
+    <div class="callout"><b class="gold">死亡回顧（每局結束都有）</b>
+      <p>一張像素權益曲線，標出最高點和死因那筆；自動貼標籤（凹單、報復單、裸奔、過夜跳空）；再附一句「如果這筆停損放在 17,380，你這局會活到週五」。這一頁也會寫進圖鑑。</p></div>
+  </section>
+
+  <section class="pbox sec" id="refresh">
+    <h2><span class="lv">RESET</span>什麼時候刷新</h2>
+    <div class="tw"><table><thead><tr><th>東西</th><th>刷新時間</th><th>說明</th></tr></thead><tbody>
+      <tr><td>每日停損護盾</td><td>每個交易日 18:00（夜盤開盤）</td><td>回滿到上限。</td></tr>
+      <tr><td>體力</td><td>每天</td><td>遺物「濃縮咖啡」可以 +1。</td></tr>
+      <tr><td>上頭值</td><td>每天開盤前 −30</td><td>「睡了一覺」。休息站再 −40。</td></tr>
+      <tr><td>任務卡</td><td>每天開盤前</td><td>二選一，可以花 5 籌碼重抽。</td></tr>
+      <tr><td>商店貨架</td><td>每次進商店</td><td>3 個道具＋1 個遺物，花籌碼重抽，越抽越貴。</td></tr>
+      <tr><td>遺物三選一</td><td>每天收盤、精英關過關</td><td>可以全部跳過，換 15 籌碼。</td></tr>
+      <tr><td>❤ 命</td><td>不自動刷新</td><td>休息站、遺物、復盤贖回。</td></tr>
+      <tr><td>起點日期</td><td>每開一局</td><td>依難度池隨機抽，不重複你最近玩過的 20 局。</td></tr>
+      <tr><td>每日挑戰</td><td>每天台北 00:00</td><td>所有人同一個起點、同一個職業，比紀律分。</td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section class="pbox sec" id="meta">
+    <h2><span class="lv">META</span>重來與成長：死了也會變強</h2>
+    <div class="grid2">
+      <div class="sec"><h3>帳號等級解鎖</h3>
+        <p>每局結束依「紀律分＋存活天數」給經驗。新玩家一開始只有 K 線和成交量，<b>指標要一個一個解鎖</b>：Lv2 VWAP、Lv4 前日價值區、Lv6 RSI、Lv8 MACD、Lv10 夜盤高低。每解鎖一個，跳出一張教學卡講它怎麼用。</p>
+        <p>也會解鎖新職業、新遺物進入掉落池、新的難度池（新手村 → 地城 → 深淵）。</p></div>
+      <div class="sec"><h3>難度與收集</h3>
+        <p><b>天梯 1～10</b>：手續費變高、滑價 +1 tick、護盾變薄、只給 1 分K、隱藏日期（收盤才揭曉）、開局上頭 20…</p>
+        <p><b>真實行情圖鑑</b>：一張 2024～2026 的日曆，你活著打完的交易日會亮起來，滑一下能看當天的 K 線和你的成績。<b>策略卡圖鑑</b>：第一次用 I2、前日高低假突破這類策略做出一筆守規則的單，就解鎖那張卡和它的完整說明。</p></div>
+    </div>
+    <div class="tw"><table><thead><tr><th>難度池</th><th>怎麼挑日子</th><th>適合</th></tr></thead><tbody>
+      <tr><td>新手村</td><td>起點前 10 天平均振幅低於中位數的週</td><td>學操作</td></tr>
+      <tr><td>地城</td><td>全部日子</td><td>標準</td></tr>
+      <tr><td>深淵</td><td>振幅前 10% 的週（例：2025-04 這週、2026-11 中旬）</td><td>想被教育</td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section class="pbox sec" id="class">
+    <h2><span class="lv">CLASS</span>職業</h2>
+    <div class="loot">
+      <div class="card"><canvas class="spr" data-s="faceHappy" data-k="4"></canvas><div><b>菜雞</b>只能做 MNQ、下單自動帶停損、多 1 顆 ❤。新手的保護殼。</div></div>
+      <div class="card"><canvas class="spr" data-s="sword" data-k="4"></canvas><div><b>剝頭皮忍者</b>手續費 −30%，止盈 10 點內籌碼 ×2；但每天最多 15 筆，超過就上頭。</div></div>
+      <div class="card"><canvas class="spr" data-s="moon" data-k="4"></canvas><div><b>價值區僧侶</b>開局就看得到前日價值區，I2 型的單籌碼 ×1.5；不能追高殺低（離 VWAP 太遠擋單）。</div></div>
+      <div class="card"><canvas class="spr" data-s="shield" data-k="4"></canvas><div><b>波段騎士</b>留倉過夜不用付保證金、護盾 +50%；每天最多 3 筆。</div></div>
+      <div class="card"><canvas class="spr" data-s="bolt" data-k="4"></canvas><div><b>量化魔像</b>開局有 RSI 和 MACD；只能下限價單，市價鍵被拔掉。</div></div>
+    </div>
+  </section>
+
+  <section class="pbox sec" id="loot">
+    <h2><span class="lv">LOOT</span>遺物、道具、詛咒（第一批）</h2>
+    <h3>遺物：被動效果，整局有效</h3>
+    <div class="loot">
+      <div class="card"><canvas class="spr" data-s="tea" data-k="4"></canvas><div><b>冷靜奶茶</b> <span class="rar rare-r">稀有</span><br>停損後自動暫停 60 秒，上頭 −15。</div></div>
+      <div class="card"><canvas class="spr" data-s="lock" data-k="4"></canvas><div><b>鐵律鎖頭</b> <span class="rar rare-e">史詩</span><br>停損只能往有利方向移；有停損的單籌碼 ×2。</div></div>
+      <div class="card"><canvas class="spr" data-s="glasses" data-k="4"></canvas><div><b>VWAP 眼鏡</b> <span class="rar rare-c">普通</span><br>顯示 VWAP（還沒解鎖也能用）。</div></div>
+      <div class="card"><canvas class="spr" data-s="shield" data-k="4"></canvas><div><b>保證金護符</b> <span class="rar rare-e">史詩</span><br>每局第一次爆倉自動擋下，淨值回到 $15,000。</div></div>
+      <div class="card"><canvas class="spr" data-s="chest" data-k="4"></canvas><div><b>分批錢袋</b> <span class="rar rare-r">稀有</span><br>浮盈到 1R 自動先平一半，剩下的停損移到成本。</div></div>
+      <div class="card"><canvas class="spr" data-s="bolt" data-k="4"></canvas><div><b>濃縮咖啡</b> <span class="rar rare-c">普通</span><br>每天體力 +1；上頭值每天少降 10。</div></div>
+      <div class="card"><canvas class="spr" data-s="glass" data-k="4"></canvas><div><b>子彈時間懷錶</b> <span class="rar rare-r">稀有</span><br>每天一次，把回放降到 1 倍速 3 分鐘。</div></div>
+      <div class="card"><canvas class="spr" data-s="moon" data-k="4"></canvas><div><b>夜貓護照</b> <span class="rar rare-r">稀有</span><br>夜盤時段不耗體力。</div></div>
+    </div>
+    <h3>道具：一次性，商店買</h3>
+    <div class="loot">
+      <div class="card"><canvas class="spr" data-s="tent" data-k="4"></canvas><div><b>繃帶</b> 8◆<br>上頭值減半。</div></div>
+      <div class="card"><canvas class="spr" data-s="scroll" data-k="4"></canvas><div><b>情報卷軸</b> 6◆<br>顯示今天的前日價值區、夜盤高低（還沒解鎖也行）。</div></div>
+      <div class="card"><canvas class="spr" data-s="heart" data-k="4"></canvas><div><b>小紅心</b> 25◆<br>❤ +1（每局限買一次）。</div></div>
+      <div class="card"><canvas class="spr" data-s="gem" data-k="4"></canvas><div><b>手續費折價券</b> 5◆<br>今天手續費 −50%。</div></div>
+    </div>
+    <h3>詛咒：凹單、爆倉補救、天梯會帶來</h3>
+    <div class="loot">
+      <div class="card"><canvas class="spr" data-s="skull" data-k="4"></canvas><div><b class="dn">手抖</b><br>下單口數有 20% 機率 +1。</div></div>
+      <div class="card"><canvas class="spr" data-s="skull" data-k="4"></canvas><div><b class="dn">鑽石手</b><br>持倉 5 分鐘內不能手動平倉（停損照樣會觸發）。</div></div>
+      <div class="card"><canvas class="spr" data-s="skull" data-k="4"></canvas><div><b class="dn">盲盤</b><br>隨機一個時段看不到成交量。</div></div>
+      <div class="card"><canvas class="spr" data-s="skull" data-k="4"></canvas><div><b class="dn">報復之聲</b><br>每次停損後，誘惑按鈕提早出現。</div></div>
+    </div>
+  </section>
+
+  <section class="pbox sec" id="score">
+    <h2><span class="lv">SCORE</span>計分：賭贏的人不該排第一</h2>
+    <p><b>局分數 ＝ 淨值成長％ × 紀律係數 −（最大回撤％ × 0.5）</b>。紀律係數從 1.0 起算：每筆有停損、照規則平倉加分；凹單、攤平、裸奔、超過建議口數扣分，最低 0.3。超過建議口數賺到的錢會被收「運氣稅」：那部分只算一半分數。</p>
+    <p>週結算給評等：<b class="gold">S</b>（紀律 ≥ 0.95 且淨值成長）、<b>A</b>、<b>B</b>、<b>C</b>、<b class="dn">爆</b>。排行榜看分數，不看賺最多的錢。</p>
+  </section>
+
+  <section class="pbox sec" id="style">
+    <h2><span class="lv">ART</span>像素風格和手機操作</h2>
+    <div class="grid2">
+      <div class="sec"><h3>畫面</h3>
+        <p>遊戲以 180×320 的低解析度畫，整數倍放大到手機（×2、×3），邊緣不模糊。全遊戲固定 16 色調色盤：深紫夜空底、紅綠 K 棒、金色是錢和寶箱、青色是護盾、紫色是上頭值。</p>
+        <p>K 棒是 2～3 格寬的像素方塊，數字用點陣字（例：Press Start 2P），中文用開源點陣字（例：俐方體 11 號，打包時只取用到的字）。</p>
+        <p>角色在畫面右側：賺錢時戴墨鏡、浮虧冒汗、上頭時眼睛冒火、裸奔時只穿內褲。</p></div>
+      <div class="sec"><h3>單手操作（直式）</h3>
+        <p>拇指區只放 SELL／BUY 兩顆大鍵、口數 ±、全平。<b>停損骷髏和止盈寶箱直接在圖上拖</b>，把手放大到 44px。</p>
+        <p>按住 ⏩ 快轉、放開就停；圖上左右滑看歷史；往上滑叫出地圖，往左滑看委託和成交。</p>
+        <p>音效：成交「嗶」、止盈金幣聲、停損碎裂聲、跨過成本價有一聲提示。這個預覽頁沒有聲音。</p></div>
+    </div>
+    <div class="grid3" aria-label="像素素材示意">
+      <div class="item"><canvas class="spr" data-s="faceHappy" data-k="5"></canvas><p class="note">賺錢：墨鏡</p></div>
+      <div class="item"><canvas class="spr" data-s="faceSweat" data-k="5"></canvas><p class="note">浮虧：冒汗</p></div>
+      <div class="item"><canvas class="spr" data-s="faceTilt" data-k="5"></canvas><p class="note">上頭：眼睛冒火</p></div>
+    </div>
+  </section>
+
+  <section class="pbox sec" id="build">
+    <h2><span class="lv">BUILD</span>怎麼做出來</h2>
+    <div class="grid2">
+      <div class="sec"><h3>沿用現有的東西</h3>
+        <p><b>撮合引擎</b>直接用看盤考試的 <span class="px" style="font-size:11px">exam/sim.js</span>：市價、限價、停損單、拖曳 TP/SL、每日停損、NQ/MNQ 都已經有了，也有 44 項測試。</p>
+        <p><b>資料</b>：repo 的 <span class="px" style="font-size:11px">data/</span> 有 2024-01-02 到 2026-11-25 的真實 1 分K（約 750 個交易日，含夜盤）。把它切成「一天一個檔」＋一個日曆索引，玩到哪天才下載哪天（每天約 35KB），手機流量很小。換月那天做成事件「換月傳送門」：持倉強制平倉，因為兩個合約之間有真實價差。</p></div>
+      <div class="sec"><h3>新寫的部分</h3>
+        <p>局狀態機（地圖 → 時段 → 收盤 → 商店）、可重現的亂數種子、遺物和詛咒的事件掛鉤（成交時、平倉時、每個 tick、每天開盤）、像素畫布。</p>
+        <p>存檔和帳號成長存在你的 Claude 帳號（手機、電腦都能接著玩）；每日挑戰排行榜用共用資料庫。</p></div>
+    </div>
+    <div class="tw"><table><thead><tr><th>階段</th><th>內容</th><th>玩得到什麼</th></tr></thead><tbody>
+      <tr><td>第 1 版</td><td>5 天一局、菜雞職業、淨值／護盾／❤／上頭值、新 HUD、8 個遺物、4 個詛咒、爆倉＋復盤贖回、死亡回顧</td><td>完整一局能從頭玩到死</td></tr>
+      <tr><td>第 2 版</td><td>商店、5 個職業、帳號等級和指標解鎖、短局／長征</td><td>重來有成長感</td></tr>
+      <tr><td>第 3 版</td><td>天梯、真實行情圖鑑、策略卡、每日挑戰排行榜、音效</td><td>每天回來玩的理由</td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section class="pbox sec" id="ask">
+    <h2><span class="lv">?</span>開工前要你決定的三件事</h2>
+    <p><b>1. 日期要一直顯示嗎？</b>你之前要求標清楚是哪一天；地城版我預設一直顯示，「隱藏日期」放在天梯當難度。</p>
+    <p><b>2. 標準局要幾天？</b>我建議 5 天（一週），約 15～25 分鐘。</p>
+    <p><b>3. 要不要排行榜？</b>要的話，第 3 版做每日挑戰的共用排行榜；不要就全部只存你自己的帳號。</p>
+  </section>
+
+  <p class="foot">研究與練習用途，不是投資建議。示意畫面裡的 K 線是 2025-04-09（NQM25）09:30～10:59 的真實 5 分K；「一局實況」的價格、時間、振幅取自 repo 的 data/ 真實 1 分K，玩家的操作、淨值和損益是示範數字。</p>
+</div>
+
+<script>
+(() => {
+// 16 色調色盤
+const P = { ".": null, K: "#0b0816", W: "#f4ead4", R: "#ff5a5f", r: "#9e2a35", G: "#ffc84a", g: "#b07a1a", B: "#7a4a2a", b: "#4a2c1a", C: "#5ee0ff", c: "#2a7f9e", U: "#4fd27a", u: "#1f7a45", V: "#c46bff", v: "#6b2fa0", S: "#f2b48a", H: "#3a2a1a", D: "#43356e", O: "#ff9a3c" };
+const SPR = {
+  heart: ["........", ".RR..RR.", "RWRRRRRR", "RRRRRRRR", "RRRRRRRr", ".RRRRRr.", "..RRRr..", "...Rr..."],
+  heartE: ["........", ".DD..DD.", "D..DD..D", "D......D", "D......D", ".D....D.", "..D..D..", "...DD..."],
+  skull: [".WWWWWW.", "WWWWWWWW", "WKKWWKKW", "WKKWWKKW", "WWWKKWWW", ".WWWWWW.", ".WKWKWK.", "..W.W.W."],
+  chest: ["........", ".BBBBBB.", "BGGGGGGB", "BbbbbbbB", "BBBGGBBB", "BBBgGBBB", "BbbbbbbB", "........"],
+  coin: ["..GGGG..", ".GGWGGg.", "GGWGGGGg", "GGGGGGGg", "GGGGGGGg", "GGGGGGgg", ".gGGGgg.", "..gggg.."],
+  shield: ["CCCCCCCC", "CWWCCCCc", "CWCCCCCc", "CCCCCCCc", ".CCCCCc.", ".CCCCcc.", "..CCcc..", "...cc..."],
+  fire: ["...R....", "..RR..R.", "..ROR.R.", ".RRORRR.", ".ROOGOR.", "RROGGORR", "ROGGGGOR", ".RRRRRR."],
+  moon: ["..GGG...", ".GG.....", "GG......", "GG......", "GG......", "GG....G.", ".GG..GG.", "..GGGG.."],
+  sword: [".......W", "......WW", ".....WW.", "....WW..", "G..WW...", ".GWW....", ".BG.....", "B..G...."],
+  frog: ["........", ".UU..UU.", "UWKUUWKU", "UUUUUUUU", "UURRRRUU", ".UUUUUU.", "UU....UU", "........"],
+  glass: ["GGGGGGGG", ".W....W.", "..WGGW..", "...GG...", "...GG...", "..W..W..", ".WGGGGW.", "GGGGGGGG"],
+  shop: ["RWRWRWRW", "RWRWRWRW", "BBBBBBBB", "B.GG...B", "B.GG.GGB", "B....GGB", "BBBBBBBB", "B......B"],
+  tent: ["...C....", "..CCC...", ".CCWCC..", ".CWWWCC.", "CCWKWCCC", "CCWKWCCc", "cccccccc", "........"],
+  crown: ["........", "G..G..G.", "GG.GG.GG", "GGGGGGGG", "GRGGCGRG", "GGGGGGGG", "gggggggg", "........"],
+  bolt: ["....GG..", "...GG...", "..GG....", ".GGGGGG.", "....GG..", "...GG...", "..GG....", ".G......"],
+  gem: ["........", ".CCCCCC.", "CWCCCCcC", "CCCCCCCc", ".CCCCCc.", "..CCCc..", "...Cc...", "........"],
+  tea: ["..W.W...", "...W.W..", "BBBBBB..", "BSSSSBBB", "BSSSSB.B", "BSSSSBBB", "BSSSSB..", ".BBBB..."],
+  lock: ["..DDDD..", ".D....D.", ".D....D.", "GGGGGGGG", "GGGKKGGg", "GGGKKGGg", "GGGGGGGg", "gggggggg"],
+  glasses: ["........", "........", "KKKK.KKKK", "KVVK.KVVK", "KVVKKKVVK", "KKKK.KKKK", "........", "........"],
+  scroll: [".WWWWWW.", "W.WWWWWW", ".WKKKKW.", ".WWWWWW.", ".WKKKW..", ".WWWWWW.", "WWWWWW.W", ".WWWWWW."],
+  faceHappy: ["..HHHHHH..", ".HHHHHHHH.", ".HSSSSSSH.", ".SKKKSKKKS", ".SKKK.KKKS", ".SSSSSSSS.", ".SSRRRRSS.", "..SSSSSS..", "...SSSS...", "..UUUUUU.."],
+  faceSweat: ["..HHHHHH..", ".HHHHHHHH.", ".HSSSSSSHC", ".SWKSSWKSC", ".SSSSSSSS.", ".SSSSSSSS.", ".SSRRRRSS.", "..SSSSSS..", "...SSSS...", "..UUUUUU.."],
+  faceTilt: [".R.HHHH.R.", ".HHHHHHHH.", ".HSSSSSSH.", ".SROSSROS.", ".SRRSSRRS.", ".SSSSSSSS.", ".SKKKKKKS.", "..SSSSSS..", "...SSSS...", "..VVVVVV.."],
+};
+document.querySelectorAll("canvas.spr").forEach(cv => {
+  const s = SPR[cv.dataset.s]; if (!s) return; const k = +cv.dataset.k || 3;
+  const w = Math.max(...s.map(r => r.length)), h = s.length;
+  cv.width = w; cv.height = h; cv.style.width = w * k + "px"; cv.style.height = h * k + "px";
+  const x = cv.getContext("2d");
+  s.forEach((row, j) => [...row].forEach((ch, i) => { const c = P[ch]; if (c) { x.fillStyle = c; x.fillRect(i, j, 1, 1); } }));
+});
+// 真實 5 分K：2025-04-09 NQM25 09:30～10:55（開、高、低、收、量）
+const BARS = [[17208.5,17364.5,17202.25,17275.75],[17275.75,17437,17233,17433.5],[17435.5,17554,17350,17367.75],[17366,17424.25,17303.75,17421.75],[17420,17505.75,17393.25,17472.75],[17475.25,17511.5,17420.5,17446.5],[17446.25,17597.5,17440.25,17528.75],[17526.75,17530,17366.75,17399.75],[17399,17482,17333,17364],[17362.75,17448.5,17358.75,17434.25],[17434.75,17503.75,17359.75,17446.5],[17447.25,17468.5,17367,17445.25],[17446.5,17553.25,17426.25,17529.75],[17529,17534.75,17411.75,17437.75],[17437.75,17456,17397.5,17413],[17414,17486.25,17354.75,17376],[17375,17392,17247.75,17276.25],[17274.5,17307.5,17219,17225.5]];
+const shown = BARS.slice(0, 5); // 示意：停在 09:55 這根收盤
+const cv = document.getElementById("mini"), W = Math.max(60, Math.floor(cv.clientWidth / 2)), H = Math.max(60, Math.floor(cv.clientHeight / 2)); cv.width = W; cv.height = H;
+const x = cv.getContext("2d"); x.fillStyle = "#0f0b1c"; x.fillRect(0, 0, W, H);
+const lo = 17190, hi = 17560, y = p => Math.round(4 + (hi - p) / (hi - lo) * (H - 8));
+for (let p = 17200; p <= 17550; p += 50) { x.fillStyle = "#1f1836"; for (let i = 0; i < W; i += 2) x.fillRect(i, y(p), 1, 1); }
+const line = (p, c, dash) => { x.fillStyle = c; for (let i = 0; i < W - 2; i += dash) x.fillRect(i, y(p), Math.min(dash - 1, 3), 1); };
+line(17520, "#ffc84a", 4); line(17380, "#ff5a5f", 4); line(17421.75, "#5ee0ff", 6);
+const cw = Math.floor((W - 30) / 5 * 0.62), gap = Math.floor((W - 30) / 5 * 0.38);
+const all = shown.map(b => b.map(v => Math.max(lo + 2, Math.min(hi - 2, v))));
+all.forEach((b, i) => { const [o, h, l, c] = b; const up = c >= o; const cx = 8 + i * (cw + gap); x.fillStyle = up ? "#4fd27a" : "#ff5a5f";
+  x.fillRect(cx + Math.floor(cw / 2), y(h), 1, y(l) - y(h) + 1); const t = y(Math.max(o, c)), bt = y(Math.min(o, c)); x.fillRect(cx, t, cw, Math.max(2, bt - t));
+  if (up) { x.fillStyle = "#1f7a45"; x.fillRect(cx + cw - 1, t, 1, Math.max(2, bt - t)); } });
+// 進場點
+x.fillStyle = "#5ee0ff"; const ex = 8 + 3 * (cw + gap) + cw; x.fillRect(ex, y(17421.75) - 1, 3, 3);
+// 現價標籤
+x.fillStyle = "#ffc84a"; x.fillRect(W - 4, y(17472.75) - 1, 4, 3);
+})();
+</script>
