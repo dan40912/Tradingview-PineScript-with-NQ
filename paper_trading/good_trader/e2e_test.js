@@ -1,0 +1,82 @@
+// 端到端測試：在真的瀏覽器裡跑考試模式和教學模式。
+// 執行：node e2e_test.js（需要 Playwright）。設 SHOTS=資料夾 會另外存截圖。
+"use strict";
+const { chromium } = require("playwright");
+const http = require("http"), fs = require("fs"), path = require("path"), assert = require("assert");
+const ROOT = __dirname, SHOTS = process.env.SHOTS;
+const TYPES = { ".json": "application/json", ".js": "text/javascript", ".css": "text/css", ".html": "text/html; charset=utf-8", ".png": "image/png", ".mp3": "audio/mpeg" };
+const TRADE_DAY = "2024-08-22";   // I2 做空、止盈的那天（見 coach_selftest.js）
+
+const srv = http.createServer((req, res) => {
+  const file = path.join(ROOT, decodeURIComponent(req.url.split("?")[0]));
+  if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" }); res.end(fs.readFileSync(file));
+});
+
+(async () => {
+  await new Promise(ok => srv.listen(0, ok));
+  const url = `http://127.0.0.1:${srv.address().port}/${encodeURIComponent("看盤考試.html")}`;
+  const browser = await chromium.launch();
+  const errors = [];
+  const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + ".png"), fullPage: true }); };
+
+  for (const [device, viewport] of [["desktop", { width: 1440, height: 1000 }], ["phone", { width: 390, height: 844 }]]) {
+    const context = await browser.newContext({ viewport });
+    const page = await context.newPage();
+    page.on("pageerror", e => errors.push(device + ": " + e.message));
+    page.on("console", m => { if (m.type() === "error") errors.push(device + ": " + m.text()); });
+    await page.goto(url);
+    await page.waitForFunction(() => !document.querySelector("#go").disabled);
+    await page.click("#go");
+    const exam = () => page.evaluate(() => window.__exam);
+
+    // 考試模式：自己下市價單，有部位
+    await page.evaluate(() => window.__exam.advance(5));
+    await page.click(device === "phone" ? "#mBuy" : "#tBuy");
+    assert.strictEqual(await page.evaluate(() => window.__exam.sim.S.pos.qty), 1, "考試模式應能下單");
+    // 有自己的部位時不能交給教練
+    await page.click("#modeSeg [data-mode=teach]");
+    assert.match(await page.textContent("#riskNotice"), /先平掉部位/);
+    assert.strictEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("rogueExam.run")).mode), "exam");
+    await shot(page, device + "-exam");
+
+    // 教學模式：教練自己下單，使用者的下單按鈕關閉
+    await page.evaluate(() => { window.__exam.sim.flatten("測試平倉"); });
+    await page.click("#modeSeg [data-mode=teach]");
+    await page.evaluate(td => window.__exam.load(td), TRADE_DAY);
+    assert.ok(await page.isHidden("#ticketPane"), "教學模式隱藏下單面板");
+    assert.ok(await page.isVisible("#coachPane"), "教學模式顯示教練");
+    for (let i = 0; i < 15 && !(await page.evaluate(() => !!window.__exam.coach.state.trade)); i++) await page.evaluate(() => window.__exam.coachNext());
+    const trade = await page.evaluate(() => window.__exam.coach.state.trade);
+    assert.ok(trade, "教練應在這天進場");
+    assert.deepStrictEqual([trade.side, trade.entry, trade.tp, trade.sl], [-1, 19904.5, 19849.5, 20049.5]);
+    assert.match(await page.textContent("#coachTrade"), /進場原因/);
+    await page.click(device === "phone" ? "#mBuy" : "#coachNext");   // 快轉到出場
+    const result = await page.evaluate(() => window.__exam.coach.state.trade.result);
+    assert.strictEqual(result.why, "止盈");
+    assert.strictEqual(Math.round(result.net * 100) / 100, 1095.5);
+    await shot(page, device + "-teach");
+
+    // 存檔後重新整理，教練紀錄還在
+    const logLength = await page.evaluate(() => window.__exam.coach.state.log.length);
+    await page.evaluate(() => document.querySelector("#saveLeave").click());
+    await page.reload();
+    await page.waitForSelector("#resumeRun:visible");
+    await page.click("#resumeRun");
+    assert.strictEqual(await page.evaluate(() => window.__exam.coach.state.log.length), logLength, "續玩後教練紀錄應保留");
+    assert.strictEqual(await page.evaluate(() => window.__exam.day.td), TRADE_DAY);
+
+    // 收手：教學日標記為不計入挑戰
+    await page.click("#bEnd");
+    await page.waitForSelector("#dEnd[open]");
+    assert.match(await page.textContent("#endBody"), /不計入挑戰/);
+    assert.strictEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("rogueExam.hist"))[0].coach), true);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(overflow <= 0, device + " 不應有橫向捲動：" + overflow);
+    console.log(device + "：考試下單、教學自動進出場（空 @ 19,904.50 → 止盈 +$1,095.50）、存檔續玩、結算 都正常");
+    await context.close();
+  }
+  await browser.close(); srv.close();
+  if (errors.length) { console.error("頁面錯誤：", errors); process.exit(1); }
+  console.log("沒有頁面錯誤");
+})().catch(e => { console.error(e); srv.close(); process.exit(1); });

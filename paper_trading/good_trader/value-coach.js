@@ -5,45 +5,50 @@
 (function (root) {
   function evaluate(day, visible, completedThrough) {
     const lv = day.lv || {};
-    const base = { direction: 0, count: 0, signal: null, levels: lv };
+    const base = { direction: 0, count: 0, signal: null, levels: lv, checks: [] };
     if (![lv.VAL, lv.VAH].every(Number.isFinite) || lv.VAL >= lv.VAH) {
-      return { ...base, phase: "unavailable", title: "價值區資料不足", detail: "本日暫停 I2 提示。" };
+      return { ...base, phase: "unavailable", title: "價值區資料不足", detail: "今天不交易。" };
     }
     if (day.sameContract !== true) {
-      return { ...base, phase: "unavailable", title: day.sameContract === false ? "換月日，跳過 I2" : "前日合約尚未核對", detail: "價值區需要來自相同合約。" };
+      return { ...base, phase: "unavailable", title: day.sameContract === false ? "換月日，今天不交易" : "前日合約未核對，今天不交易", detail: "價值區必須來自同一個合約。" };
     }
     const opening = visible.find(bar => bar.m === 570);
-    if (!opening) return { ...base, phase: "premarket", title: "先看區域，等 09:30 開盤", detail: "VAH 是價值區上緣、VAL 是下緣，POC 是成交最集中的價格。" };
+    const checks = [];
+    if (!opening) return { ...base, phase: "premarket", title: "等 09:30 開盤", detail: "開盤在 VAH 上方只做空，在 VAL 下方只做多。" };
     const direction = opening.o > lv.VAH ? -1 : opening.o < lv.VAL ? 1 : 0;
-    if (!direction) return { ...base, phase: "skip", title: "開盤在區內，今天沒有 I2 進場點", detail: "等待也是決策。其他指標可供觀察。" };
+    base.open = opening.o;
+    if (!direction) return { ...base, phase: "skip", title: "開盤在價值區內，今天不交易", detail: "I2 只做開盤在區外、再收回區內的走勢。" };
+    base.checks = checks;
 
     const completed = new Map(visible.filter(bar => bar.m <= completedThrough).map(bar => [bar.m, bar]));
     let count = 0;
     for (let closeMinute = 574; closeMinute <= Math.min(689, completedThrough); closeMinute += 5) {
       const group = Array.from({ length: 5 }, (_, index) => completed.get(closeMinute - 4 + index));
-      if (group.some(bar => !bar)) return { ...base, direction, phase: "unavailable", title: "5 分 K 資料不完整", detail: "無法核對連續收回價值區的條件。" };
+      if (group.some(bar => !bar)) return { ...base, direction, phase: "unavailable", title: "5 分 K 資料不完整", detail: "無法核對收回條件，今天不交易。" };
       const close = group[4].c;
-      count = close >= lv.VAL && close <= lv.VAH ? count + 1 : 0;
+      const inside = close >= lv.VAL && close <= lv.VAH;
+      count = inside ? count + 1 : 0;
+      checks.push({ m: closeMinute, close, inside, count });
       if (count < 2) continue;
       const entryMinute = closeMinute + 1;
       if (entryMinute >= 598 && entryMinute <= 602) {
-        return { ...base, direction, count, phase: "blocked", title: "條件出現在避開時段，本日取消 I2", detail: "09:58–10:02 ET 不進場，這次訊號不延後補做。" };
+        return { ...base, direction, count, phase: "blocked", title: "條件落在 09:58–10:02，今天取消", detail: "避開時段不進場，也不延後補做。" };
       }
       const entryBar = visible.find(bar => bar.m === entryMinute);
       const entry = entryBar ? entryBar.o : null;
       return {
         ...base, direction, count, phase: "signal",
-        title: direction > 0 ? "I2 做多條件成立" : "I2 做空條件成立",
-        detail: "開盤在區外，連續兩根完整 5 分 K 收回區內。參考下一分鐘開盤，當日一次。",
+        title: direction > 0 ? "做多條件成立" : "做空條件成立",
+        detail: "開盤在區外，連續 2 根 5 分 K 收回區內。下一分鐘開盤進場，當日一次。",
         signal: { direction, confirmedMinute: closeMinute, minute: entryMinute, entry,
           tp: entry == null ? null : entry + direction * 55,
           sl: entry == null ? null : entry - direction * 145 }
       };
     }
-    if (completedThrough >= 689) return { ...base, direction, count, phase: "expired", title: "I2 觀察時段結束", detail: "本日沒有出現符合條件的進場點。" };
+    if (completedThrough >= 689) return { ...base, direction, count, phase: "expired", title: "11:29 前沒有收回，今天不交易", detail: "觀察時段結束，沒有符合條件的進場點。" };
     return { ...base, direction, count, phase: "waiting",
-      title: direction > 0 ? "等收回價值區，再找多單" : "等收回價值區，再找空單",
-      detail: "完整 5 分 K 連續收回區內 " + count + "/2。方向來自 09:30 開盤位置，仍在等待確認。" };
+      title: direction > 0 ? "等收回價值區，只找多單" : "等收回價值區，只找空單",
+      detail: "5 分 K 收回區內 " + count + "/2。" };
   }
 
   const api = { evaluate };

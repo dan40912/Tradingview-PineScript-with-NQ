@@ -1,0 +1,144 @@
+"use strict";
+
+// 教學模式：教練依 I2 v1 規則自動下單。研究用途，不是投資建議。
+// 規則（NQ_I2_價值區助手.pine、docs/03_交易邏輯設計.md）：
+//   開盤在前日價值區外 → 連續 2 根完整 5 分 K 收回區內 → 下一分鐘開盤進場（當日一次）
+//   止盈 55 點、止損 145 點、12:29 收盤仍未結束就出場；09:58–10:02 不進場。
+// 教練只讀取回放游標之前的 K 棒，不看未來。
+(function (root) {
+  const RULE = { tp: 55, sl: 145, exitMinute: 749, maxMNQ: 10 };
+  const POINT = { NQ: 20, MNQ: 2 };
+  const fmt = v => Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const usd = v => (v < 0 ? "−$" : "+$") + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = v => "$" + Math.round(v).toLocaleString("en-US");
+  const clock = m => { const x = ((Math.floor(m) % 1440) + 1440) % 1440; return String(Math.floor(x / 60)).padStart(2, "0") + ":" + String(x % 60).padStart(2, "0"); };
+
+  // 口數：1 口 NQ 的止損（含雙邊手續費）放得進今日剩餘額度就用 NQ，否則改用 MNQ（最多 10 口）。
+  function size(remaining, comm) {
+    const nq = RULE.sl * POINT.NQ + comm.NQ * 2;
+    if (nq <= remaining) return { inst: "NQ", qty: 1, risk: nq };
+    const per = RULE.sl * POINT.MNQ + comm.MNQ * 2;
+    const qty = Math.min(RULE.maxMNQ, Math.floor(remaining / per));
+    return qty >= 1 ? { inst: "MNQ", qty, risk: per * qty } : null;
+  }
+
+  function create(host) {
+    // host: { sim, evaluate(minute), remaining(), comm(), onAction(kind) }
+    let S = fresh();
+    function fresh() { return { log: [], said: {}, checksSeen: 0, lastCount: 0, trade: null, done: false }; }
+    const say = (t, text, kind) => S.log.push({ t, text, kind: kind || "" });
+    const once = (key, t, text, kind) => { if (S.said[key]) return; S.said[key] = true; say(t, text, kind); };
+
+    // opts.noEntry：游標在 K 棒中間（例如剛切到教學模式），只更新狀態，不進場。
+    function onBarOpen(m, opts) {
+      if (S.trade) return false;
+      const r = host.evaluate(m), lv = r.levels;
+      if (r.phase === "unavailable") { once("unavailable", m, r.title + "。", "stop"); S.done = true; return false; }
+      if (r.open != null) {
+        const where = r.direction < 0 ? "高於 VAH " + fmt(lv.VAH) + "。今天只找空單。"
+          : r.direction > 0 ? "低於 VAL " + fmt(lv.VAL) + "。今天只找多單。"
+          : "在價值區內。今天不交易。";
+        once("open", 570, "09:30 開盤 " + fmt(r.open) + "，" + where, r.direction ? "" : "stop");
+      }
+      if (r.phase === "skip") { S.done = true; return false; }
+      for (const c of r.checks.slice(S.checksSeen)) {
+        const at = c.m + 1;
+        if (c.inside) say(at, clock(c.m - 4) + " 的 5 分 K 收 " + fmt(c.close) + "，回到區內。" + Math.min(c.count, 2) + "/2", "check");
+        else if (S.lastCount > 0) say(at, clock(c.m - 4) + " 的 5 分 K 收 " + fmt(c.close) + "，回到區外。重新計數 0/2", "reset");
+        S.lastCount = c.count;
+      }
+      S.checksSeen = r.checks.length;
+      if (r.phase === "blocked") { once("blocked", m, r.title + "。", "stop"); S.done = true; return false; }
+      if (r.phase === "expired") { once("expired", m, r.title + "。", "stop"); S.done = true; return false; }
+      if (r.phase !== "signal" || S.done) return false;
+      if (m > r.signal.minute) { once("missed", m, "訊號已在 " + clock(r.signal.minute) + " 出現，錯過就不追。", "stop"); S.done = true; return false; }
+      if (r.signal.minute !== m || (opts && opts.noEntry)) return false;
+      return enter(r, m);
+    }
+
+    function enter(r, m) {
+      S.done = true;
+      const sim = host.sim;
+      if (sim.S.locked) { say(m, "今日已觸及虧損上限，不下單。", "stop"); return false; }
+      const remaining = host.remaining(), z = size(remaining, host.comm());
+      if (!z) { say(m, "今日剩餘額度 " + money(remaining) + "，放不下 145 點止損。不下單。", "stop"); return false; }
+      const d = r.signal.direction;
+      sim.setInst(z.inst);
+      const res = sim.place(d, "MKT", z.qty, null, RULE.tp, RULE.sl);
+      const pos = sim.S.portfolio[z.inst].pos;
+      if (!res.ok || !pos.qty) { say(m, "下單失敗：" + (res.why || "沒有成交") + "。", "stop"); return false; }
+      const pt = POINT[z.inst];
+      S.trade = {
+        inst: z.inst, side: d, qty: z.qty, entry: pos.avg, tp: pos.tp, sl: pos.sl, t: m,
+        confirmed: r.signal.confirmedMinute, risk: RULE.sl * pt * z.qty, reward: RULE.tp * pt * z.qty,
+        reason: (d < 0 ? "開盤在 VAH 上方" : "開盤在 VAL 下方") + "，2 根 5 分 K 收回區內", result: null,
+      };
+      say(m, (d > 0 ? "買進 " : "賣出 ") + z.qty + " " + z.inst + " @ " + fmt(pos.avg) + "。止盈 " + fmt(pos.tp) + "（55 點），止損 " + fmt(pos.sl) + "（145 點），12:29 未結束就出場。", "entry");
+      say(m, "打到止損會虧 " + money(z.risk) + "（含手續費），今日額度剩 " + money(remaining) + "。", "");
+      host.onAction("entry");
+      return true;
+    }
+
+    function onBarClose(m) {
+      const T = S.trade;
+      if (!T || T.result || T.handedOver || m !== RULE.exitMinute) return;
+      if (host.sim.S.portfolio[T.inst].pos.qty) host.sim.flatten("時間出場", T.inst);
+      sync();
+    }
+
+    function sync() {
+      const T = S.trade;
+      if (!T || T.result) return false;
+      const acct = host.sim.S.portfolio[T.inst];
+      if (acct.pos.qty) return false;
+      const c = acct.closed.filter(x => x.tIn >= T.t - 1e-9).at(-1);
+      if (!c) return false;
+      const pts = (c.exit - c.entry) * c.side, net = c.pnl - c.comm;
+      T.result = { exit: c.exit, t: c.tOut, pts, net, why: c.why };
+      const lead = c.why === "止盈" ? "止盈成交" : c.why === "止損" ? "止損成交" : c.why === "時間出場" ? "12:29 收盤，時間出場" : c.why + "出場";
+      say(c.tOut, lead + " " + fmt(c.exit) + "。" + (pts >= 0 ? "+" : "−") + fmt(Math.abs(pts)) + " 點，淨 " + usd(net) + "。" + (c.why === "止損" ? "照規則出場。" : ""), net >= 0 ? "win" : "loss");
+      say(c.tOut, "今天的 I2 交易結束。", "stop");
+      host.onAction("exit");
+      return true;
+    }
+
+    // 使用者切回考試模式：部位交給使用者，教練不再管理。
+    function handOver(m) {
+      const T = S.trade;
+      if (!T || T.result || T.handedOver) return;
+      T.handedOver = true;
+      say(m, "你已接手這筆部位，教練不再管理止盈止損與時間出場。", "stop");
+    }
+
+    // 檢查清單：給面板顯示用（純資料）
+    function checklist(r, remaining, comm) {
+      const lv = r.levels || {}, T = S.trade, list = [];
+      const okLv = [lv.VAL, lv.VAH].every(Number.isFinite);
+      list.push({ key: "va", label: "前日價值區", value: okLv ? "VAH " + fmt(lv.VAH) + " · VAL " + fmt(lv.VAL) : "—",
+        state: r.phase === "unavailable" && !r.open ? "no" : okLv ? "ok" : "no" });
+      list.push({ key: "open", label: "開盤位置", value: r.open == null ? "等 09:30" : r.direction < 0 ? fmt(r.open) + " 在 VAH 上方 → 只做空" : r.direction > 0 ? fmt(r.open) + " 在 VAL 下方 → 只做多" : fmt(r.open) + " 在區內 → 不做",
+        state: r.open == null ? (r.phase === "unavailable" ? "no" : "wait") : r.direction ? "ok" : "no" });
+      const count = r.phase === "signal" || T ? 2 : Math.min(2, r.count || 0);
+      list.push({ key: "count", label: "5 分 K 收回區內", value: count + " / 2",
+        state: count >= 2 ? "ok" : r.phase === "expired" || r.phase === "skip" || r.phase === "unavailable" ? "no" : "wait" });
+      const entryAt = T ? T.t : r.signal ? r.signal.minute : null;
+      list.push({ key: "window", label: "避開 09:58–10:02", value: r.phase === "blocked" ? "條件落在避開時段" : entryAt != null ? clock(entryAt) + " 進場，不在避開時段" : "這段時間不進場",
+        state: r.phase === "blocked" ? "no" : count >= 2 ? "ok" : "wait" });
+      const z = T ? { inst: T.inst, qty: T.qty, risk: T.risk + host.comm()[T.inst] * 2 * T.qty } : size(remaining, comm);
+      list.push({ key: "risk", label: "止損放得進今日額度", value: z ? z.qty + " " + z.inst + " · 止損 " + money(z.risk) : "額度不足",
+        state: !z ? "no" : T || count >= 2 ? "ok" : "wait" });
+      return list;
+    }
+
+    return {
+      get state() { return S; },
+      restore(saved) { S = Object.assign(fresh(), saved || {}); },
+      reset() { S = fresh(); },
+      onBarOpen, onBarClose, sync, handOver, checklist,
+    };
+  }
+
+  const api = { create, size, RULE, POINT };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.AutoCoach = api;
+})(typeof window !== "undefined" ? window : globalThis);
