@@ -44,17 +44,22 @@ const srv = http.createServer((req, res) => {
     await page.evaluate(() => { window.__exam.sim.flatten("測試平倉"); });
     await page.click("#modeSeg [data-mode=teach]");
     await page.evaluate(td => window.__exam.load(td), TRADE_DAY);
-    assert.ok(await page.isHidden("#ticketPane"), "教學模式隱藏下單面板");
-    assert.ok(await page.isVisible("#coachPane"), "教學模式顯示教練");
+    assert.ok(await page.isHidden("#ticketPane"), "自動模式隱藏下單面板");
+    assert.ok(await page.isVisible("#coachPane"), "自動模式顯示教練");
+    // 口數由使用者決定：3 口 MNQ
+    await page.click("[data-cinst=MNQ]");
+    await page.fill("#coachQty", "3"); await page.dispatchEvent("#coachQty", "change");
+    assert.ok((await page.$$("#coachLog .agent")).length >= 1, "教練紀錄有人像");
     for (let i = 0; i < 15 && !(await page.evaluate(() => !!window.__exam.coach.state.trade)); i++) await page.evaluate(() => window.__exam.coachNext());
     const trade = await page.evaluate(() => window.__exam.coach.state.trade);
     assert.ok(trade, "教練應在這天進場");
-    assert.deepStrictEqual([trade.side, trade.entry, trade.tp, trade.sl], [-1, 19904.5, 19849.5, 20049.5]);
+    assert.deepStrictEqual([trade.inst, trade.qty, trade.side, trade.entry, trade.tp, trade.sl], ["MNQ", 3, -1, 19904.5, 19849.5, 20049.5]);
+    assert.ok(await page.isDisabled("#coachQty"), "進場後口數鎖定");
     assert.match(await page.textContent("#coachTrade"), /進場原因/);
     await page.click(device === "phone" ? "#mBuy" : "#coachNext");   // 快轉到出場
     const result = await page.evaluate(() => window.__exam.coach.state.trade.result);
     assert.strictEqual(result.why, "止盈");
-    assert.strictEqual(Math.round(result.net * 100) / 100, 1095.5);
+    assert.strictEqual(Math.round(result.net * 100) / 100, 325.5);   // 55 點 × $2 × 3 − 手續費 $4.5
     await shot(page, device + "-teach");
 
     // 存檔後重新整理，教練紀錄還在
@@ -66,14 +71,16 @@ const srv = http.createServer((req, res) => {
     assert.strictEqual(await page.evaluate(() => window.__exam.coach.state.log.length), logLength, "續玩後教練紀錄應保留");
     assert.strictEqual(await page.evaluate(() => window.__exam.day.td), TRADE_DAY);
 
-    // 收手：教學日標記為不計入挑戰
+    // 收手：自動交易日也計入挑戰（權益含當天損益）
     await page.click("#bEnd");
     await page.waitForSelector("#dEnd[open]");
-    assert.match(await page.textContent("#endBody"), /不計入挑戰/);
-    assert.strictEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("rogueExam.hist"))[0].coach), true);
+    assert.match(await page.textContent("#endBody"), /達標日/);
+    const day = await page.evaluate(() => JSON.parse(localStorage.getItem("rogueExam.hist"))[0]);
+    assert.strictEqual(day.coach, true);
+    assert.strictEqual(await page.textContent("#aEq"), "$" + (50000 + day.pnl).toLocaleString("en-US", { minimumFractionDigits: 2 }));
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(overflow <= 0, device + " 不應有橫向捲動：" + overflow);
-    console.log(device + "：考試下單、教學自動進出場（空 @ 19,904.50 → 止盈 +$1,095.50）、存檔續玩、結算 都正常");
+    console.log(device + "：手動下單、自動交易 3 口 MNQ（空 @ 19,904.50 → 止盈 +$325.50）、存檔續玩、結算計入挑戰 都正常");
     await context.close();
   }
   await browser.close(); srv.close();

@@ -23,6 +23,7 @@ window.createTradeReviewChart = function (elements) {
     return complete;
   }
 
+  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   function draw() {
     const width = canvas.clientWidth, height = canvas.clientHeight;
     if (!width || !height) return;
@@ -30,10 +31,10 @@ window.createTradeReviewChart = function (elements) {
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
     context.setTransform(scale, 0, 0, scale, 0, 0);
-    context.fillStyle = "#0b0e13";
+    context.fillStyle = css("--bg");
     context.fillRect(0, 0, width, height);
     if (!bars.length) {
-      context.fillStyle = "#8b95a3";context.font = "14px system-ui";
+      context.fillStyle = css("--muted");context.font = "14px system-ui";
       context.fillText("這個交易日的行情目前無法載入", 15, 40);
       return;
     }
@@ -65,18 +66,18 @@ window.createTradeReviewChart = function (elements) {
     context.font = "12px ui-monospace, monospace";context.textBaseline = "middle";
     for (let i = 0; i <= 4; i++) {
       const value = low + (high - low) * i / 4;
-      line(left, y(value), right, y(value), "#1c222b");
-      context.fillStyle = "#8b95a3";context.fillText(format(value), right + 6, y(value));
+      line(left, y(value), right, y(value), css("--grid"));
+      context.fillStyle = css("--muted");context.fillText(format(value), right + 6, y(value));
     }
     const spacing = Math.max(1, Math.ceil(78 / slot));
     candles.forEach((bar, index) => {
-      const color = bar.c >= bar.o ? "#22c55e" : "#ef4444";
+      const color = bar.c >= bar.o ? css("--buy") : css("--sell");
       const cx = x(index);
       line(cx, y(bar.h), cx, y(bar.l), color);
       context.fillStyle = color;
       context.fillRect(cx - Math.max(1, slot * .32), Math.min(y(bar.o), y(bar.c)), Math.max(2, slot * .64), Math.max(1.5, Math.abs(y(bar.o) - y(bar.c))));
       if (index % spacing === 0) {
-        context.fillStyle = "#8b95a3";context.fillText(clock(bar.m), Math.max(3, cx - 17), height - 12);
+        context.fillStyle = css("--muted");context.fillText(clock(bar.m), Math.max(3, cx - 17), height - 12);
       }
     });
     function marker(minute, price, label, color, offset) {
@@ -97,7 +98,7 @@ window.createTradeReviewChart = function (elements) {
       marker(selected.tIn, selected.entry, "進場均價 " + format(selected.entry), "#e4be60", -23);
       marker(selected.tOut, selected.exit, "出場 " + format(selected.exit), "#8fc2f5", 23);
     }
-    context.fillStyle = "#8b95a3";context.font = "12px system-ui";context.fillText(interval + " 分 K · ET", 10, 12);
+    context.fillStyle = css("--muted");context.font = "12px system-ui";context.fillText(interval + " 分 K · ET", 10, 12);
     elements.time.textContent = "回看至 " + clock(cursor) + " ET";
     elements.range.value = cursor;
   }

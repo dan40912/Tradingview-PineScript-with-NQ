@@ -1,5 +1,13 @@
 "use strict";
 
+// 教練團：每位教練負責一件事，畫面上由負責的人說話
+window.MENTORS = {
+  "market-scan": "市場觀察員", "master-policy": "策略教練", "execution": "下單員", "tp-sl": "止盈止損教練",
+  "risk-manager": "風控教練", "position-manager": "持倉教練", "heartbeat-reporter": "複盤教練", "safety": "安全官", "authorization": "授權官"
+};
+window.agentHTML = (key, size) => '<span class="agent ' + (size || "sm") + '" data-agent="' + key + '" title="' + window.MENTORS[key] + '"><img src="assets/agents/' + key + '-agent.png" alt="' + window.MENTORS[key] + '"></span>';
+const LOG_MENTOR = { open: "market-scan", check: "market-scan", reset: "market-scan", entry: "execution", risk: "risk-manager", warn: "safety", win: "tp-sl", loss: "tp-sl", stop: "master-policy", handover: "authorization" };
+
 window.createCoachUI = function (bridge) {
   const $ = selector => document.querySelector(selector);
   const escape = value => String(value).replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]));
@@ -15,10 +23,10 @@ window.createCoachUI = function (bridge) {
     entry: $("#reviewAtEntry"), exit: $("#reviewAtExit")
   });
   const lessons = [
-    { title: "兩種模式", body: "<p><b>考試</b>：你自己下單，結果計入挑戰。</p><p><b>教學</b>：教練依 I2 規則自動下單，圖上標出進場原因、止盈和止損。教學日不計入挑戰。</p><p class='coach-muted'>右上角隨時可以切換。</p>" },
-    { title: "教練怎麼下單", body: "<p>開盤在前日價值區外 → 等 2 根 5 分 K 收回區內 → 下一分鐘開盤進場。</p><p>止盈 55 點、止損 145 點，12:29 還沒結束就出場。一天最多一筆，條件不符就不做。</p>" },
-    { title: "風險先算好", body: "<p>NQ 每點 $20，MNQ 每點 $2。觸及每日虧損上限會全部平倉，這一輪結束。</p><div class='coach-warning'>這是歷史行情模擬，不連券商。跳價可能讓虧損超過上限。</div>" },
-    { title: "收盤後複盤", body: "<p>按「今天收手」結算。複盤列出每筆進出場，點一下就能在圖上回看。</p>" }
+    { mentor: "master-policy", title: "兩種模式", body: "<p><b>手動</b>：你自己下單。</p><p><b>全自動</b>：教練依 I2 規則自動進出場，圖上標出進場原因、止盈和止損。商品和口數由你決定。</p><p class='coach-muted'>兩種都計入挑戰。右上角隨時可以切換。</p>" },
+    { mentor: "execution", title: "教練怎麼下單", body: "<p>開盤在前日價值區外 → 等 2 根 5 分 K 收回區內 → 下一分鐘開盤進場。</p><p>止盈 55 點、止損 145 點，12:29 還沒結束就出場。一天最多一筆，條件不符就不做。</p>" },
+    { mentor: "risk-manager", title: "風險先算好", body: "<p>NQ 每點 $20，MNQ 每點 $2。觸及每日虧損上限會全部平倉，這一輪結束。</p><div class='coach-warning'>這是歷史行情模擬，不連券商。跳價可能讓虧損超過上限。</div>" },
+    { mentor: "heartbeat-reporter", title: "收盤後複盤", body: "<p>按「今天收手」結算。複盤列出每筆進出場，點一下就能在圖上回看。</p>" }
   ];
 
   function openTutorial() {
@@ -31,7 +39,7 @@ window.createCoachUI = function (bridge) {
   function showLesson() {
     const lesson = lessons[tutorialStep];
     $("#lessonProgress").innerHTML = lessons.map((_, i) => "<i class='" + (i <= tutorialStep ? "on" : "") + "'></i>").join("");
-    $("#lessonMentor").textContent = (tutorialStep + 1) + " / " + lessons.length;
+    $("#lessonMentor").innerHTML = window.agentHTML(lesson.mentor, "lg") + "<span><b>" + window.MENTORS[lesson.mentor] + "</b>" + (tutorialStep + 1) + " / " + lessons.length + "</span>";
     $("#lessonTitle").textContent = lesson.title;
     $("#lessonBody").innerHTML = lesson.body;
     $("#lessonBack").hidden = tutorialStep === 0;
@@ -54,6 +62,14 @@ window.createCoachUI = function (bridge) {
   for (const button of document.querySelectorAll("#modeSeg [data-mode]")) button.onclick = () => switchMode(button.dataset.mode);
   $("#coachTakeOver").onclick = () => switchMode("exam");
   $("#coachNext").onclick = () => bridge.coachNext();
+  for (const button of document.querySelectorAll("[data-cinst]")) button.onclick = () => bridge.setCoachSize({ ...bridge.getCoachSize(), inst: button.dataset.cinst });
+  for (const button of document.querySelectorAll("[data-cq]")) button.onclick = () => { const v = bridge.getCoachSize(); bridge.setCoachSize({ ...v, qty: v.qty + Number(button.dataset.cq) }); };
+  $("#coachQty").onchange = () => bridge.setCoachSize({ ...bridge.getCoachSize(), qty: Number($("#coachQty").value) });
+  function setAvatar(el, key) {
+    if (el.dataset.agent === key) return;
+    el.dataset.agent = key; el.title = window.MENTORS[key];
+    el.querySelector("img").src = "assets/agents/" + key + "-agent.png";
+  }
   for (const button of document.querySelectorAll("[data-close-coach]")) {
     button.onclick = () => $("#" + button.dataset.closeCoach).close();
   }
@@ -72,6 +88,8 @@ window.createCoachUI = function (bridge) {
     if (!view) return;
     const { r, state, checks } = view, T = state.trade;
     const [phase, phaseText] = phaseOf(view);
+    const speaker = T && !T.result ? (T.handedOver ? "authorization" : "tp-sl") : T ? "heartbeat-reporter" : phase === "done" ? "master-policy" : "market-scan";
+    setAvatar($("#coachAvatar"), speaker); $("#coachSpeaker").textContent = window.MENTORS[speaker];
     $("#coachPhase").dataset.phase = phase; $("#coachPhase").textContent = phaseText;
     let headline = r.title, detail = r.detail;
     if (T && !T.result) { headline = (T.side > 0 ? "多單" : "空單") + "持有中"; detail = T.handedOver ? "這筆由你管理。" : "等價格碰到止盈或止損，或 12:29 時間出場。"; }
@@ -88,7 +106,7 @@ window.createCoachUI = function (bridge) {
       const pts = (exit - T.entry) * T.side, pnl = T.result ? T.result.net : pts * pt * T.qty;
       const pct = Math.max(0, Math.min(100, (exit - T.sl) / (T.tp - T.sl) * 100));
       const tpPts = Math.abs(T.tp - T.entry), slPts = Math.abs(T.sl - T.entry);
-      card.innerHTML = '<div class="ct-head"><b class="' + (T.side > 0 ? "up" : "dn") + '">' + (T.side > 0 ? "多 " : "空 ") + T.qty + " " + escape(T.inst) + '</b><span class="num muted">@ ' + price(T.entry) + '</span><span class="ct-pnl ' + (pnl >= 0 ? "up" : "dn") + '">' + signed(pnl) + '</span></div>'
+      card.innerHTML = '<div class="ct-head">' + window.agentHTML("tp-sl") + '<b class="' + (T.side > 0 ? "up" : "dn") + '">' + (T.side > 0 ? "多 " : "空 ") + T.qty + " " + escape(T.inst) + '</b><span class="num muted">@ ' + price(T.entry) + '</span><span class="ct-pnl ' + (pnl >= 0 ? "up" : "dn") + '">' + signed(pnl) + '</span></div>'
         + '<dl class="ct-grid"><div><dt>止盈</dt><dd class="up">' + price(T.tp) + '</dd><small>' + tpPts + ' 點</small><small>+' + whole(tpPts * pt * T.qty) + '</small></div>'
         + '<div><dt>止損</dt><dd class="dn">' + price(T.sl) + '</dd><small>' + slPts + ' 點</small><small>−' + whole(slPts * pt * T.qty) + '</small></div>'
         + '<div><dt>' + (T.result ? "出場" : "時間出場") + '</dt><dd>' + (T.result ? price(T.result.exit) : "12:29") + '</dd><small>' + (T.result ? time(T.result.t) : "收盤價") + '</small><small>' + (T.result ? escape(T.result.why) : "未結束就出場") + '</small></div></dl>'
@@ -98,7 +116,7 @@ window.createCoachUI = function (bridge) {
     }
     if (state.log.length !== logShown) {
       const fresh = logShown >= 0 ? logShown : state.log.length;
-      $("#coachLog").innerHTML = state.log.map((item, i) => '<li data-kind="' + item.kind + '"' + (i >= fresh ? ' class="fresh"' : "") + '><time>' + time(item.t) + '</time><span>' + escape(item.text) + '</span></li>').join("") || '<li><time></time><span class="coach-muted">按 ▶ 播放，教練會即時說明每一步。</span></li>';
+      $("#coachLog").innerHTML = state.log.map((item, i) => '<li data-kind="' + item.kind + '"' + (i >= fresh ? ' class="fresh"' : "") + '>' + window.agentHTML(LOG_MENTOR[item.kind] || "master-policy") + '<time>' + time(item.t) + '</time><span class="t">' + escape(item.text) + '</span></li>').join("") || '<li>' + window.agentHTML("market-scan") + '<time></time><span class="t coach-muted">按 ▶ 播放，教練會即時說明每一步。</span></li>';
       $("#coachLog").scrollTop = $("#coachLog").scrollHeight;
       logShown = state.log.length;
     }
@@ -106,6 +124,14 @@ window.createCoachUI = function (bridge) {
     $("#coachNext").textContent = live ? "快轉到出場" : state.done || T ? "快轉到收盤" : "快轉到下一步";
     $("#coachNext").disabled = !!context.ended;
     $("#mBuy").textContent = $("#coachNext").textContent;
+    // 商品與口數：進場後鎖定
+    const size = bridge.getCoachSize(), locked = !!T || !!context.ended, pt = size.inst === "NQ" ? 20 : 2, fee = view.comm[size.inst] * 2;
+    for (const button of document.querySelectorAll("[data-cinst]")) { button.classList.toggle("on", button.dataset.cinst === size.inst); button.disabled = locked; }
+    for (const button of document.querySelectorAll("[data-cq]")) button.disabled = locked;
+    $("#coachQty").disabled = locked;
+    if (document.activeElement !== $("#coachQty")) $("#coachQty").value = T ? T.qty : size.qty;
+    const risk = (145 * pt + fee) * size.qty, reward = (55 * pt - fee) * size.qty, over = !T && risk > view.remaining;
+    $("#coachSizeHint").innerHTML = T ? "已進場，口數鎖定。" : "止損 −" + whole(risk) + " · 止盈 +" + whole(reward) + "（含手續費）" + (over ? '<br><span class="warn">超過今日額度 ' + whole(view.remaining) + '，虧到上限會被強制平倉。</span>' : "");
   }
 
   function render() {
@@ -131,7 +157,8 @@ window.createCoachUI = function (bridge) {
       else if (context.pnl >= context.goal) warning = "已達今日目標。可以按「今天收手」結算。";
     }
     $("#riskNotice").hidden = !warning;
-    $("#riskNotice").textContent = warning;
+    const noticeBy = modeNotice && modeNotice.until > Date.now() ? "authorization" : context.ended ? "heartbeat-reporter" : "risk-manager";
+    if ($("#riskNotice").dataset.text !== warning + noticeBy) { $("#riskNotice").dataset.text = warning + noticeBy; $("#riskNotice").innerHTML = window.agentHTML(noticeBy) + "<span>" + escape(warning) + "</span>"; }
     $("#riskNotice").dataset.kind = context.ended ? "neutral" : "attention";
   }
 
@@ -258,9 +285,9 @@ window.createCoachUI = function (bridge) {
     }
     currentReview = record;
     showInsights(record);
-    $("#reviewTitle").textContent = record.td + (record.coach ? " · 教練示範" : " · 複盤");
+    $("#reviewTitle").textContent = record.td + (record.coach ? " · 自動交易複盤" : " · 複盤");
     $("#reviewSummary").innerHTML = '<div class="review-stat"><span>淨損益</span><b class="' + (record.pnl >= 0 ? "up" : "dn") + '">' + dollars(record.pnl) + '</b></div><div class="review-stat"><span>最大回撤</span><b>' + dollars(-record.dd) + '</b></div><div class="review-stat"><span>勝率</span><b>' + (record.n ? Math.round(record.wins / record.n * 100) + "%" : "—") + '</b></div>';
-    $("#reviewFacts").textContent = (record.coach ? "教學日：交易由教練依 I2 規則執行。" : record.locked ? "這一輪觸及每日虧損上限。" : "") + "點一筆交易，在圖上對照進出場。";
+    $("#reviewFacts").textContent = (record.coach ? "自動交易：教練依 I2 規則執行。" : record.locked ? "這一輪觸及每日虧損上限。" : "") + "點一筆交易，在圖上對照進出場。";
     const trades = record.closedTrades || [];
     const fills = record.fills || [];
     const legacy = !record.closedTrades && fills.length > 0;
@@ -313,7 +340,7 @@ window.createCoachUI = function (bridge) {
     bridge.pause(); $("#moreMenu").open = false;
     const reviews = bridge.store.get("reviews", []);
     $("#reviewArchiveList").innerHTML = reviews.length ? reviews.map((record, index) =>
-      '<button type="button" data-archive-index="' + index + '">' + escape(record.td) + ' · ' + dollars(record.pnl) + ' · ' + (record.coach ? "教學" : record.locked ? "觸及日損" : "考試") + '</button>').join("") : '<p class="coach-muted">結算後，複盤紀錄會存在這裡。</p>';
+      '<button type="button" data-archive-index="' + index + '">' + escape(record.td) + ' · ' + dollars(record.pnl) + ' · ' + (record.coach ? "自動" : record.locked ? "觸及日損" : "手動") + '</button>').join("") : '<p class="coach-muted">結算後，複盤紀錄會存在這裡。</p>';
     for (const button of document.querySelectorAll("[data-archive-index]")) button.onclick = () => {
       $("#reviewArchive").close();
       openReview(reviews[Number(button.dataset.archiveIndex)]);

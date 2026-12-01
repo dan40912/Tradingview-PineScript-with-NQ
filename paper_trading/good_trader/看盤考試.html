@@ -1,15 +1,17 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>GOOD TRADER</title>
-<meta name="description" content="用真實歷史 NQ 行情練習交易。考試模式自己下單；教學模式由教練依 I2 價值區規則下單，標出原因與 TP／SL。">
+<meta name="description" content="用真實歷史 NQ 行情練習交易。手動模式自己下單；自動模式由教練依 I2 價值區規則全自動進出場，口數由你決定。">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("goodTrader.theme")==="dark"?"dark":"light"}catch(e){document.documentElement.dataset.theme="light"}</script>
 <link rel="stylesheet" href="app.css">
 
 <div class="app">
   <header class="topbar card">
     <div class="brand"><span class="logo" aria-hidden="true">GT</span><b>GOOD TRADER</b></div>
     <div class="session"><span class="date" id="dDate">載入中…</span><span class="sub" id="dSub"></span></div>
-    <div class="seg modeseg" role="group" aria-label="模式" id="modeSeg"><button data-mode="exam" title="你自己下單">考試</button><button data-mode="teach" title="教練依 I2 規則下單">教學</button></div>
+    <div class="seg modeseg" role="group" aria-label="模式" id="modeSeg"><button data-mode="exam" title="你自己下單">手動</button><button data-mode="teach" title="教練依 I2 規則全自動下單">自動</button></div>
     <span class="grow"></span>
     <p id="saveStatus" role="status" aria-live="polite"></p>
     <button id="currentReviewButton" hidden>複盤</button>
+    <button id="themeToggle" type="button" aria-label="切換深色主題" title="切換主題">☾</button>
     <button id="bEnd" title="平掉持倉、取消委託並結算今天">今天收手</button>
     <button id="bNew" hidden>換一天</button>
     <details class="more" id="moreMenu"><summary aria-label="更多選項">···</summary><div class="more-menu">
@@ -54,7 +56,7 @@
         <canvas id="cv" aria-label="K 線圖。右鍵或長按在價位掛單，拖曳線條改價格，滾輪縮放"></canvas>
         <div class="overlay"><div class="ohlc" id="ohlc"></div></div>
         <a id="releaseHint" target="_blank" rel="noopener" hidden></a>
-        <div class="start-hint" id="startHint" hidden><button id="startPlay" class="primary">▶ 開始播放</button><span id="startHintText">空白鍵播放／暫停</span></div>
+        <div class="start-hint" id="startHint" hidden><span class="agent lg" data-agent="master-policy"><img src="assets/agents/master-policy-agent.png" alt="策略教練"></span><button id="startPlay" class="primary">▶ 開始播放</button><span id="startHintText">空白鍵播放／暫停</span></div>
         <div id="focusControls" hidden>
           <button id="focusExit">退出全螢幕</button>
           <div id="focusPnl"><span>未實現</span><strong id="focusPnlValue" class="num">$0</strong></div>
@@ -66,7 +68,7 @@
 
     <aside class="side">
       <section class="card ticket" id="ticketPane" aria-label="下單">
-        <div class="card-h"><h3>下單</h3><span class="tag" id="ticketInst">NQ</span></div>
+        <div class="card-h"><span class="agent sm" data-agent="execution"><img src="assets/agents/execution-agent.png" alt="下單員"></span><h3>下單</h3><span class="tag" id="ticketInst">NQ</span></div>
         <div class="card-body">
           <div class="seg" id="otype"><button data-ot="MKT" class="on">市價</button><button data-ot="LMT">限價</button><button data-ot="STP">停損單</button></div>
           <div class="ticketgrid">
@@ -85,10 +87,11 @@
       </section>
 
       <section class="card coach" id="coachPane" aria-label="教練" hidden>
-        <div class="card-h"><span class="coach-dot" aria-hidden="true"></span><h3>教練</h3><span class="tag">I2 價值區規則</span><span class="pill" id="coachPhase"></span></div>
+        <div class="card-h"><h3>教練團 · 自動交易</h3><span class="tag">I2 價值區規則</span><span class="pill" id="coachPhase"></span></div>
         <div class="card-body">
-          <div><p class="coach-headline" id="coachTitle"></p><p class="coach-sub" id="coachDetail"></p></div>
+          <div class="coach-hero"><span class="agent lg" id="coachAvatar" data-agent="master-policy"><img src="assets/agents/master-policy-agent.png" alt=""></span><div><p class="coach-speaker" id="coachSpeaker">策略教練</p><p class="coach-headline" id="coachTitle"></p><p class="coach-sub" id="coachDetail"></p></div></div>
           <ol class="checks" id="coachChecks" aria-label="進場條件"></ol>
+          <div class="coach-size" id="coachSize"><span class="agent sm" data-agent="risk-manager"><img src="assets/agents/risk-manager-agent.png" alt="風控教練"></span><div class="seg" id="coachInst" aria-label="教練下單商品"><button data-cinst="NQ">NQ</button><button data-cinst="MNQ">MNQ</button></div><div class="step"><button data-cq="-1" aria-label="口數減 1">−</button><input id="coachQty" type="number" min="1" max="50" step="1" value="1" aria-label="教練下單口數"><button data-cq="1" aria-label="口數加 1">＋</button></div><p class="hint" id="coachSizeHint"></p></div>
           <div class="coach-trade" id="coachTrade" hidden></div>
           <p class="coach-rules">止盈 55 點 · 止損 145 點 · 12:29 出場 · 一天最多一筆</p>
           <ol class="coach-log" id="coachLog" aria-label="教練紀錄" aria-live="polite"></ol>
@@ -97,16 +100,16 @@
       </section>
 
       <section class="card" id="posCard" aria-label="部位">
-        <div class="card-h"><h3>部位</h3></div>
+        <div class="card-h"><span class="agent sm" data-agent="position-manager"><img src="assets/agents/position-manager-agent.png" alt="持倉教練"></span><h3>部位</h3></div>
         <div class="card-body">
           <div id="posBox" class="muted">空手</div>
           <div class="row3"><button id="pFlat">全部平倉</button><button id="pRev">反手</button><button id="pCxl">取消委託</button></div>
-          <div id="lockBox" hidden><div class="lock" id="lockText"></div></div>
+          <div id="lockBox" class="lockrow" hidden><span class="agent sm" data-agent="safety"><img src="assets/agents/safety-agent.png" alt="安全官"></span><div class="lock" id="lockText"></div></div>
         </div>
       </section>
 
       <section class="card" id="eventsCard" aria-label="事件">
-        <div class="card-h"><h3>事件</h3></div>
+        <div class="card-h"><span class="agent sm" data-agent="heartbeat-reporter"><img src="assets/agents/heartbeat-reporter-agent.png" alt="複盤教練"></span><h3>事件</h3></div>
         <div class="card-body"><div class="log" id="log"></div></div>
       </section>
     </aside>
@@ -127,9 +130,10 @@
 <dialog id="gate"><section id="resumeChoice" hidden><h2>繼續上次的交易？</h2><p id="resumeSummary"></p><div class="actions"><button type="button" id="newFromGate">開始新挑戰</button><button type="button" id="resumeRun" class="primary">繼續</button></div></section>
 <form id="launch">
   <header class="gate-head"><span class="logo" aria-hidden="true">GT</span><div><h1>GOOD TRADER</h1><p>用真實歷史行情練習 NQ。</p></div></header>
-  <fieldset class="mode-pick"><legend>模式</legend>
-    <label class="mode-card"><input type="radio" name="initialMode" value="exam" checked><b>考試</b>你自己下單，計入挑戰。</label>
-    <label class="mode-card teach"><input type="radio" name="initialMode" value="teach"><b>教學</b>教練依指標下單，標出原因和 TP／SL。不計入挑戰。</label>
+  <div class="mentor-team" aria-label="教練團"><figure><span class="agent full" data-agent="market-scan"><img src="assets/agents/market-scan-agent.png" alt="市場觀察員"></span><figcaption>市場觀察員</figcaption></figure><figure><span class="agent full" data-agent="master-policy"><img src="assets/agents/master-policy-agent.png" alt="策略教練"></span><figcaption>策略教練</figcaption></figure><figure><span class="agent full" data-agent="execution"><img src="assets/agents/execution-agent.png" alt="下單員"></span><figcaption>下單員</figcaption></figure><figure><span class="agent full" data-agent="risk-manager"><img src="assets/agents/risk-manager-agent.png" alt="風控教練"></span><figcaption>風控教練</figcaption></figure><figure><span class="agent full" data-agent="heartbeat-reporter"><img src="assets/agents/heartbeat-reporter-agent.png" alt="複盤教練"></span><figcaption>複盤教練</figcaption></figure></div>
+  <fieldset class="mode-pick"><legend>模式（都計入挑戰）</legend>
+    <label class="mode-card"><input type="radio" name="initialMode" value="exam" checked><span class="agent sm" data-agent="execution"><img src="assets/agents/execution-agent.png" alt="下單員"></span><b>手動</b>你自己下單。</label>
+    <label class="mode-card teach"><input type="radio" name="initialMode" value="teach"><span class="agent sm" data-agent="master-policy"><img src="assets/agents/master-policy-agent.png" alt="策略教練"></span><b>全自動</b>教練依指標自動進出場，標出原因和 TP／SL。口數由你決定。</label>
   </fieldset>
   <div class="g3"><label>初始資金<input id="capital" type="number" min="1" step=".01" value="50000" required></label><label>每日虧損上限<input id="risk" type="number" min="1" step=".01" value="3000" required></label><label>每日獲利目標<input id="goal" type="number" min="1" step=".01" value="1000" required></label></div>
   <div class="g2"><label>回放起點（美東）<select id="launchStart"><option value="570">09:30 開盤</option><option value="565">09:25</option><option value="420">07:00</option></select></label><label>一致性上限<select id="consistency"><option value="30">30%</option><option value="15">15%</option></select></label></div>
@@ -154,7 +158,7 @@
   <div class="dlg-actions"><button id="lessonBack">上一步</button><button id="lessonNext" class="primary">下一步</button></div><button id="skipLesson" class="ghost" style="margin-top:8px;width:100%">略過</button>
 </dialog>
 <dialog id="reviewDialog" class="coach-dialog" aria-labelledby="reviewTitle">
-  <div class="review-header"><h2 id="reviewTitle"></h2><button data-close-coach="reviewDialog" aria-label="關閉複盤">關閉</button></div>
+  <div class="review-header"><span class="agent lg" data-agent="heartbeat-reporter"><img src="assets/agents/heartbeat-reporter-agent.png" alt="複盤教練"></span><h2 id="reviewTitle"></h2><button data-close-coach="reviewDialog" aria-label="關閉複盤">關閉</button></div>
   <div id="reviewSummary"></div><p id="reviewFacts"></p><section aria-label="複盤重點"><h3>值得回看的決策</h3><ul id="reviewInsights"></ul></section>
   <div class="review-workspace">
     <section id="reviewChartPanel" aria-label="交易回看">
@@ -203,6 +207,9 @@ const IND = Object.assign({ detailLevels: false, vol: true, vwap: true, rsi: fal
 let ot = "MKT", view = { n: 110, off: 0 }, logSeen = 0, tab = "orders", menuAt = null, ended = false;
 // ---------- 教學模式：教練依 I2 規則下單 ----------
 let coach = null, coachUsed = false;
+// 自動交易的商品與口數由使用者決定（存在這個瀏覽器）
+const normSize = v => ({ inst: v && v.inst === "MNQ" ? "MNQ" : "NQ", qty: Math.max(1, Math.min(50, Math.floor(+(v && v.qty) || 1))) });
+let coachSize = normSize(store.get("coachSize", null));
 const teachView = () => run?.mode === "teach";          // 畫面用教學樣式
 const teaching = () => teachView() && !ended && !!coach; // 教練正在管理今天
 function makeCoach() {
@@ -211,6 +218,7 @@ function makeCoach() {
     evaluate: minute => currentCoach(minute),
     remaining: () => Math.max(0, sim.S.maxLoss + Math.min(0, sim.dayPnl())),
     comm: () => sim.S.comm,
+    size: () => coachSize,
     onAction() { stop(); }
   });
 }
@@ -256,7 +264,7 @@ function loadDay(d) {
   if(run)saveRun();
 }
 let run = store.get("run", null);
-const examHist=()=>store.get("hist",[]).filter(day=>!day.coach); // 教學日不計入挑戰
+const examHist=()=>store.get("hist",[]); // 手動與自動交易日都計入挑戰
 function challengeProgress(){
   const history=examHist();
   const net=history.reduce((sum,day)=>sum+day.pnl,0);
@@ -276,7 +284,7 @@ function checkReward(){
   run.rewarded=true;store.set("run",run);
   const reward=document.createElement("dialog");reward.id="reward";reward.setAttribute("role","dialog");reward.setAttribute("aria-label","挑戰成功");
   const progress=challengeProgress();
-  reward.innerHTML='<div class="reward-coins" aria-hidden="true">'+Array.from({length:24},(_,i)=>'<i style="--x:'+((i*37)%100)+'%;--delay:'+(-i*.17)+'s;--spin:'+(i*31)+'deg">₮</i>').join("")+'</div><div class="reward-card"><span>GOOD TRADER · 挑戰成就</span><h2>挑戰完成</h2><strong>2,000 USDT</strong><p>遊戲成就，模擬出金，不是真實支付。</p><p>達標日 '+progress.qualifying+'/5 · 一致性 '+fmt(progress.ratio,1)+'%／上限 '+progress.limit+'%</p><button id="rewardClose">關閉</button></div>';
+  reward.innerHTML='<div class="reward-coins" aria-hidden="true">'+Array.from({length:24},(_,i)=>'<i style="--x:'+((i*37)%100)+'%;--delay:'+(-i*.17)+'s;--spin:'+(i*31)+'deg">₮</i>').join("")+'</div><div class="reward-card"><span>GOOD TRADER · 挑戰成就</span><div class="reward-mentors">'+["market-scan","master-policy","risk-manager","heartbeat-reporter"].map(k=>window.agentHTML(k,"full")).join("")+'</div><h2>挑戰完成</h2><strong>2,000 USDT</strong><p>遊戲成就，模擬出金，不是真實支付。</p><p>達標日 '+progress.qualifying+'/5 · 一致性 '+fmt(progress.ratio,1)+'%／上限 '+progress.limit+'%</p><button id="rewardClose">關閉</button></div>';
   document.body.append(reward);reward.showModal();$("#rewardClose").onclick=()=>reward.remove();
 }
 function balance(){return run.capital + examHist().reduce((a,h)=>a+h.pnl,0);}
@@ -356,9 +364,10 @@ function endDay() {
   $("#endBody").innerHTML = `<h2>${S.locked ? "觸及每日虧損上限" : "今天結算"} · ${esc(D.td)}（週${wk(D.td)}）</h2>
     <div class="tiles"><div><span class="l">今日淨損益</span><span class="v ${rec.pnl >= 0 ? "up" : "dn"}">${usd(rec.pnl)}</span></div><div><span class="l">交易／獲利</span><span class="v">${rec.n} / ${wins}</span></div><div><span class="l">最大回撤</span><span class="v">${usd(-rec.dd)}</span></div>
     <div><span class="l">手續費</span><span class="v">${usd(-rec.comm)}</span></div><div><span class="l">日損上限</span><span class="v ${S.locked ? "dn" : "up"}">${S.locked ? "觸及" : "守住"}</span></div><div><span class="l">每日目標</span><span class="v ${goalHit ? "up" : ""}">${goalHit ? "達標" : "未達標"}</span></div></div>
-    ${rec.coach ? `<p class="coach-note">教學日：交易由教練執行，不計入挑戰。</p>` : `<p class="progress-line">${esc(progressText())}</p>`}
+    <div class="mentor-line">${window.agentHTML(S.locked ? "safety" : rec.pnl >= 0 ? "heartbeat-reporter" : "risk-manager", "lg")}<p>${S.locked ? "先停下來。這一輪到此為止，回看最後一次增加風險的位置。" : rec.coach ? "今天由教練自動執行。照規則做完，結果計入挑戰。" : rec.pnl >= 0 ? "收得乾淨。把做對的那一步記下來。" : "虧損在額度內。找出哪一筆偏離了計畫。"}</p></div>
+    <p class="progress-line">${esc(progressText())}</p>
     ${S.locked ? `<p class="coach-warning">這一輪已結束。價差與跳價可能讓虧損超過上限。</p>` : ""}
-    <button id="eReview" class="primary" style="min-height:46px">${rec.coach ? "看教練怎麼做" : "複盤這一天"}</button>
+    <button id="eReview" class="primary" style="min-height:46px">${rec.coach ? "回看教練的交易" : "複盤這一天"}</button>
     <div class="actions"><button class="ghost" id="eStay">留在圖上</button><button class="buy" id="eNext">下一天</button></div>`;
   $("#eReview").onclick = () => ux.openReview(rec);
   $("#dEnd").showModal(); checkReward();
@@ -391,7 +400,7 @@ function renderOrderDefaults(){
 function saveOrderDefaults(){if(!store.set("orderDefaults",ORDER_DEFAULTS)){showSaveStatus(false);return false;}return true;}
 function send(side, type, price) {
   if (ended) return flash("今天已經結束，按「下一天」繼續");
-  if (teachView()) return flash("教學模式由教練下單。切到考試模式就能自己下單。");
+  if (teachView()) return flash("自動交易由教練下單。切到手動就能自己下單。");
   const [tp, sl] = bracket();
   if(ORDER_DEFAULTS.enabled && (defaultInputInvalid||!validDistance(tp)||!validDistance(sl))){$("#defaultError").hidden=false;$("#defaultError").textContent="TP、SL 要是 0.25 的倍數，或先關閉附帶 TP／SL。";return;}
   const r = sim.place(side, type, qtyNow(), price, tp, sl);
@@ -440,8 +449,8 @@ function renderAll() {
     const goal = run.goal, gp = Math.max(0, Math.min(1, dp / goal));
     setV("#aGoal", dp, usd(dp) + " / $" + Math.round(goal).toLocaleString("en-US"));
     $("#aGoalMeter").style.width = (gp * 100).toFixed(1) + "%";
-    $("#aEq").textContent = "$" + fmt(balance() + (ended || coachUsed ? 0 : dp));
-    $("#aEqSub").textContent = coachUsed ? "教學日不計入" : "起始 $" + Math.round(run.capital).toLocaleString("en-US");
+    $("#aEq").textContent = "$" + fmt(balance() + (ended ? 0 : dp));
+    $("#aEqSub").textContent = "起始 $" + Math.round(run.capital).toLocaleString("en-US");
     const p = challengeProgress();
     $("#aRun").textContent = p.qualifying + " / 5 天"; $("#aRun").className = "v " + (p.eligible ? "up" : "");
     $("#runBar").textContent = "一致性 " + (p.ratio === null ? "—" : fmt(p.ratio, 1) + "%") + "／" + p.limit + "%";
@@ -491,10 +500,10 @@ function renderTable() {
     const hist = store.get("hist", []);
     const tot = hist.reduce((a, r) => a + r.pnl, 0), n = hist.reduce((a, r) => a + r.n, 0), w = hist.reduce((a, r) => a + r.wins, 0);
     h = hist.length ? `<div class="empty" style="color:var(--ink)">${hist.length} 天 · ${n} 筆 · 勝率 ${n ? Math.round(w / n * 100) : 0}% · 合計 <b class="${tot >= 0 ? "up" : "dn"}">${usd(tot)}</b> · 守住日損 ${hist.filter(r => !r.locked).length} 天</div>
-      <table><thead><tr><th>交易日</th><th>模式</th><th>商品</th><th class="r">損益</th><th class="r">筆數</th><th class="r">勝</th><th class="r">手續費</th><th class="r">最大回撤</th><th>每日停損</th></tr></thead><tbody>${hist.map(r => `<tr><td class="num">${esc(r.td)}（週${wk(r.td)}）</td><td>${r.coach ? '<span style="color:var(--coach)">教學</span>' : "考試"}</td><td>${esc(r.inst)}</td><td class="r ${r.pnl >= 0 ? "up" : "dn"}">${usd(r.pnl)}</td><td class="r">${r.n}</td><td class="r">${r.wins}</td><td class="r">${usd(-r.comm)}</td><td class="r">${usd(-r.dd)}</td><td>${r.locked ? '<span class="dn">觸及</span>' : '<span class="up">守住</span>'}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">還沒有紀錄。按「今天收手」會自動記下來。</div>`;
+      <table><thead><tr><th>交易日</th><th>模式</th><th>商品</th><th class="r">損益</th><th class="r">筆數</th><th class="r">勝</th><th class="r">手續費</th><th class="r">最大回撤</th><th>每日停損</th></tr></thead><tbody>${hist.map(r => `<tr><td class="num">${esc(r.td)}（週${wk(r.td)}）</td><td>${r.coach ? '<span style="color:var(--coach)">自動</span>' : "手動"}</td><td>${esc(r.inst)}</td><td class="r ${r.pnl >= 0 ? "up" : "dn"}">${usd(r.pnl)}</td><td class="r">${r.n}</td><td class="r">${r.wins}</td><td class="r">${usd(-r.comm)}</td><td class="r">${usd(-r.dd)}</td><td>${r.locked ? '<span class="dn">觸及</span>' : '<span class="up">守住</span>'}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">還沒有紀錄。按「今天收手」會自動記下來。</div>`;
   }
   $("#tbl").innerHTML = h;
-  if (teachView()) $$("#tbl [data-cxl], #tbl [data-flat-inst]").forEach(b => { b.disabled = true; b.title = "教學模式由教練管理"; });
+  if (teachView()) $$("#tbl [data-cxl], #tbl [data-flat-inst]").forEach(b => { b.disabled = true; b.title = "自動交易由教練管理"; });
   $$("#tbl [data-cxl]").forEach(b => b.onclick = () => { const id = b.dataset.cxl; if (id === "tp") sim.setTP(null); else if (id === "sl") sim.setSL(null); else sim.cancel(+id); renderAll(); });
   $$("#tbl [data-flat-inst]").forEach(b => b.onclick = () => { sim.flatten("手動平倉",b.dataset.flatInst); renderAll(); });
 }
@@ -502,7 +511,17 @@ function renderTable() {
 // ---------- chart ----------
 const cv = $("#cv"), ctx = cv.getContext("2d");
 let G = null, hover = null, drag = null, hits = [];
-const C = {}; ["bg", "panel", "panel2", "raise", "line", "grid", "ink", "muted", "dim", "buy", "buy-hi", "sell", "sell-hi", "accent", "accent-ink", "order", "vwap", "va", "lvl", "on", "coach", "coach-ink"].forEach(k => C[k] = getComputedStyle(document.documentElement).getPropertyValue("--" + k).trim());
+const C = {}; const loadColors = () => ["bg", "panel", "panel2", "raise", "line", "grid", "ink", "muted", "dim", "buy", "buy-hi", "sell", "sell-hi", "accent", "accent-ink", "order", "vwap", "va", "lvl", "on", "coach", "coach-ink"].forEach(k => C[k] = getComputedStyle(document.documentElement).getPropertyValue("--" + k).trim());
+loadColors();
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem("goodTrader.theme", theme); } catch (e) {}
+  $("#themeToggle").textContent = theme === "dark" ? "☀" : "☾";
+  $("#themeToggle").setAttribute("aria-label", theme === "dark" ? "切換白色主題" : "切換深色主題");
+  loadColors(); draw();
+}
+$("#themeToggle").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 function minuteSeries() {
   // 已完成的 K 棒＋正在形成的這一根
   const S = sim.S;
@@ -664,6 +683,8 @@ function currentCoach(at = curT()) {
   if (current) visible.push({ m: current.m, o: current.o });
   return window.ValueCoach.evaluate(D, visible, completedThrough);
 }
+const AGENT_IMG = {};
+["execution"].forEach(key => { const img = new Image(); img.onload = () => draw(); img.src = "assets/agents/" + key + "-agent.png"; AGENT_IMG[key] = img; });
 function drawCoachLayer(src, xOf, yOf, firstI, lastI, plotW, priceH) {
   if (!teachView() || !coach) return;
   const r = currentCoach(), T = coach.state.trade, col = C.coach;
@@ -711,15 +732,23 @@ function drawCoachLayer(src, xOf, yOf, firstI, lastI, plotW, priceH) {
       ctx.closePath(); ctx.fill();
       const l1 = (d > 0 ? "教練買進 " : "教練賣出 ") + T.qty + " " + T.inst + " @ " + fmt(T.entry), l2 = T.reason;
       ctx.font = font("700"); const w1 = ctx.measureText(l1).width; ctx.font = font("500"); const w2 = ctx.measureText(l2).width;
-      const w = Math.max(w1, w2) + 18, h = 40;
+      const pic = AGENT_IMG.execution, pw = pic && pic.complete && pic.naturalWidth ? 30 : 0;
+      const w = Math.max(w1, w2) + 18 + pw, h = 40;
       const bx = Math.max(4, Math.min(plotW - w - 4, x - w / 2));
       let by = d > 0 ? yE + 22 : yE - 22 - h; by = Math.max(4, Math.min(priceH - h - 4, by));
       ctx.fillStyle = C.panel2; ctx.globalAlpha = .96; ctx.fillRect(bx, by, w, h); ctx.globalAlpha = 1;
       ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.strokeRect(bx + .5, by + .5, w - 1, h - 1);
       ctx.fillStyle = col; ctx.fillRect(bx, by, 3, h);
+      if (pw) { // 下單員頭像：淺色底，裁上半身
+        const darkTheme = document.documentElement.dataset.theme === "dark";
+        ctx.fillStyle = darkTheme ? C.raise : "#dcfce7"; ctx.fillRect(bx + 6, by + 4, 26, h - 8);
+        const sh = pic.naturalHeight * .46, dw = 26, dh = h - 8, sw = sh * dw / dh;
+        ctx.save(); ctx.beginPath(); ctx.rect(bx + 6, by + 4, dw, dh); ctx.clip(); if (darkTheme) ctx.filter = "invert(1)"; // 深色主題：白色人像
+        ctx.drawImage(pic, Math.max(0, Math.min(pic.naturalWidth - sw, pic.naturalWidth * .68 - sw / 2)), 0, sw, sh, bx + 6, by + 6, dw, dh); ctx.restore();
+      }
       ctx.textAlign = "left"; ctx.textBaseline = "middle";
-      ctx.font = font("700"); ctx.fillStyle = C.ink; ctx.fillText(l1, bx + 10, by + 13);
-      ctx.font = font("500"); ctx.fillStyle = C.muted; ctx.fillText(l2, bx + 10, by + 29);
+      ctx.font = font("700"); ctx.fillStyle = C.ink; ctx.fillText(l1, bx + 10 + pw, by + 13);
+      ctx.font = font("500"); ctx.fillStyle = C.muted; ctx.fillText(l2, bx + 10 + pw, by + 29);
     }
   }
   ctx.restore();
@@ -866,7 +895,7 @@ function showResumeChoice(openDialog=true){
   const snap=store.get("snapshot",null),bar=BARS[Math.min(snap?.idx??idx,BARS.length-1)];
   $("#launch").hidden=true;$("#resumeChoice").hidden=false;
   const positions=Object.entries(snap?.S?.portfolio||{}).filter(([,account])=>account.pos?.qty);
-  $("#resumeSummary").textContent=snap ? D.td + "　" + hms((bar?.m??0)+(snap.frac||0)) + " ET\n" + (positions.length ? positions.map(([inst,account])=>inst+" "+(account.pos.qty>0?"多":"空")+" "+Math.abs(account.pos.qty)+" 口").join(" · ") : "空手") + " · 委託 " + (snap.S?.orders||[]).length + " · " + (snap.mode==="teach"?"教學模式":"考試模式") : "沒有可續玩的挑戰。";
+  $("#resumeSummary").textContent=snap ? D.td + "　" + hms((bar?.m??0)+(snap.frac||0)) + " ET\n" + (positions.length ? positions.map(([inst,account])=>inst+" "+(account.pos.qty>0?"多":"空")+" "+Math.abs(account.pos.qty)+" 口").join(" · ") : "空手") + " · 委託 " + (snap.S?.orders||[]).length + " · " + (snap.mode==="teach"?"自動交易":"手動交易") : "沒有可續玩的挑戰。";
   if(openDialog&&!$("#gate").open)$("#gate").showModal();
 }
 $("#saveLeave").onclick=saveAndLeave;
@@ -896,10 +925,12 @@ ux = window.createCoachUI({
     store.set("run", run); saveRun(); renderAll(); return true;
   },
   coachNext,
+  getCoachSize: () => coachSize,
+  setCoachSize(v) { coachSize = normSize(v); store.set("coachSize", coachSize); renderAll(); },
   coachView() {
     if (!coach || !D || !sim) return null;
     const r = currentCoach(), remaining = Math.max(0, sim.S.maxLoss + Math.min(0, sim.dayPnl()));
-    return { r, state: coach.state, checks: coach.checklist(r, remaining, sim.S.comm), portfolio: sim.S.portfolio, playing, ended, minute: curT() };
+    return { r, state: coach.state, checks: coach.checklist(r, remaining, sim.S.comm), portfolio: sim.S.portfolio, playing, ended, minute: curT(), remaining, comm: sim.S.comm };
   },
   context() {
     const [tp,sl]=bracket();
