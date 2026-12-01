@@ -1,0 +1,151 @@
+:root{
+  color-scheme:light;
+  --bg:#f6f8fb;--panel:#ffffff;--panel2:#eef3f8;--raise:#e6edf5;--line:#d8e0ea;--grid:#e7edf4;
+  --ink:#102033;--muted:#667488;--dim:#8290a3;
+  --buy:#008565;--buy-hi:#006b52;--sell:#d92d20;--sell-hi:#b42318;--accent:#8a6a2b;--accent-ink:#ffffff;
+  --order:#2563eb;--vwap:#7252a3;--va:#347ea8;--lvl:#8a6a2b;--on:#34465d;
+  --card:#ffffff;--f-ui:Inter,"Noto Sans TC",system-ui,sans-serif;--f-num:"Roboto Mono","Noto Sans TC",ui-monospace,monospace;
+}
+html,body{background:var(--bg)!important;color:var(--ink)!important;font-size:14px;overflow-x:hidden}
+body{font-family:var(--f-ui)!important;line-height:1.5}
+button,select,input,textarea{color:var(--ink)!important;font-size:14px}
+button{background:#fff!important;border:1px solid var(--line)!important;border-radius:8px!important;min-height:44px;font-weight:650}
+button:hover:not(:disabled){border-color:var(--order)!important;background:#f4f8ff!important}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #93b4ff!important;outline-offset:2px}
+button.buy{background:var(--order)!important;border-color:var(--order)!important;color:#fff!important}
+button.buy:hover:not(:disabled){background:#1d4ed8!important}
+button.sell{background:var(--sell)!important;border-color:var(--sell)!important;color:#fff!important}
+button.exit{background:#34465d!important;border-color:#34465d!important;color:#fff!important}
+.btn2 button,.quick button,.ctools button,.replay-steps button,.tabs button{min-height:44px!important}
+.step button,.menu button,.qbox button,td button{min-height:44px!important}
+button.ghost{background:#fff!important;color:var(--ink)!important}
+button.on{background:#dbeafe!important;color:#102033!important;border-color:#93b4ff!important}
+select,input,textarea{background:#fff!important;border:1px solid #b9c5d4!important;border-radius:7px!important;min-height:42px;padding:8px 10px;font-size:16px!important}
+label{color:var(--muted)!important;font-size:14px!important}
+.top,.acct,.module,.ticket,.bottom{background:#fff!important;border-color:var(--line)!important;border-radius:12px}
+.top,.module,.ticket,.bottom{box-shadow:0 2px 10px rgba(16,32,51,.045)}
+.brand-name{display:grid;gap:2px;line-height:1.1}
+.brand-name span{display:block;color:#667488;font-size:10px;font-weight:750;letter-spacing:.1em}
+.acct{gap:1px}
+.acct>div{background:#fff!important}
+.acct .l,.muted,.note,.foot{color:var(--muted)!important}
+.acct .v{color:var(--ink)}
+.meter{background:#e5ebf2!important}
+.mhead{border-color:var(--line)!important}
+.sym b,.sym span{color:var(--order)!important}
+.cwrap{background:#fff!important}
+canvas{background:#fff}
+.overlay{color:var(--ink)}
+.ctools button{background:#fff!important}
+.qbox,.menu{background:#fff!important;border-color:var(--line)!important;box-shadow:0 8px 24px rgba(16,32,51,.16)}
+.menu button{background:#fff!important}
+.hint{color:#667488!important}
+.chart-playback{background:#eef3f8!important;border-color:var(--line)!important}
+.chart-playback .clock{color:#102033!important}
+#playbackState,.playback-speed,.chart-settings-heading h3{color:#34465d!important}
+.chart-settings{background:#fff!important;border-color:var(--line)!important}
+.coach-section{background:#eef3f8!important;border-color:var(--line)!important}
+#coachCard strong,#coachDetail{color:#102033!important}
+#riskNotice{background:#fff7e7!important;color:#684b16!important;border-color:#ddc38c!important}
+#riskNotice[data-kind=neutral]{background:#eef3f8!important;color:#34465d!important;border-color:#d8e0ea!important}
+dialog,.coach-dialog{background:#fff!important;color:#102033!important;border-color:var(--line)!important;box-shadow:0 18px 48px rgba(16,32,51,.18)!important}
+dialog::backdrop,.coach-dialog::backdrop{background:rgba(16,32,51,.42)!important;backdrop-filter:blur(3px)}
+.coach-dialog h2{color:#102033}
+.coach-muted{color:#667488!important}
+.coach-warning{background:#fff7e7!important;color:#684b16!important;border-color:#b7791f!important}
+.va-lesson,.va-lesson>div,.lesson-checks span,.coach-levels>div,.review-stat,.coach-reference,#reviewChartPanel,#reviewSelected dl>div,#reviewFills li.review-empty{background:#eef3f8!important;color:#102033!important;border-color:var(--line)!important}
+.va-lesson>span{color:#2563eb!important}
+.va-lesson b{border-color:#aebdce!important}
+.coach-levels dt,#reviewSummary span,#reviewSelected dt{color:#667488!important}
+#reviewFills li{background:transparent!important}
+#reviewFills .review-trade{background:#fff!important;color:#102033!important;border-color:var(--line)!important}
+#reviewFills .review-trade[aria-pressed=true]{background:#fef9e8!important;border-color:#8a6a2b!important}
+.review-header{background:#fff!important}
+.review-chart-top,#reviewFacts,.review-trade-list h3{color:#102033!important}
+.review-chart-top span,.trade-time,.trade-reason{color:#667488!important}
+#reviewSelected>strong{color:#8a6a2b!important}
+.review-label{color:#34465d!important}
+.review-label textarea,.review-label input{background:#fff!important;color:#102033!important;border-color:#b9c5d4!important}
+#reviewArchiveList button{width:100%;text-align:left;background:#fff!important}
+#reviewArchiveButton,#currentReviewButton{background:#eff6ff!important;color:#102033!important;border-color:#bfcef0!important}
+#gate{background:#fff!important}
+#gate form{background:#fff!important}
+#gate label,#gate .rules,.rules{color:#34465d!important}
+#gate .rules,.rules{background:#eef3f8!important;border:1px solid var(--line)!important}
+#runBar{background:#eef3f8!important;color:#102033!important;border:1px solid var(--line)!important}
+#mobileNav{background:#fff!important;border:1px solid var(--line);box-shadow:0 -5px 18px rgba(16,32,51,.1)}
+#restart{background:#fff7e7!important;color:#684b16!important;border:1px solid #ddc38c!important}
+.game-logo{background:#102033!important;color:#d3b25e!important;border-color:#8a6a2b!important;box-shadow:inset 0 -5px #1d3348!important}
+.reward-card{background:#fff!important;color:#102033!important;border:2px solid #8a6a2b!important;box-shadow:0 18px 50px rgba(16,32,51,.2)!important}
+.reward-card h2{color:#102033}
+.reward-card strong{color:#8a6a2b!important}
+.reward-card button{background:#008565!important;color:#fff!important}
+.reward-coins i{background:#00a878!important;color:#fff!important}
+.order-defaults{padding:10px;background:#f6f8fb;border:1px solid var(--line);border-radius:9px;display:grid;gap:8px}
+.defaults-toggle{display:flex;align-items:center;gap:8px;color:#102033!important;font-size:14px!important}
+.defaults-toggle input{width:20px;height:20px;min-height:20px;accent-color:#2563eb}
+.defaults-toggle b{margin-left:auto;padding:2px 8px;border-radius:999px;background:#e6edf5;color:#34465d;font-size:12px}
+.defaults-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.defaults-grid label{display:grid;gap:4px}
+.defaults-grid input{width:100%}
+.save-error{color:#b42318!important;margin:0}
+#saveStatus{margin:0;min-height:1.5em;color:#006b52}
+#saveStatus[data-state=error]{color:#b42318}
+.top #saveLeave{position:static;box-shadow:none}
+.brand-welcome{display:grid;grid-template-columns:1fr auto;gap:20px;align-items:center;padding:22px;border-radius:14px;background:linear-gradient(145deg,#fff,#eef3f8)}
+.welcome-copy h1{font-size:clamp(30px,7vw,52px);line-height:1;color:#102033;letter-spacing:-.04em}
+.welcome-copy h1 span{color:#8a6a2b}
+.welcome-copy small{display:block;color:#667488;letter-spacing:.12em;font-weight:800;margin:8px 0}
+.mentor-team{display:grid;grid-template-columns:repeat(4,minmax(45px,1fr));align-items:end;gap:3px;max-width:300px}
+.mentor-team img{width:100%;height:145px;object-fit:contain;object-position:bottom}
+.mentor-team span{grid-column:1/-1;text-align:center;color:#667488;font-size:12px}
+.mentor-message{display:flex;gap:12px;align-items:center;background:#eef3f8;border:1px solid var(--line);border-radius:9px;padding:10px}
+.mentor-message img,.lesson-mentor img,.review-mentor{width:58px;height:74px;object-fit:contain;object-position:bottom}
+.mentor-message p{margin:3px 0 0;color:#667488}
+.lesson-mentor{display:flex;align-items:center;gap:9px;color:#34465d;font-weight:700}
+.lesson-mentor img{width:48px;height:64px}
+@media(max-width:700px){.top #saveLeave{position:static;margin:0;width:auto}.brand-welcome{grid-template-columns:1fr;gap:8px;padding:14px}.welcome-copy p{margin-bottom:6px}.mentor-team{max-width:none}.mentor-team img{height:86px}.chart-playback{background:#eef3f8!important}.ticket .sec{padding:11px}.defaults-grid{grid-template-columns:1fr 1fr}.review-workspace{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:380px){body{padding-left:8px!important;padding-right:8px!important}.top{gap:6px;padding:7px}.quote{grid-template-columns:repeat(2,auto)}.brand b{font-size:16px}.brand-welcome{padding:12px}}
+@media(orientation:landscape) and (max-height:500px){#gate,.coach-dialog{max-height:calc(100dvh - 16px);overflow-y:auto}.brand-welcome{grid-template-columns:1fr auto}.mentor-team img{height:70px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+#reward{background:rgba(246,248,251,.94)!important;backdrop-filter:blur(5px);overflow:auto;max-height:100dvh;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+.reward-card{width:min(480px,100%);max-height:calc(100dvh - 24px);overflow:auto;border-radius:20px;padding:clamp(16px,5vw,30px)}
+.reward-card .reward-simulation{font-size:14px;font-weight:800;color:#006b52;margin:0 0 8px}
+.reward-mentors{display:flex;justify-content:center;align-items:end;gap:4px;margin:8px auto}
+.reward-mentors img{width:52px;height:62px;object-fit:contain;object-position:bottom}
+
+/* Compact game entry and readable review dialogs. */
+#gate #launch[hidden],#resumeChoice[hidden]{display:none}
+#gate{width:min(460px,calc(100vw - 24px))}
+#gate #launch{gap:9px;padding:clamp(15px,4vw,24px)}
+#gate .brand-welcome{grid-template-columns:minmax(0,1fr) 90px;padding:12px;gap:6px;align-items:end}
+#gate .welcome-copy small,#gate .mentor-team span{display:none}
+#gate .game-logo{width:32px;height:32px;font-size:16px;margin-bottom:6px}
+#gate h1{font-size:23px;line-height:1.1}
+#gate .welcome-copy p{font-size:13px;margin:4px 0 0}
+#gate .mentor-team{grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
+#gate .mentor-team img{height:54px}
+#gate #consistencyHint{font-size:13px;margin:0}
+#gate details{border-top:1px solid #d8e0ea;padding:8px 0}
+#gate #resumeChoice{padding:24px}
+#resumeSummary{white-space:pre-line;line-height:1.8;color:#405469}
+#gate #go,#gate #resumeRun,#reviewDialog button.coach-primary{background:#164ec2!important;color:white!important;border-color:#164ec2!important}
+#restartConfirm #restartAccept{background:#9d3026!important;color:white!important;border-color:#9d3026!important}
+#reviewSelected dl dd{color:#102033!important;font-weight:700}
+#reviewSelected dl dt{color:#4c6075!important}
+#resumeChoice h2,#restartConfirm h2{margin:0 0 8px}
+#reviewDialog .review-workspace>*{min-width:0}
+@media(max-width:480px){#gate #launch{padding:14px}#gate .coach-actions,#restartConfirm .coach-actions{display:grid;grid-template-columns:1fr}#gate #resumeRun{order:-1}}
+
+#cwrap>.chart-playback{position:absolute;z-index:7;left:50%;top:50%;transform:translate(-50%,-50%);width:min(430px,calc(100% - 24px));box-shadow:0 8px 32px #10203335;border:1px solid #acbbce;border-radius:14px}
+.chart-playback,#playbackDock>.chart-playback{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;padding:12px;background:#fff!important}
+.chart-playback .playback-speed,.chart-playback .jump-control{display:inline-flex;align-items:center;gap:4px;font-size:13px}
+.chart-playback select{min-height:40px}
+.chart-playback #playbackState{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#chartTools summary{cursor:pointer;padding:10px;font-weight:600}
+#playbackDock:empty{display:none}
+
+#reviewInsights{display:grid;gap:10px;padding-left:22px}#reviewInsights li{padding:10px 12px;background:#f2f6fa;border:1px solid #d8e0ea;border-radius:9px;color:#23364a}#reviewInsights li strong{display:block;color:#102033;margin-bottom:4px}#reviewInsights li p{margin:0 0 7px;line-height:1.55}#reviewInsights button{background:#164ec2;color:white;min-height:40px}
+#releaseHint:not([hidden]){position:absolute;right:6px;top:32px;z-index:3;background:#fff4db;color:#674312;font-size:12px;padding:4px 8px;border-radius:6px}.ctools{flex-wrap:wrap}
+#cwrap>#chartSettings{position:absolute;right:6px;bottom:32px;z-index:6;width:max-content;max-width:calc(100% - 12px);background:white;border:1px solid #bdcbd9;border-radius:10px;padding:0;box-shadow:0 2px 10px #10203322;touch-action:manipulation}#chartSettings summary{padding:9px 12px;cursor:pointer;font-weight:700}#chartSettings[open]{width:min(350px,94%);max-height:75%;overflow:auto}#chartSettings .ctools,#chartSettings .chart-settings-heading{padding:6px;flex-wrap:wrap}body.chart-focus #chartSettings{display:none!important}
+#cwrap>#chartSettings[open]{z-index:9}
