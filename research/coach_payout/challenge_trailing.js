@@ -54,3 +54,34 @@ for (const [title, nq, mnq] of [["遊戲成本（NQ $4.50、MNQ $1.50／口來�
 // 2 口 NQ 有多少天碰到 3,000 強制平倉
 const forcedDays = days.filter(d => dayOutcome(d, "NQ", 2, 4.5).forced);
 console.log("\n2 口 NQ：" + forcedDays.length + " 天盤中浮虧碰到 $3,000 被強制平倉，其中原本會止盈的 " + forcedDays.filter(d => d.trade.why === "止盈").length + " 天");
+
+// 壓力測試：把歷史切成 20 天一段、隨機重排 5,000 次（打亂連虧出現的順序），看每種口數的出金機率
+// 一次挑戰最多跑 750 個交易日（約 3 年），到時還沒出金也沒爆倉算「未完成」
+if (process.argv[3] === "stress") {
+  let seed = 20261202; const rand = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
+  const BLOCK = 20, PATHS = 5000, HORIZON = 750;
+  const paths = [];
+  for (let k = 0; k < PATHS; k++) {
+    const p = [];
+    while (p.length < HORIZON) { const s = Math.floor(rand() * (days.length - BLOCK)); for (let j = 0; j < BLOCK; j++) p.push(days[s + j]); }
+    paths.push(p);
+  }
+  function runPath(p, opt) {
+    let bal = 0, peak = 0, best = 0;
+    for (let i = 0; i < p.length; i++) {
+      const o = dayOutcome(p[i], opt.inst, opt.qty, opt.cost);
+      if (bal + o.low <= peak - RULE.trailing) return { r: "爆倉", n: i + 1 };
+      bal += o.pnl; peak = Math.max(peak, bal); best = Math.max(best, o.pnl);
+      if (bal >= RULE.target && best <= RULE.consistency * bal) return { r: "出金", n: i + 1 };
+    }
+    return { r: "未完成", n: p.length };
+  }
+  console.log("\n【壓力測試：20 天一段隨機重排 × " + PATHS + " 次，最多 " + HORIZON + " 個交易日】");
+  console.log("口數 | 成本 | 出金 | 爆倉 | 未完成 | 出金交易日中位數");
+  for (const q of [4, 5, 6, 7, 8, 10]) for (const [label, cost] of [["遊戲", 1.5], ["含滑價", 4.8]]) {
+    const rs = paths.map(p => runPath(p, { inst: "MNQ", qty: q, cost }));
+    const c = k => (100 * rs.filter(r => r.r === k).length / rs.length).toFixed(1) + "%";
+    const ns = rs.filter(r => r.r === "出金").map(r => r.n).sort((a, b) => a - b);
+    console.log([q + " MNQ", label, c("出金"), c("爆倉"), c("未完成"), ns[ns.length >> 1]].join(" | "));
+  }
+}
