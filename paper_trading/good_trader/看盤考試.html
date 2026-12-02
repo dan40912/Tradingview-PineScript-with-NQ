@@ -93,7 +93,7 @@
           <ol class="checks" id="coachChecks" aria-label="進場條件"></ol>
           <div class="coach-size" id="coachSize"><span class="agent sm" data-agent="risk-manager"><img src="assets/agents/risk-manager-agent.png" alt="風控教練"></span><div class="seg" id="coachInst" aria-label="教練下單商品"><button data-cinst="NQ">NQ</button><button data-cinst="MNQ">MNQ</button></div><div class="step"><button data-cq="-1" aria-label="口數減 1">−</button><input id="coachQty" type="number" min="1" max="50" step="1" value="1" aria-label="教練下單口數"><button data-cq="1" aria-label="口數加 1">＋</button></div><p class="hint" id="coachSizeHint"></p></div>
           <div class="coach-trade" id="coachTrade" hidden></div>
-          <p class="coach-rules">止盈 55 點 · 止損 145 點 · 12:29 出場 · 一天最多一筆</p>
+          <p class="coach-rules">止盈 55 點 · 止損 145 點 · 12:29 出場 · 一天最多一筆<br>規則回測 2024-01～2026-11：168 筆、勝率 69%、每筆平均 +$207（1 口 NQ，遊戲手續費）</p>
           <ol class="coach-log" id="coachLog" aria-label="教練紀錄" aria-live="polite"></ol>
           <div class="coach-actions"><button id="coachNext" title="快轉到教練的下一個動作">快轉到下一步</button><button id="coachTakeOver" title="切回考試模式，自己操作">我來接手</button></div>
         </div>
@@ -225,8 +225,10 @@ function makeCoach() {
 function coachNext() {
   if (!teaching()) return;
   stop();
-  const n = coach.state.log.length;
-  for (let i = 0; i < 1000 && !ended && coach.state.log.length === n; i++) advance(1);
+  // 例行回報（盯盤、持倉現況）不算一步：持倉時快轉到出場，等待時快轉到下一個條件變化或下單
+  const n = coach.state.log.length, live = () => { const T = coach.state.trade; return T && !T.result && !T.handedOver; };
+  const wasLive = live(), moved = () => wasLive ? !live() : coach.state.log.slice(n).some(l => l.kind !== "watch" && l.kind !== "status");
+  for (let i = 0; i < 1000 && !ended && !moved(); i++) advance(1);
   renderAll(); saveRun();
 }
 const PATH = new Map();

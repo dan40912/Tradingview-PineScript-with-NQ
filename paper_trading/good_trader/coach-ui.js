@@ -6,7 +6,7 @@ window.MENTORS = {
   "risk-manager": "風控教練", "position-manager": "持倉教練", "heartbeat-reporter": "複盤教練", "safety": "安全官", "authorization": "授權官"
 };
 window.agentHTML = (key, size) => '<span class="agent ' + (size || "sm") + '" data-agent="' + key + '" title="' + window.MENTORS[key] + '"><img src="assets/agents/' + key + '-agent.png" alt="' + window.MENTORS[key] + '"></span>';
-const LOG_MENTOR = { open: "market-scan", check: "market-scan", reset: "market-scan", entry: "execution", risk: "risk-manager", warn: "safety", win: "tp-sl", loss: "tp-sl", stop: "master-policy", handover: "authorization" };
+const LOG_MENTOR = { open: "market-scan", check: "market-scan", reset: "market-scan", watch: "market-scan", status: "tp-sl", entry: "execution", risk: "risk-manager", warn: "safety", win: "tp-sl", loss: "tp-sl", stop: "master-policy", handover: "authorization" };
 
 window.createCoachUI = function (bridge) {
   const $ = selector => document.querySelector(selector);

@@ -201,6 +201,7 @@ canvas{display:block;width:100%;height:100%;cursor:crosshair}
 .coach-log li[data-kind=win] .t{color:var(--buy-hi);font-weight:600}
 .coach-log li[data-kind=loss] .t{color:var(--sell-hi);font-weight:600}
 .coach-log li[data-kind=warn] .t{color:var(--warn)}
+.coach-log li[data-kind=watch] .t{color:var(--muted)}
 .coach-log li[data-kind=reset] .t,.coach-log li[data-kind=stop] .t,.coach-log li[data-kind=handover] .t{color:var(--muted)}
 .coach-log li.fresh{animation:fresh 1.4s ease-out}
 @keyframes fresh{from{background:color-mix(in srgb,var(--coach) 18%,transparent)}to{background:transparent}}

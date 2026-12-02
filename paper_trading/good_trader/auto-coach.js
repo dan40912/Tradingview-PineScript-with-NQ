@@ -37,7 +37,7 @@
 
     // opts.noEntry：游標在 K 棒中間（例如剛切到教學模式），只更新狀態，不進場。
     function onBarOpen(m, opts) {
-      if (S.trade) return false;
+      if (S.trade) { status(m); return false; }
       const r = host.evaluate(m), lv = r.levels;
       if (r.phase === "unavailable") { once("unavailable", m, r.title + "。", "stop"); S.done = true; return false; }
       if (r.open != null) {
@@ -51,6 +51,10 @@
         const at = c.m + 1;
         if (c.inside) say(at, clock(c.m - 4) + " 的 5 分 K 收 " + fmt(c.close) + "，回到區內。" + Math.min(c.count, 2) + "/2", "check");
         else if (S.lastCount > 0) say(at, clock(c.m - 4) + " 的 5 分 K 收 " + fmt(c.close) + "，回到區外。重新計數 0/2", "reset");
+        else {   // 每根 5 分 K 都回報，讓人看得到教練一直在盯盤
+          const gap = r.direction < 0 ? c.close - lv.VAH : lv.VAL - c.close;
+          say(at, clock(c.m - 4) + " 的 5 分 K 收 " + fmt(c.close) + "，仍在區外（離 " + (r.direction < 0 ? "VAH" : "VAL") + " " + fmt(Math.max(0, gap)) + " 點）。繼續等 0/2", "watch");
+        }
         S.lastCount = c.count;
       }
       S.checksSeen = r.checks.length;
@@ -85,6 +89,16 @@
       else say(m, "打到止損會虧 " + money(z.risk) + "（含手續費），今日額度剩 " + money(remaining) + "。", "risk");
       host.onAction("entry");
       return true;
+    }
+
+    // 持倉中每 15 分鐘回報一次現況（只報數字，不改計畫）
+    function status(m) {
+      const T = S.trade;
+      if (!T || T.result || T.handedOver || m <= T.t || (m - T.t) % 15 !== 0) return;
+      const acct = host.sim.S.portfolio[T.inst];
+      if (!acct.pos.qty || acct.last == null) return;
+      const mark = T.side > 0 ? acct.last : acct.last + 0.25, pts = (mark - T.entry) * T.side;
+      say(m, "持倉 " + (m - T.t) + " 分鐘：現價 " + fmt(acct.last) + "，浮動 " + (pts >= 0 ? "+" : "−") + fmt(Math.abs(pts)) + " 點（" + usd(pts * POINT[T.inst] * T.qty) + "），離止盈 " + fmt(Math.abs(T.tp - acct.last)) + " 點、離止損 " + fmt(Math.abs(T.sl - acct.last)) + " 點。照計畫持有。", "status");
     }
 
     function onBarClose(m) {
