@@ -28,13 +28,19 @@ function runExit(D, pos, m0, k0) {
   return { exit: pos.side > 0 ? last.c : last.c + TICK, why: "時間出場", tOut: last.m };
 }
 
-function levels(entry, side, s, e) {
+function levels(entry, side, s, e, D) {
   if (e.type === "struct") {
     if (s.struct == null) return null;
     const risk = (entry - s.struct) * side; if (risk <= 0 || risk > 30) return null;
     return { sl: snap(entry - side * risk), tp: snap(entry + side * risk * e.r) };
   }
   if (e.type === "trail") return { sl: entry - side * e.sl, tp: null, trail: e.sl };
+  if (e.type === "atr" || e.type === "split") {   // 第 2 輪：停損＝a × ATR（最少 4 點）
+    if (!(D.atr > 0)) return null;
+    const d = Math.max(4, snap(e.a * D.atr));
+    if (e.type === "split") return { sl: entry - side * d, tp: snap(entry + side * d * 1.5), dist: d };
+    return { sl: entry - side * d, tp: snap(entry + side * d * e.r) };
+  }
   return { sl: entry - side * e.sl, tp: entry + side * e.sl * e.r };
 }
 
@@ -55,9 +61,17 @@ function simulate(D, sigs, e, cost = COST) {
       }
       if (entry == null) continue;
     }
-    const lv = levels(entry, s.side, s, e); if (!lv) continue;
-    const pos = { side: s.side, entry, ...lv };
-    const r = runExit(D, pos, m0, k0), pts = (r.exit - entry) * s.side;
+    const lv = levels(entry, s.side, s, e, D); if (!lv) continue;
+    let r, pts;
+    if (e.type === "split") {   // 一半 1.5R 止盈、一半 1R 後移動停利；損益取平均
+      const a = runExit(D, { side: s.side, entry, sl: lv.sl, tp: lv.tp }, m0, k0);
+      const b = runExit(D, { side: s.side, entry, sl: lv.sl, tp: null, trail: lv.dist }, m0, k0);
+      pts = ((a.exit - entry) + (b.exit - entry)) * s.side / 2;
+      r = { exit: (a.exit + b.exit) / 2, why: a.why + "＋" + b.why, tOut: Math.max(a.tOut, b.tOut) };
+    } else {
+      const pos = { side: s.side, entry, ...lv };
+      r = runExit(D, pos, m0, k0); pts = (r.exit - entry) * s.side;
+    }
     trades.push({ td: D.td, side: s.side, tIn: m0, entry, tp: lv.tp, sl: lv.sl, pts, net: (pts - cost) * 20, ...r, reason: s.why });
     freeFrom = r.tOut;
   }
