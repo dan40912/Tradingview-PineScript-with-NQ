@@ -47,6 +47,8 @@ const srv = http.createServer((req, res) => {
     assert.ok(await page.isHidden("#ticketPane"), "自動模式隱藏下單面板");
     assert.ok(await page.isVisible("#coachPane"), "自動模式顯示教練");
     // 口數由使用者決定：3 口 MNQ
+    assert.ok(await page.$eval("[data-strat=hf]", b => b.classList.contains("on")), "預設策略是高頻");
+    await page.click("[data-strat=i2]");
     await page.click("[data-cinst=MNQ]");
     await page.fill("#coachQty", "3"); await page.dispatchEvent("#coachQty", "change");
     assert.ok((await page.$$("#coachLog .agent")).length >= 1, "教練紀錄有人像");

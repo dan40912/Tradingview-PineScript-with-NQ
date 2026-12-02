@@ -29,7 +29,7 @@ window.createCoachUI = function (bridge) {
   });
   const lessons = [
     { mentor: "master-policy", title: "兩種模式", body: "<p><b>手動</b>：你自己下單。</p><p><b>全自動</b>：教練依 I2 規則自動進出場，圖上標出進場原因、止盈和止損。商品和口數由你決定。</p><p class='coach-muted'>兩種都計入挑戰。右上角隨時可以切換。</p>" },
-    { mentor: "execution", title: "教練怎麼下單", body: "<p>開盤在前日價值區外 → 等 2 根 5 分 K 收回區內 → 下一分鐘開盤進場。</p><p>止盈 55 點、止損 145 點，12:29 還沒結束就出場。一天最多一筆，條件不符就不做。</p>" },
+    { mentor: "execution", title: "教練怎麼下單", body: "<p>開盤在前日價值區外 → 等 2 根 5 分 K 收回區內 → 下一分鐘開盤進場。</p><p><b>高頻</b>（預設）：止盈 20、止損 100，出場後條件再成立就再進場，一天最多 5 筆，虧一筆當天停。勝率約 88%。</p><p><b>穩健</b>：止盈 55、止損 145、12:29 出場，一天最多 1 筆。勝率約 69%，每筆賺得多。</p>" },
     { mentor: "risk-manager", title: "風險先算好", body: "<p>NQ 每點 $20，MNQ 每點 $2。觸及每日虧損上限會全部平倉，這一輪結束。</p><div class='coach-warning'>這是歷史行情模擬，不連券商。跳價可能讓虧損超過上限。</div>" },
     { mentor: "heartbeat-reporter", title: "收盤後複盤", body: "<p>按「今天收手」結算。複盤列出每筆進出場，點一下就能在圖上回看。</p>" }
   ];
