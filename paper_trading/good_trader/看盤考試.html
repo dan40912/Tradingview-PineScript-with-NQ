@@ -90,10 +90,11 @@
         <div class="card-h"><h3>教練團 · 自動交易</h3><span class="tag">I2 價值區規則</span><span class="pill" id="coachPhase"></span></div>
         <div class="card-body">
           <div class="coach-hero"><span class="agent lg" id="coachAvatar" data-agent="master-policy"><img src="assets/agents/master-policy-agent.png" alt=""></span><div><p class="coach-speaker" id="coachSpeaker">策略教練</p><p class="coach-headline" id="coachTitle"></p><p class="coach-sub" id="coachDetail"></p></div></div>
+          <div class="coach-strat"><div class="seg" id="coachStrat" aria-label="教練策略"><button data-strat="i2">穩健</button><button data-strat="hf">高頻</button></div><p class="hint" id="coachStratInfo"></p></div>
           <ol class="checks" id="coachChecks" aria-label="進場條件"></ol>
           <div class="coach-size" id="coachSize"><span class="agent sm" data-agent="risk-manager"><img src="assets/agents/risk-manager-agent.png" alt="風控教練"></span><div class="seg" id="coachInst" aria-label="教練下單商品"><button data-cinst="NQ">NQ</button><button data-cinst="MNQ">MNQ</button></div><div class="step"><button data-cq="-1" aria-label="口數減 1">−</button><input id="coachQty" type="number" min="1" max="50" step="1" value="1" aria-label="教練下單口數"><button data-cq="1" aria-label="口數加 1">＋</button></div><p class="hint" id="coachSizeHint"></p></div>
           <div class="coach-trade" id="coachTrade" hidden></div>
-          <p class="coach-rules">止盈 55 點 · 止損 145 點 · 12:29 出場 · 一天最多一筆<br>規則回測 2024-01～2026-11：168 筆、勝率 69%、每筆平均 +$207（1 口 NQ，遊戲手續費）</p>
+          <p class="coach-rules" id="coachRules"></p>
           <ol class="coach-log" id="coachLog" aria-label="教練紀錄" aria-live="polite"></ol>
           <div class="coach-actions"><button id="coachNext" title="快轉到教練的下一個動作">快轉到下一步</button><button id="coachTakeOver" title="切回考試模式，自己操作">我來接手</button></div>
         </div>
@@ -210,12 +211,15 @@ let coach = null, coachUsed = false;
 // 自動交易的商品與口數由使用者決定（存在這個瀏覽器）
 const normSize = v => ({ inst: v && v.inst === "MNQ" ? "MNQ" : "NQ", qty: Math.max(1, Math.min(50, Math.floor(+(v && v.qty) || 1))) });
 let coachSize = normSize(store.get("coachSize", null));
+// 教練策略：穩健（I2 原版）／高頻（止盈 20、止損 100、一天最多 5 筆）
+let coachStrategy = window.AutoCoach.RULES[store.get("coachStrategy", "i2")] ? store.get("coachStrategy", "i2") : "i2";
 const teachView = () => run?.mode === "teach";          // 畫面用教學樣式
 const teaching = () => teachView() && !ended && !!coach; // 教練正在管理今天
 function makeCoach() {
   return window.AutoCoach.create({
     get sim() { return sim; },
-    evaluate: minute => currentCoach(minute),
+    evaluate: (minute, opts) => currentCoach(minute, opts),
+    rule: () => window.AutoCoach.RULES[coachStrategy],
     remaining: () => Math.max(0, sim.S.maxLoss + Math.min(0, sim.dayPnl())),
     comm: () => sim.S.comm,
     size: () => coachSize,
@@ -677,19 +681,20 @@ function draw() {
   if (hb) { const up = hb.c >= hb.o, cl = up ? "up" : "dn"; $("#ohlc").innerHTML = `<span class="muted">${esc(hm(hb.m, true))}</span><span>O <b class="${cl}">${fmt(hb.o)}</b></span><span>H <b class="${cl}">${fmt(hb.h)}</b></span><span>L <b class="${cl}">${fmt(hb.l)}</b></span><span>C <b class="${cl}">${fmt(hb.c)}</b></span><span>V <b>${hb.v.toLocaleString("en-US")}</b></span>`; }
   $("#bLive").hidden = view.off === 0;
 }
-function currentCoach(at = curT()) {
+function currentCoach(at = curT(), opts) {
   const minute = Math.floor(at);
   const completedThrough = minute - 1;
   const visible = BARS.filter(bar => bar.m < minute);
   const current = BARS.find(bar => bar.m === minute);
   if (current) visible.push({ m: current.m, o: current.o });
-  return window.ValueCoach.evaluate(D, visible, completedThrough);
+  return window.ValueCoach.evaluate(D, visible, completedThrough, opts || coach?.evalOpts());
 }
 const AGENT_IMG = {};
 ["execution"].forEach(key => { const img = new Image(); img.onload = () => draw(); img.src = "assets/agents/" + key + "-agent.png"; AGENT_IMG[key] = img; });
 function drawCoachLayer(src, xOf, yOf, firstI, lastI, plotW, priceH) {
   if (!teachView() || !coach) return;
-  const r = currentCoach(), T = coach.state.trade, col = C.coach;
+  const r = currentCoach(), col = C.coach, cs = coach.state;
+  const all = cs.trades.concat(cs.trade && !cs.trades.some(x => x.t === cs.trade.t) ? [cs.trade] : []);
   const font = w => w + " 11px " + getComputedStyle(document.body).getPropertyValue("--f-ui");
   const idxOf = m => src.findIndex(b => m >= b.m && m < b.m + tf);
   const visible = i => i >= firstI && i <= lastI;
@@ -703,7 +708,8 @@ function drawCoachLayer(src, xOf, yOf, firstI, lastI, plotW, priceH) {
     if (c.inside) { ctx.fillStyle = col; ctx.fill(); ctx.fillStyle = C["coach-ink"]; ctx.fillText(String(Math.min(c.count, 2)), x, y + .5); }
     else { ctx.fillStyle = C.dim; ctx.fill(); }
   }
-  if (T) {
+  all.forEach((T, ti) => {
+    const latest = ti === all.length - 1;
     const i = idxOf(T.t), d = T.side, yE = yOf(T.entry), yTP = yOf(T.tp), ySL = yOf(T.sl);
     const x0 = i < 0 || i < firstI ? 0 : i > lastI ? null : xOf(i);
     const iEnd = T.result ? idxOf(T.result.t) : -1, x1 = T.result ? (iEnd < 0 || iEnd > lastI ? plotW : Math.max(0, xOf(iEnd))) : plotW;
@@ -720,13 +726,13 @@ function drawCoachLayer(src, xOf, yOf, firstI, lastI, plotW, priceH) {
         const yX = yOf(T.result.exit), win = T.result.net >= 0;
         ctx.strokeStyle = win ? C["buy-hi"] : C["sell-hi"]; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x0, yE); ctx.lineTo(x1, yX); ctx.stroke();
         ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.arc(x1, yX, 4, 0, Math.PI * 2); ctx.fill();
-        const tag = (T.result.why === "時間出場" ? "12:29 出場 " : T.result.why + " ") + (T.result.net < 0 ? "−$" : "+$") + fmt(Math.abs(T.result.net));
+        const tag = (all.length > 1 ? "#" + (ti + 1) + " " : "") + (T.result.why === "時間出場" ? hm(T.result.t) + " 出場 " : T.result.why + " ") + (T.result.net < 0 ? "−$" : "+$") + fmt(Math.abs(T.result.net));
         ctx.font = font("700"); const w = ctx.measureText(tag).width + 12, bx = Math.max(2, Math.min(plotW - w - 2, x1 - w / 2)), by = Math.max(2, Math.min(priceH - 22, yX + (win === (d > 0) ? -26 : 8)));
         ctx.fillRect(bx, by, w, 18); ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.fillText(tag, bx + 6, by + 9.5);
       }
     }
     // 3) 進場標記＋原因
-    if (visible(i)) {
+    if (latest && visible(i)) {
       const x = xOf(i);
       ctx.fillStyle = col; ctx.beginPath();
       if (d > 0) { ctx.moveTo(x, yE + 3); ctx.lineTo(x - 7, yE + 15); ctx.lineTo(x + 7, yE + 15); }
@@ -752,7 +758,7 @@ function drawCoachLayer(src, xOf, yOf, firstI, lastI, plotW, priceH) {
       ctx.font = font("700"); ctx.fillStyle = C.ink; ctx.fillText(l1, bx + 10 + pw, by + 13);
       ctx.font = font("500"); ctx.fillStyle = C.muted; ctx.fillText(l2, bx + 10 + pw, by + 29);
     }
-  }
+  });
   ctx.restore();
 }
 function nice(x) { const p = Math.pow(10, Math.floor(Math.log10(x))); const f = x / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
@@ -928,11 +934,20 @@ ux = window.createCoachUI({
   },
   coachNext,
   getCoachSize: () => coachSize,
+  getStrategy: () => coachStrategy,
+  setStrategy(key) {
+    if (!window.AutoCoach.RULES[key] || key === coachStrategy) return true;
+    const cs = coach?.state;
+    if (cs && (cs.trade || cs.trades.length) && !ended) return "今天教練已經下過單，明天再換策略。";
+    coachStrategy = key; store.set("coachStrategy", key);
+    if (coach && teaching()) { coach.state.checksSeen = 0; coach.state.lastCount = 0; coach.state.done = false; coach.onBarOpen(BARS[idx].m, { noEntry: frac > 0 }); }
+    renderAll(); return true;
+  },
   setCoachSize(v) { coachSize = normSize(v); store.set("coachSize", coachSize); renderAll(); },
   coachView() {
     if (!coach || !D || !sim) return null;
     const r = currentCoach(), remaining = Math.max(0, sim.S.maxLoss + Math.min(0, sim.dayPnl()));
-    return { r, state: coach.state, checks: coach.checklist(r, remaining, sim.S.comm), portfolio: sim.S.portfolio, playing, ended, minute: curT(), remaining, comm: sim.S.comm };
+    return { r, state: coach.state, checks: coach.checklist(r, remaining, sim.S.comm), portfolio: sim.S.portfolio, playing, ended, minute: curT(), remaining, comm: sim.S.comm, rule: coach.rule() };
   },
   context() {
     const [tp,sl]=bracket();

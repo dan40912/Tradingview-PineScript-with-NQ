@@ -1,5 +1,6 @@
 // 教練自我檢查：把 120 天逐分鐘回放一次，讓教練自動下單，
-// 再用一份獨立寫法的 I2 v1 規則逐筆核對進場時間、方向、價格、止盈止損與出場。
+// 穩健策略：用一份獨立寫法的 I2 v1 規則逐筆核對進場時間、方向、價格、止盈止損與出場。
+// 高頻策略：和 research/coach_winrate/fastsim.js（另一份寫法）逐筆核對每天每一筆。
 // 執行：node coach_selftest.js
 "use strict";
 const fs = require("fs"), path = require("path");
@@ -12,21 +13,22 @@ const contracts = (() => { const w = {}; new Function("window", fs.readFileSync(
 const days = JSON.parse(fs.readFileSync(path.join(__dirname, "days.json"), "utf8")).map(d => ({ ...d, sameContract: contracts[d.td] ?? null }));
 const COMM = { NQ: 2.25, MNQ: 0.75 }, RISK = 3000;
 
-function runCoach(day) {
+function runCoach(day, ruleKey) {
+  const R = AutoCoach.RULES[ruleKey || "i2"];
   const bars = X.decode(day);
   const sim = X.create({ inst: "NQ", maxLoss: RISK, comm: { ...COMM } });
   const coach = AutoCoach.create({
-    sim, comm: () => COMM, onAction() {},
+    sim, comm: () => COMM, onAction() {}, rule: () => R,
     remaining: () => Math.max(0, RISK + Math.min(0, sim.dayPnl())),
-    evaluate(minute) {
+    evaluate(minute, opts) {
       const visible = bars.filter(b => b.m < minute);
       const cur = bars.find(b => b.m === minute); if (cur) visible.push({ m: cur.m, o: cur.o });
-      return ValueCoach.evaluate(day, visible, minute - 1);
+      return ValueCoach.evaluate(day, visible, minute - 1, opts);
     },
   });
   let i = bars.findIndex(b => b.m >= 570);
   sim.tick(bars[i - 1].c, bars[i - 1].m + .999, true);
-  for (; i < bars.length && bars[i].m <= 760; i++) {
+  for (; i < bars.length && bars[i].m <= R.exitMinute + 1; i++) {
     const b = bars[i];
     sim.tick(b.o, b.m, true); coach.sync();
     coach.onBarOpen(b.m);
@@ -81,6 +83,23 @@ for (const day of days) {
   if (ok) { match++; net += T.result.net; }
   else bad.push({ td: day.td, coach: T && { t: T.t, side: T.side, entry: T.entry, why: T.result?.why, exit: T.result?.exit }, ref });
 }
-console.log(`教練交易 ${trades} 天；與獨立規則一致 ${match}/${trades}；合計淨損益 $${net.toFixed(2)}（1 口 NQ，含手續費）`);
+console.log(`穩健：教練交易 ${trades} 天；與獨立規則一致 ${match}/${trades}；合計淨損益 $${net.toFixed(2)}（1 口 NQ，含手續費）`);
 if (bad.length) { console.log("不一致：", JSON.stringify(bad.slice(0, 5), null, 1)); process.exit(1); }
+
+// 高頻策略 vs fastsim
+const { simDay } = require("../../research/coach_winrate/fastsim.js");
+const H = AutoCoach.RULES.hf, P = { k: H.k, tp: H.tp, sl: H.sl, lastEntry: 689, exitMin: H.exitMinute, maxTrades: H.maxTrades, stopAfterLoss: H.stopAfterLoss, block: [598, 602] };
+let n = 0, same = 0, wins = 0, sum = 0; const diff = [];
+for (const day of days) {
+  const s = runCoach(day, "hf"), mine = s.trades.concat(s.trade && !s.trade.result ? [s.trade] : []), ref = simDay(day, P);
+  n += ref.length;
+  ref.forEach((r, j) => {
+    const t = mine[j];
+    if (t && t.result && t.t === r.tIn && t.entry === r.entry && t.result.why === r.why && t.result.exit === r.exit) { same++; if (t.result.net > 0) wins++; sum += t.result.net; }
+    else diff.push(day.td + " #" + (j + 1));
+  });
+  if (mine.length !== ref.length) diff.push(day.td + " 筆數 " + mine.length + " vs " + ref.length);
+}
+console.log(`高頻：${n} 筆；與 fastsim 一致 ${same}/${n}；勝率 ${(100 * wins / Math.max(1, same)).toFixed(1)}%；合計 $${sum.toFixed(2)}（1 口 NQ）`);
+if (diff.length) { console.log("不一致：", diff.slice(0, 8).join("、")); process.exit(1); }
 }

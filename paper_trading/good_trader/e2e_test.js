@@ -78,9 +78,20 @@ const srv = http.createServer((req, res) => {
     const day = await page.evaluate(() => JSON.parse(localStorage.getItem("rogueExam.hist"))[0]);
     assert.strictEqual(day.coach, true);
     assert.strictEqual(await page.textContent("#aEq"), "$" + (50000 + day.pnl).toLocaleString("en-US", { minimumFractionDigits: 2 }));
+    // 高頻策略：2025-08-14 一天 4 筆，每筆止盈 20 點、止損 100 點
+    await page.click("#eStay");
+    await page.click("[data-strat=hf]");
+    await page.evaluate(() => window.__exam.load("2025-08-14"));
+    for (let i = 0; i < 30 && !(await page.evaluate(() => window.__exam.coach.state.log.some(l => /今天的交易結束|今天共 \d+ 筆/.test(l.text)))); i++) await page.evaluate(() => window.__exam.coachNext());
+    const hf = await page.evaluate(() => window.__exam.coach.state.trades.map(t => ({ t: t.t, tp: Math.abs(t.tp - t.entry), sl: Math.abs(t.sl - t.entry), why: t.result.why })));
+    assert.deepStrictEqual(hf.map(t => t.t), [580, 610, 630, 665], "高頻：4 筆進場時間");
+    assert.ok(hf.every(t => t.tp === 20 && t.sl === 100 && t.why === "止盈"), "高頻：TP 20／SL 100、全部止盈");
+    assert.ok(await page.isDisabled("[data-strat=i2]"), "下過單後策略鎖定");
+    assert.match(await page.textContent("#coachRules"), /一天最多 5 筆/);
+    await shot(page, device + "-hf");
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(overflow <= 0, device + " 不應有橫向捲動：" + overflow);
-    console.log(device + "：手動下單、自動交易 3 口 MNQ（空 @ 19,904.50 → 止盈 +$325.50）、存檔續玩、結算計入挑戰 都正常");
+    console.log(device + "：手動下單、自動交易 3 口 MNQ（空 @ 19,904.50 → 止盈 +$325.50）、存檔續玩、結算計入挑戰、高頻一天 4 筆 都正常");
     await context.close();
   }
   await browser.close(); srv.close();
