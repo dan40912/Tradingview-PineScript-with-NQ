@@ -418,3 +418,13 @@ dialog::backdrop{background:var(--backdrop);backdrop-filter:blur(4px)}
 @media (max-width:480px){.mentor-team .agent.full{width:52px;height:86px}.mentor-team figcaption{font-size:10px}}
 
 #themeToggle{width:36px;padding:0;font-size:16px}
+
+/* AI 判斷 */
+.ai-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;padding:7px 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--panel2);font-size:12.5px}
+.ai-dot{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
+.ai-dot[data-state=ok]{background:var(--buy)}
+.ai-dot[data-state=busy]{background:var(--warn);animation:aiPulse 1s ease-in-out infinite}
+.ai-dot[data-state=error]{background:var(--sell)}
+@keyframes aiPulse{50%{opacity:.3}}
+.ai-every{display:flex;align-items:center;gap:6px;margin-left:auto;font-size:12px}
+.ai-every select{min-height:28px;padding:2px 6px}

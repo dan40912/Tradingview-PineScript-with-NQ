@@ -24,7 +24,7 @@ const srv = http.createServer((req, res) => {
     const context = await browser.newContext({ viewport });
     const page = await context.newPage();
     page.on("pageerror", e => errors.push(device + ": " + e.message));
-    page.on("console", m => { if (m.type() === "error") errors.push(device + ": " + m.text()); });
+    page.on("console", m => { if (m.type() === "error" && !/\/api\/ai\//.test(m.location().url || "")) errors.push(device + ": " + m.text()); });   // 沒開 AI 伺服器時 /api/ai/health 404 是正常的
     await page.goto(url);
     await page.waitForFunction(() => !document.querySelector("#go").disabled);
     await page.click("#go");

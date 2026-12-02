@@ -1,0 +1,8 @@
+{
+  "name": "good-trader-ai",
+  "private": true,
+  "type": "module",
+  "description": "GOOD TRADER 本機伺服器：提供遊戲頁面並代替瀏覽器呼叫 Claude",
+  "scripts": { "start": "node server.mjs", "mock": "node server.mjs --mock" },
+  "dependencies": { "@anthropic-ai/sdk": "^1.16.0" }
+}

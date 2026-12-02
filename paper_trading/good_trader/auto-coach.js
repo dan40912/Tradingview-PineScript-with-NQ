@@ -13,6 +13,8 @@
     hf: { key: "hf", name: "高頻", k: 2, tp: 20, sl: 100, exitMinute: 899, maxTrades: 5, stopAfterLoss: true },
     // 高 RR（實驗）：跳空不回補＋突破開盤區間；停損＝平均振幅 10%、止盈 2 倍（research/high_rr 第 2 輪最好的結果，t 值沒過）
     // sl／tp 只是估算口數用的預設值，實際依當天平均振幅計算
+    // AI 判斷（Claude Sonnet 5.5）：每根 5 分 K 收盤問一次，AI 決定方向與止盈止損（範圍由程式限制）；sl／tp 只是估算口數的預設值
+    ai: { key: "ai", name: "AI", kind: "ai", k: 0, r: 2, tp: 60, sl: 30, exitMinute: 955, maxTrades: 2, stopAfterLoss: true, lossByNet: true },
     rr: { key: "rr", name: "高 RR", kind: "c1", k: 0, r: 2, tp: 100, sl: 50, exitMinute: 955, maxTrades: 1, stopAfterLoss: true, lossByNet: true },
   };
   const RULE = Object.assign({ maxMNQ: 10 }, RULES.i2);
@@ -90,7 +92,7 @@
       if (remaining <= 0) { say(m, "今日額度已用完，不下單。", "stop"); return false; }
       const d = r.signal.direction;
       let tpPts = R.tp, slPts = R.sl;
-      if (R.kind === "c1") { slPts = r.signal.slPts; tpPts = r.signal.tpPts; }   // 依當天平均振幅
+      if (r.signal.slPts != null) { slPts = r.signal.slPts; tpPts = r.signal.tpPts; }   // 高 RR：依當天平均振幅；AI：AI 決定（已限制範圍）
       sim.setInst(z.inst);
       const res = sim.place(d, "MKT", z.qty, null, tpPts, slPts);
       const pos = sim.S.portfolio[z.inst].pos;
@@ -99,9 +101,9 @@
       S.trade = {
         inst: z.inst, side: d, qty: z.qty, entry: pos.avg, tp: pos.tp, sl: pos.sl, t: m,
         confirmed: r.signal.confirmedMinute, risk: slPts * pt * z.qty, reward: tpPts * pt * z.qty, n: S.trades.length + 1, rule: R.key,
-        reason: R.kind === "c1" ? r.signal.reason : (d < 0 ? "開盤在 VAH 上方" : "開盤在 VAL 下方") + "，" + R.k + " 根 5 分 K 收回區內", result: null, remaining,
+        reason: r.signal.reason ? r.signal.reason : (d < 0 ? "開盤在 VAH 上方" : "開盤在 VAL 下方") + "，" + R.k + " 根 5 分 K 收回區內", result: null, remaining,
       };
-      const zr = R.kind === "c1" ? { ...z, risk: (slPts * pt + host.comm()[z.inst] * 2) * z.qty } : z;
+      const zr = r.signal.slPts != null ? { ...z, risk: (slPts * pt + host.comm()[z.inst] * 2) * z.qty } : z;
       say(m, (R.maxTrades > 1 ? "第 " + S.trade.n + " 筆：" : "") + (d > 0 ? "買進 " : "賣出 ") + z.qty + " " + z.inst + " @ " + fmt(pos.avg) + "。止盈 " + fmt(pos.tp) + "（" + fmt(tpPts) + " 點），止損 " + fmt(pos.sl) + "（" + fmt(slPts) + " 點" + (R.kind === "c1" ? "，平均振幅的 10%；風報比 1:" + R.r : "") + "），" + hhmm(R.exitMinute) + " 未結束就出場。", "entry");
       if (zr.risk > remaining) say(m, "你選的 " + z.qty + " " + z.inst + " 打到止損會虧 " + money(zr.risk) + "，超過今日額度 " + money(remaining) + "。虧到上限會被強制平倉。", "warn");
       else say(m, "打到止損會虧 " + money(zr.risk) + "（含手續費），今日額度剩 " + money(remaining) + "。", "risk");
@@ -163,6 +165,7 @@
     // 檢查清單：給面板顯示用（純資料）
     function checklist(r, remaining, comm) {
       if (rule().kind === "c1") return checklistRR(r, remaining);
+      if (rule().kind === "ai") return checklistAI(r, remaining);
       const lv = r.levels || {}, T = S.trade, list = [];
       const okLv = [lv.VAL, lv.VAH].every(Number.isFinite);
       list.push({ key: "va", label: "前日價值區", value: okLv ? "VAH " + fmt(lv.VAH) + " · VAL " + fmt(lv.VAL) : "—",
@@ -179,6 +182,15 @@
       const over = z && z.risk > (T ? T.remaining : remaining);
       list.push({ key: "risk", label: "止損放得進今日額度", value: !z ? "額度不足" : z.qty + " " + z.inst + " · 止損 " + money(z.risk) + (over ? " ＞ 額度 " + money(T ? T.remaining : remaining) : ""),
         state: !z ? "no" : over ? "warn" : T || count >= k ? "ok" : "wait" });
+      return list;
+    }
+
+    // AI：顯示 AI 自己最新一次判斷列出的檢查項目，加上程式的額度檢查
+    function checklistAI(r, remaining) {
+      const list = (r.aiChecks || []).map((c, i) => ({ key: "ai" + i, label: c.item, value: c.note, state: c.state === "ok" ? "ok" : c.state === "no" ? "no" : "wait" }));
+      if (!list.length) list.push({ key: "ai", label: "AI 判斷", value: "等第一次判斷", state: "wait" });
+      const z = pick(remaining), over = z && z.risk > remaining;
+      list.push({ key: "risk", label: "止損放得進今日額度", value: z ? z.qty + " " + z.inst + " · 約 " + money(z.risk) : "額度不足", state: !z ? "no" : over ? "warn" : "wait" });
       return list;
     }
 

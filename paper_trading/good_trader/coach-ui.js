@@ -9,6 +9,7 @@ window.agentHTML = (key, size) => '<span class="agent ' + (size || "sm") + '" da
 // 兩種策略的回測成績（research/coach_winrate，1 口 NQ、遊戲手續費）
 const STRAT_INFO = {
   i2: { line: "一天最多 1 筆，等大行情；勝率較低，但總獲利較高", rules: "止盈 55 點 · 止損 145 點 · 12:29 出場 · 一天最多 1 筆", record: "回測 2024-01～2026-11：168 筆、勝率 69%、每筆 +$207｜2026：51 筆、勝率 78%、每筆 +$351" },
+  ai: { line: "Claude Sonnet 5.5 每根 K 棒收盤看一次盤，參考三位教練的條件和研究成績決定做不做、方向和止盈止損", rules: "09:35～11:59 判斷 · 止損範圍由程式限制（平均振幅 3%～15%）· 止盈 1～4 倍 · 一天最多 2 筆、虧損即停 · 15:55 出場", record: "沒有回測成績：AI 每次的判斷可能不同，要靠前進測試紀錄驗證。需要本機 AI 伺服器（ai/README.md），每次判斷約 $0.01" },
   rr: { line: "實驗：跳空不回補才進場，順勢追一段（風報比 1:2）。勝率約 4 成，大約 4 天一筆", rules: "開盤跳空 ≥ 1/4 平均振幅、前 30 分鐘沒回補、突破開盤區間 · 停損＝平均振幅 10% · 止盈 2 倍 · 15:55 出場 · 一天最多 1 筆", record: "回測 2024-01～2026-11：185 筆、勝率 38%、實際風報比 1:2.1、每筆 +$131（含滑價 +$87），三年都賺；樣本外 120 筆每筆 +$77，但筆數還不足以排除運氣（t 值 0.67，research/high_rr）" },
   hf: { line: "一天最多 5 筆，小賺多次；虧一筆當天就停。勝率高，但每筆賺得少", rules: "止盈 20 點 · 止損 100 點 · 14:59 出場 · 一天最多 5 筆", record: "回測 2024-01～2026-11：396 筆、勝率 88%、每筆 +$119｜2026：133 筆、勝率 87%、每筆 +$89（總獲利低於穩健）" }
 };
@@ -68,6 +69,7 @@ window.createCoachUI = function (bridge) {
   for (const button of document.querySelectorAll("#modeSeg [data-mode]")) button.onclick = () => switchMode(button.dataset.mode);
   $("#coachTakeOver").onclick = () => switchMode("exam");
   $("#coachNext").onclick = () => bridge.coachNext();
+  $("#aiEvery").onchange = () => bridge.setAiEvery(Number($("#aiEvery").value));
   for (const button of document.querySelectorAll("[data-strat]")) button.onclick = () => {
     const result = bridge.setStrategy(button.dataset.strat);
     modeNotice = result === true ? null : { text: result, until: Date.now() + 5000 };
@@ -142,7 +144,15 @@ window.createCoachUI = function (bridge) {
     const strat = bridge.getStrategy(), info = STRAT_INFO[strat], stratLocked = (!!T || state.trades.length > 0) && !context.ended;
     for (const button of document.querySelectorAll("[data-strat]")) { button.classList.toggle("on", button.dataset.strat === strat); button.disabled = stratLocked && button.dataset.strat !== strat; }
     $("#coachStratInfo").textContent = info.line;
-    $("#coachTag").textContent = view.rule.kind === "c1" ? "跳空不回補規則" : "I2 價值區規則";
+    $("#coachTag").textContent = view.rule.kind === "ai" ? "Claude Sonnet 5.5" : view.rule.kind === "c1" ? "跳空不回補規則" : "I2 價值區規則";
+    // AI 伺服器狀態
+    const isAI = view.rule.kind === "ai"; $("#aiBar").hidden = !isAI;
+    if (isAI) {
+      const a = bridge.aiView();
+      $("#aiDot").dataset.state = a.pending ? "busy" : a.server ? (a.error ? "error" : "ok") : a.server === false ? "error" : "";
+      $("#aiStatus").textContent = a.pending ? "AI 思考中…（" + time(a.pending.m) + " 這根）" : a.server === false ? "沒有連上本機 AI 伺服器：請用 node ai/server.mjs 開啟（見 ai/README.md）" : a.server ? (a.mock ? "模擬 AI（不呼叫 API）" : a.model) + " · 已判斷 " + a.calls + " 次 · 約 $" + a.cost.toFixed(3) + (a.lastMs != null ? " · 上次 " + (a.lastMs / 1000).toFixed(1) + " 秒" : "") + (a.error ? " · " + a.error : "") : "檢查 AI 伺服器…";
+      if (document.activeElement !== $("#aiEvery")) $("#aiEvery").value = String(a.every);
+    }
     $("#coachRules").innerHTML = escape(info.rules) + "<br>" + escape(info.record);
     // 商品與口數：進場後鎖定
     const size = bridge.getCoachSize(), locked = !!T || !!context.ended, pt = size.inst === "NQ" ? 20 : 2, fee = view.comm[size.inst] * 2;
@@ -151,7 +161,7 @@ window.createCoachUI = function (bridge) {
     $("#coachQty").disabled = locked;
     if (document.activeElement !== $("#coachQty")) $("#coachQty").value = T ? T.qty : size.qty;
     const risk = (view.rule.sl * pt + fee) * size.qty, reward = (view.rule.tp * pt - fee) * size.qty, over = !T && risk > view.remaining;
-    $("#coachSizeHint").innerHTML = T ? "已進場，口數鎖定。" : (view.rule.kind === "c1" ? (view.r.levels.slPts ? "今天停損 " + view.r.levels.slPts + " 點（最多 −" + whole((view.r.levels.slPts * pt + fee) * size.qty) + "）· 止盈 " + view.r.levels.tpPts + " 點" : "停損＝平均振幅 10% · 止盈＝停損 × " + view.rule.r) + "（含手續費）" : "止損 −" + whole(risk) + " · 止盈 +" + whole(reward) + "（含手續費）") + (over ? '<br><span class="warn">超過今日額度 ' + whole(view.remaining) + '，虧到上限會被強制平倉。</span>' : "");
+    $("#coachSizeHint").innerHTML = T ? "已進場，口數鎖定。" : (view.rule.kind === "ai" ? "止損由 AI 決定，限制在 " + bridge.aiView().limits.slMin + "～" + bridge.aiView().limits.slMax + " 點（最多約 −" + whole((bridge.aiView().limits.slMax * pt + fee) * size.qty) + "）" : view.rule.kind === "c1" ? (view.r.levels.slPts ? "今天停損 " + view.r.levels.slPts + " 點（最多 −" + whole((view.r.levels.slPts * pt + fee) * size.qty) + "）· 止盈 " + view.r.levels.tpPts + " 點" : "停損＝平均振幅 10% · 止盈＝停損 × " + view.rule.r) + "（含手續費）" : "止損 −" + whole(risk) + " · 止盈 +" + whole(reward) + "（含手續費）") + (over ? '<br><span class="warn">超過今日額度 ' + whole(view.remaining) + '，虧到上限會被強制平倉。</span>' : "");
   }
 
   function render() {

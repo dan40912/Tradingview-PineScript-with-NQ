@@ -90,7 +90,7 @@
         <div class="card-h"><h3>教練團 · 自動交易</h3><span class="tag" id="coachTag">I2 價值區規則</span><span class="pill" id="coachPhase"></span></div>
         <div class="card-body">
           <div class="coach-hero"><span class="agent lg" id="coachAvatar" data-agent="master-policy"><img src="assets/agents/master-policy-agent.png" alt=""></span><div><p class="coach-speaker" id="coachSpeaker">策略教練</p><p class="coach-headline" id="coachTitle"></p><p class="coach-sub" id="coachDetail"></p></div></div>
-          <div class="coach-strat"><div class="seg" id="coachStrat" aria-label="教練策略"><button data-strat="hf">高頻</button><button data-strat="i2">穩健</button><button data-strat="rr">高 RR</button></div><p class="hint" id="coachStratInfo"></p></div>
+          <div class="coach-strat"><div class="seg" id="coachStrat" aria-label="教練策略"><button data-strat="hf">高頻</button><button data-strat="i2">穩健</button><button data-strat="rr">高 RR</button><button data-strat="ai">AI</button></div><p class="hint" id="coachStratInfo"></p><div class="ai-bar" id="aiBar" hidden><span class="ai-dot" id="aiDot"></span><span id="aiStatus">檢查 AI 伺服器…</span><label class="ai-every">判斷頻率<select id="aiEvery"><option value="5">每根 5 分 K</option><option value="1">每根 1 分 K</option></select></label></div></div>
           <ol class="checks" id="coachChecks" aria-label="進場條件"></ol>
           <div class="coach-size" id="coachSize"><span class="agent sm" data-agent="risk-manager"><img src="assets/agents/risk-manager-agent.png" alt="風控教練"></span><div class="seg" id="coachInst" aria-label="教練下單商品"><button data-cinst="NQ">NQ</button><button data-cinst="MNQ">MNQ</button></div><div class="step"><button data-cq="-1" aria-label="口數減 1">−</button><input id="coachQty" type="number" min="1" max="50" step="1" value="1" aria-label="教練下單口數"><button data-cq="1" aria-label="口數加 1">＋</button></div><p class="hint" id="coachSizeHint"></p></div>
           <div class="coach-trade" id="coachTrade" hidden></div>
@@ -178,7 +178,7 @@
 <dialog id="reviewArchive" class="coach-dialog" aria-labelledby="archiveTitle"><h2 id="archiveTitle">複盤紀錄</h2><div id="reviewArchiveList"></div><div class="dlg-actions"><button data-close-coach="reviewArchive">關閉</button></div></dialog>
 <dialog id="restartConfirm" class="coach-dialog" aria-labelledby="restartTitle"><h2 id="restartTitle">重新開始挑戰？</h2><p id="restartSummary"></p><div class="dlg-actions"><button id="restartCancel">保留這輪</button><button id="restartAccept" class="sell">重設</button></div></dialog>
 
-<script src="coach-metadata.js"></script><script src="value-coach.js"></script><script src="rr-coach.js"></script><script src="auto-coach.js"></script><script src="review-chart.js"></script><script src="coach-ui.js"></script>
+<script src="coach-metadata.js"></script><script src="value-coach.js"></script><script src="rr-coach.js"></script><script src="ai-coach.js"></script><script src="auto-coach.js"></script><script src="review-chart.js"></script><script src="coach-ui.js"></script>
 <script src="sim.js"></script><script src="portfolio.js"></script>
 <script>
 (() => {
@@ -226,13 +226,55 @@ function makeCoach() {
     onAction() { stop(); }
   });
 }
+// ---------- AI 判斷（本機伺服器代為呼叫 Claude Sonnet 5.5；金鑰不經過瀏覽器） ----------
+const aiDecisions = {};                    // { 交易日: { 分鐘: 決定 } }
+let aiPending = null, aiEvery = store.get("aiEvery", 5) === 1 ? 1 : 5;
+const aiState = { server: null, mock: false, model: "", calls: 0, cost: 0, lastMs: null, error: "" };
+fetch("api/ai/health").then(r => r.ok ? r.json() : Promise.reject()).then(h => { aiState.server = true; aiState.mock = h.mock; aiState.model = h.model; renderAll(); })
+  .catch(() => { aiState.server = false; renderAll?.(); });
+const visibleAt = m => { const v = BARS.filter(b => b.m < m); const cur = BARS.find(b => b.m === m); if (cur) v.push({ m: cur.m, o: cur.o }); return v; };
+const dayATR = () => D.atr ?? (window.CoachATR || {})[D.td];
+function coachSummary(r) { return { phase: r.phase, title: r.title, detail: r.detail, direction: r.direction || 0, count: r.count || 0, signal: r.signal ? { direction: r.signal.direction, minute: hm(r.signal.minute) } : null }; }
+// 該不該在這根 K 棒開盤先問 AI；要問就暫停並送出請求，回傳 true（播放停在這根開盤）
+function aiGate(m) {
+  if (coachStrategy !== "ai" || !teaching() || aiPending) return false;
+  const cs = coach.state, R = coach.rule();
+  if ((cs.trade && !cs.trade.result) || cs.trades.length >= R.maxTrades || (cs.trades.length && R.stopAfterLoss && cs.trades.at(-1).result.net < 0) || sim.S.locked) return false;
+  if (!window.AICoach.isDecisionMinute(m, aiEvery) || m <= cs.after || (aiDecisions[D.td] || {})[m]) return false;
+  requestAI(m); return true;
+}
+function requestAI(m) {
+  const td = D.td, vis = visibleAt(m), atr = dayATR();
+  const cs = coach.state, remaining = Math.max(0, sim.S.maxLoss + Math.min(0, sim.dayPnl()));
+  const snapshot = window.AICoach.snapshot(D, vis, m, { atr,
+    coaches: { i2: coachSummary(window.ValueCoach.evaluate(D, vis, m - 1)), c1: coachSummary(window.RRCoach.evaluate({ ...D, atr }, vis, m - 1)) },
+    account: { pnl_today: Math.round(sim.dayPnl()), remaining_loss_allowance: Math.round(remaining), max_trades_today: coach.rule().maxTrades, stop_after_a_loss: true,
+      trades_today: cs.trades.map(t => ({ side: t.side > 0 ? "long" : "short", points: t.result.pts, exit: t.result.why })), contracts: coachSize.qty + " " + coachSize.inst } });
+  aiPending = { td, m, wasPlaying: playing };
+  stop(); renderAll();
+  const done = decision => {
+    (aiDecisions[td] = aiDecisions[td] || {})[m] = decision;
+    const p = aiPending; aiPending = null;
+    if (!D || D.td !== td || BARS[idx].m !== m || frac !== 0) { renderAll(); return; }   // 已換天或移動游標：不套用
+    if (teaching()) coach.onBarOpen(m);
+    renderAll(); saveRun();
+    const entered = coach.state.trade && coach.state.trade.t === m && !coach.state.trade.result;   // AI 進場時和其他教練一樣停下來
+    if (p && p.wasPlaying && !ended && !entered) start();
+  };
+  if (aiState.server === false) return done({ ...window.AICoach.clampDecision({ action: "wait" }, atr), reason: "沒有連上本機 AI 伺服器，觀望。", error: "沒有 AI 伺服器" });
+  fetch("api/ai/decide", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: td + "@" + hm(m), snapshot }) })
+    .then(r => r.json().then(j => (r.ok ? j : Promise.reject(j))))
+    .then(j => { aiState.calls++; aiState.cost += j.meta?.cost_usd || 0; aiState.lastMs = j.meta?.latency_ms ?? null; aiState.error = ""; done(j.decision); })
+    .catch(e => { aiState.error = (e && e.error) || "連不到 AI 伺服器"; done({ ...window.AICoach.clampDecision({ action: "wait" }, atr), reason: aiState.error + "，這根觀望。", error: aiState.error }); });
+}
+
 function coachNext() {
   if (!teaching()) return;
   stop();
   // 例行回報（盯盤、持倉現況）不算一步：持倉時快轉到出場，等待時快轉到下一個條件變化或下單
   const n = coach.state.log.length, live = () => { const T = coach.state.trade; return T && !T.result && !T.handedOver; };
   const wasLive = live(), moved = () => wasLive ? !live() : coach.state.log.slice(n).some(l => l.kind !== "watch" && l.kind !== "status");
-  for (let i = 0; i < 1000 && !ended && !moved(); i++) advance(1);
+  for (let i = 0; i < 1000 && !ended && !moved() && !aiPending; i++) advance(1);
   renderAll(); saveRun();
 }
 const PATH = new Map();
@@ -263,7 +305,7 @@ function loadDay(d) {
   sim = X.create({ inst: CFG.inst, maxLoss: run ? Math.min(run.risk,balance()) : CFG.maxLoss, comm: Object.assign({}, CFG.comm) });
   idx = Math.max(1, BARS.findIndex(b => b.m >= CFG.start)); if (idx < 1) idx = 1;
   frac = 0; sim.tick(BARS[idx - 1].c, BARS[idx - 1].m + 0.999, true); sim.tick(BARS[idx].o, BARS[idx].m, true); sim.S.events = [];
-  coach = makeCoach(); coachUsed = teachView();
+  coach = makeCoach(); coachUsed = teachView(); aiPending = null;
   if (teaching()) coach.onBarOpen(BARS[idx].m);
   view = { n: tf === 1 ? 110 : 90, off: 0 }; logSeen = 0;
   renderStatic(); renderAll();
@@ -314,7 +356,7 @@ function renderStatic() {
 
 // ---------- playback ----------
 function stop() { playing = false; const b = $("#bPlay"); b.textContent = "▶ 播放"; b.setAttribute("aria-pressed","false"); $("#playbackState").textContent = "已暫停"; }
-function start() { if (ended && !sim.S.locked) return; if(idx >= BARS.length-1) return; if (!playbackDocked) placePlayback(true); playing = true; const b = $("#bPlay"); b.textContent = "Ⅱ 暫停"; b.setAttribute("aria-pressed","true"); $("#playbackState").textContent = "行情播放中"; last = performance.now(); }
+function start() { if (aiPending) return; if (ended && !sim.S.locked) return; if(idx >= BARS.length-1) return; if (!playbackDocked) placePlayback(true); playing = true; const b = $("#bPlay"); b.textContent = "Ⅱ 暫停"; b.setAttribute("aria-pressed","true"); $("#playbackState").textContent = "行情播放中"; last = performance.now(); }
 // 前進 dBars 根（可以是小數）
 function advance(dBars) {
   if (!playbackDocked) placePlayback(true);
@@ -342,7 +384,7 @@ function advance(dBars) {
       if (teaching()) coach.onBarClose(BARS[idx].m);      // 12:29 收盤時間出場
       if (idx >= BARS.length - 1) { endDay(); return; }
       idx++; frac = 0; sim.tick(BARS[idx].o, BARS[idx].m, true); if(sim.S.locked){endDay();return;}
-      if (teaching()) { coach.sync(); if (coach.onBarOpen(BARS[idx].m)) return; } // 教練下單後停在這根開盤
+      if (teaching()) { coach.sync(); if (aiGate(BARS[idx].m)) return; if (coach.onBarOpen(BARS[idx].m)) return; } // 教練下單後停在這根開盤；AI 判斷時先停下來等回覆
     }
   }
 }
@@ -688,6 +730,7 @@ function currentCoach(at = curT(), opts) {
   const current = BARS.find(bar => bar.m === minute);
   if (current) visible.push({ m: current.m, o: current.o });
   const o = opts || coach?.evalOpts();
+  if (o && o.kind === "ai") return window.AICoach.evaluate(D, visible, completedThrough, { ...o, decisions: aiDecisions[D.td] || {}, every: aiEvery });
   return (o && o.kind === "c1" ? window.RRCoach : window.ValueCoach).evaluate(D, visible, completedThrough, o);
 }
 const AGENT_IMG = {};
@@ -874,7 +917,7 @@ document.addEventListener("keydown", e => {
 });
 
 // ---------- boot ----------
-window.__exam = { get sim() { return sim; }, get G() { return G; }, get day() { return D; }, get coach() { return coach; }, advance: n => { advance(n); renderAll(); }, coachNext: () => coachNext(), load: td => { const d = DAYS.find(x => x.td === td); if (d) loadDay(d); } };
+window.__exam = { get aiDecisions() { return aiDecisions; }, get aiPending() { return aiPending; }, get sim() { return sim; }, get G() { return G; }, get day() { return D; }, get coach() { return coach; }, advance: n => { advance(n); renderAll(); }, coachNext: () => coachNext(), load: td => { const d = DAYS.find(x => x.td === td); if (d) loadDay(d); } };
 function resetRun(){
   setChartFocus(false);
   stop(); run=null; store.set("run",null); store.set("hist",[]); store.set("snapshot",null);
@@ -889,7 +932,7 @@ $("#launch").onsubmit=e=>{
   store.set("hist",[]);store.set("snapshot",null);store.set("run",run);$("#gate").close();$("#resumeChoice").hidden=true;$("#launch").hidden=false;loadDay(D);
   if(run.mode==="teach" && !store.get("tutorialSeen",false)) ux.openTutorial();
 };
-const snapshot=()=>({td:D.td,idx,frac,ended,playbackDocked,speed,mode:run.mode,decisions,S:sim.S,coach:coach?.state,coachUsed});
+const snapshot=()=>({td:D.td,idx,frac,ended,playbackDocked,speed,mode:run.mode,decisions,S:sim.S,coach:coach?.state,coachUsed,ai:aiDecisions[D.td]||null});
 function saveRun(){if(run && D){const ok=store.set("snapshot",snapshot());showSaveStatus(ok);return ok;}return false;}
 function showSaveStatus(ok){const el=$("#saveStatus");if(!el)return;el.textContent=ok?"已儲存":"儲存失敗，請檢查瀏覽器儲存空間。";el.dataset.state=ok?"ok":"error";clearTimeout(saveStatusTimer);if(ok)saveStatusTimer=setTimeout(()=>{el.textContent="";},4500);}
 function saveAndLeave(){
@@ -935,6 +978,8 @@ ux = window.createCoachUI({
   },
   coachNext,
   getCoachSize: () => coachSize,
+  aiView: () => ({ ...aiState, pending: aiPending, every: aiEvery, limits: window.AICoach.limits(dayATR()) }),
+  setAiEvery(v) { aiEvery = v === 1 ? 1 : 5; store.set("aiEvery", aiEvery); renderAll(); },
   getStrategy: () => coachStrategy,
   setStrategy(key) {
     if (!window.AutoCoach.RULES[key] || key === coachStrategy) return true;
@@ -971,7 +1016,7 @@ fetch("days.json").then(r=>{if(!r.ok)throw Error();return r.json();}).then(days=
   DAYS=days.map(day=>({...day,sameContract:window.CoachContracts[day.td] ?? null}));
   const snap=store.get("snapshot",null), saved=run && snap && DAYS.find(d=>d.td===snap.td);
   if(saved){
-    loadDay(saved); placePlayback(!!snap.playbackDocked || !!snap.ended); Object.assign(sim.S,snap.S); coach.restore(snap.coach); coachUsed=!!snap.coachUsed || snap.mode==="teach";idx=Math.max(0,Math.min(BARS.length-1,snap.idx));frac=Math.max(0,Math.min(.999999,snap.frac));ended=!!snap.ended;decisions=Array.isArray(snap.decisions)?snap.decisions:[];speed=[1,10,60,300].includes(snap.speed)?snap.speed:speed;run.mode=snap.mode==="teach"?"teach":"exam";heardFills=sim.S.fills.length;$("#playbackSpeed").value=String(speed);renderAll();showResumeChoice(false);
+    loadDay(saved); placePlayback(!!snap.playbackDocked || !!snap.ended); Object.assign(sim.S,snap.S); coach.restore(snap.coach); coachUsed=!!snap.coachUsed || snap.mode==="teach"; if(snap.ai)aiDecisions[snap.td]=snap.ai;idx=Math.max(0,Math.min(BARS.length-1,snap.idx));frac=Math.max(0,Math.min(.999999,snap.frac));ended=!!snap.ended;decisions=Array.isArray(snap.decisions)?snap.decisions:[];speed=[1,10,60,300].includes(snap.speed)?snap.speed:speed;run.mode=snap.mode==="teach"?"teach":"exam";heardFills=sim.S.fills.length;$("#playbackSpeed").value=String(speed);renderAll();showResumeChoice(false);
     if(ended){$("#bEnd").textContent=sim.S.locked?"重新挑戰":"進入下一天";if(sim.S.locked)$("#bEnd").textContent="挑戰已結束";}
   }else pickDay();
   $("#go").disabled=false;$("#go").textContent="開始挑戰";requestAnimationFrame(loop);
