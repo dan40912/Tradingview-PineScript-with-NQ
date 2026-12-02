@@ -1,5 +1,7 @@
 # GOOD TRADER
 
+> 接手開發（例如 Codex CLI）請先讀 [HANDOFF_CODEX.md](HANDOFF_CODEX.md)：檔案地圖、測試指令、不能違反的規則、待辦。
+
 用真實歷史 NQ 一分鐘行情做紙上交易回放。研究與練習用途，不是投資建議。
 
 ## 本機執行
