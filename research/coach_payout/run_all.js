@@ -6,10 +6,26 @@ const REPO = path.join(__dirname, "..", "..");
 const GT = path.join(REPO, "paper_trading", "good_trader");
 const { runCoach } = require(GT + "/coach_selftest.js");
 const days = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const X = require(GT + "/sim.js");
+// 持倉期間最大浮虧點數（MAE）：用和撮合引擎相同的分鐘內價格路徑，多單看 bid、空單看 ask
+function maePts(day, T) {
+  let worst = Math.max(0, -T.result.pts);
+  for (const bar of X.decode(day)) {
+    if (bar.m < T.t || bar.m > T.result.t) continue;
+    for (const q of X.barPath(bar, 30)) {
+      const time = bar.m + q.f * .999;
+      if (bar.m === T.t && q.f === 0) continue;          // 進場那一下
+      if (time > T.result.t + 1e-9) break;
+      const adverse = T.side > 0 ? T.entry - q.p : (q.p + X.TICK) - T.entry;
+      worst = Math.max(worst, adverse);
+    }
+  }
+  return worst;
+}
 const out = [];
 for (const day of days) {
   const s = runCoach(day), T = s.trade;
-  out.push({ td: day.td, src: day.src, trade: T ? { side: T.side, t: T.t, entry: T.entry, why: T.result.why, exit: T.result.exit, pts: T.result.pts, net: T.result.net } : null,
+  out.push({ td: day.td, src: day.src, trade: T ? { side: T.side, t: T.t, tOut: T.result.t, entry: T.entry, why: T.result.why, exit: T.result.exit, pts: T.result.pts, net: T.result.net, mae: maePts(day, T) } : null,
     note: T ? "" : (s.log.at(-1) || {}).text || "" });
 }
 fs.writeFileSync(process.argv[3], JSON.stringify(out));
