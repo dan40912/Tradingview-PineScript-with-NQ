@@ -61,9 +61,24 @@ let cum = 0, peak = 0, mdd = 0;
 for (const d of days) { cum += dayPnl(d, "NQ", 1, 4.5); peak = Math.max(peak, cum); mdd = Math.max(mdd, peak - cum); }
 console.log(`1 口 NQ 全期間最大回落（收盤計）：${mdd.toFixed(0)}`);
 
+if (process.argv[3] === "mnq") {
+  // MNQ 1～10 口：成功率表
+  const rows = [];
+  for (const dd of ["daily", "trailing"]) for (let q = 1; q <= 10; q++) {
+    const res = []; for (let st = 0; st < days.length; st++) res.push(run(st, { inst: "MNQ", qty: q, cost: 1.5, dd }));
+    const done = res.filter(r => r.r !== "未完成"), pass = done.filter(r => r.r === "出金");
+    const ns = pass.map(r => r.n).sort((x, y) => x - y), med = ns.length ? ns[Math.floor(ns.length / 2)] : "—";
+    const f = res[0];
+    rows.push([dd === "daily" ? "你的規則" : "加回落3000", q + " MNQ", (-(145 * 2 + 1.5) * q).toFixed(0), done.length + "/" + res.length,
+      done.length ? (100 * pass.length / done.length).toFixed(0) + "%" : "—", med, f.r + " " + f.n + "天"]);
+  }
+  console.log(["規則", "口數", "止損", "有結果的起點", "出金率", "出金中位數(交易日)", "從2024-01-03開始"].join(" | "));
+  for (const r of rows) console.log(r.join(" | "));
+} else {
 summary("你的規則 · 1 口 NQ · 遊戲成本", { inst: "NQ", qty: 1, cost: 4.5, dd: "daily" });
 summary("你的規則 · 1 口 NQ · 含滑價成本", { inst: "NQ", qty: 1, cost: 48, dd: "daily" });
 summary("你的規則 · 2 口 NQ（止損 −5,809 > 3,000）", { inst: "NQ", qty: 2, cost: 4.5, dd: "daily" });
 summary("加上帳戶回落 3,000 爆倉 · 1 口 NQ · 遊戲成本", { inst: "NQ", qty: 1, cost: 4.5, dd: "trailing" });
 summary("加上帳戶回落 3,000 爆倉 · 5 口 MNQ · 遊戲成本", { inst: "MNQ", qty: 5, cost: 0.75 * 2, dd: "trailing" });
 summary("加上帳戶回落 3,000 爆倉 · 3 口 MNQ · 遊戲成本", { inst: "MNQ", qty: 3, cost: 0.75 * 2, dd: "trailing" });
+}
