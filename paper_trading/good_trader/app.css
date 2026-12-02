@@ -71,7 +71,7 @@ label{color:var(--muted);font-size:12px;display:grid;gap:4px}
 .session .date{font-family:var(--f-num);font-weight:600}
 .session .sub{font-size:12px;color:var(--muted)}
 .modeseg button{min-width:64px}
-.modeseg button[data-mode=teach].on{background:var(--coach);color:var(--coach-ink)}
+.modeseg button:is([data-mode=teach],[data-mode=ai]).on{background:var(--coach);color:var(--coach-ink)}
 #saveStatus{font-size:12px;color:var(--muted);min-height:1em}
 #saveStatus[data-state=error]{color:var(--sell-hi)}
 #currentReviewButton{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
@@ -264,7 +264,7 @@ dialog::backdrop{background:var(--backdrop);backdrop-filter:blur(4px)}
 .gate-head .logo{width:42px;height:42px;font-size:16px;border-radius:10px}
 .gate-head h1{font-size:22px;letter-spacing:.04em}
 .gate-head p{font-size:13px;color:var(--muted)}
-.mode-pick{border:0;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mode-pick{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:8px}
 .mode-pick legend{font-size:12px;color:var(--muted);margin-bottom:6px;padding:0}
 .mode-card{position:relative;display:grid;gap:3px;padding:12px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel2);cursor:pointer;color:var(--muted);font-size:12px}
 .mode-card b{font-size:15px;color:var(--ink)}
@@ -391,7 +391,7 @@ dialog::backdrop{background:var(--backdrop);backdrop-filter:blur(4px)}
 .coach-hero{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:start}
 .coach-speaker{font-size:12px;color:var(--coach);font-weight:700;letter-spacing:.02em}
 .coach-strat{display:grid;gap:4px}
-.coach-strat .seg{display:flex}.coach-strat .seg button{flex:1}
+.coach-strat .seg:not([hidden]){display:flex}.coach-strat .seg button{flex:1}
 .coach-size{display:grid;grid-template-columns:auto auto 1fr;gap:6px 8px;align-items:center;padding:8px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:var(--r-sm)}
 .coach-size .step{grid-template-columns:32px minmax(40px,1fr) 32px}
 .coach-size .step button,.coach-size .step input{min-height:32px}

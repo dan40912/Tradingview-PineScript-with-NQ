@@ -4,10 +4,22 @@
 const { chromium } = require("playwright");
 const http = require("http"), fs = require("fs"), path = require("path"), assert = require("assert");
 const ROOT = __dirname, SHOTS = process.env.SHOTS;
+const decisions = import("./ai/decide.mjs");
 const TYPES = { ".json": "application/json", ".js": "text/javascript", ".css": "text/css", ".html": "text/html; charset=utf-8", ".png": "image/png", ".mp3": "audio/mpeg" };
 const TRADE_DAY = "2024-08-22";   // I2 做空、止盈的那天（見 coach_selftest.js）
 
-const srv = http.createServer((req, res) => {
+const srv = http.createServer(async (req, res) => {
+  if (req.url === "/api/ai/health" || req.url === "/api/ai/decide") {
+    const { decide } = await decisions;
+    let response = { ok: true, mock: true, model: "mock" };
+    if (req.url.endsWith("/decide")) {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      response = await decide(JSON.parse(body).snapshot, { mock: true });
+    }
+    res.writeHead(200, { "content-type": "application/json" });
+    return res.end(JSON.stringify(response));
+  }
   const file = path.join(ROOT, decodeURIComponent(req.url.split("?")[0]));
   if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" }); res.end(fs.readFileSync(file));
@@ -27,8 +39,10 @@ const srv = http.createServer((req, res) => {
     page.on("console", m => { if (m.type() === "error" && !/\/api\/ai\//.test(m.location().url || "")) errors.push(device + ": " + m.text()); });   // 沒開 AI 伺服器時 /api/ai/health 404 是正常的
     await page.goto(url);
     await page.waitForFunction(() => !document.querySelector("#go").disabled);
+    assert.deepStrictEqual(await page.locator(".mode-card b").allTextContents(), ["手動", "教學", "全 AI"]);
+    assert.equal(await page.locator("#gate").evaluate(el => el.scrollWidth > el.clientWidth), false, device + " 開局不能橫向溢出");
+    await shot(page, device + "-modes");
     await page.click("#go");
-    const exam = () => page.evaluate(() => window.__exam);
 
     // 考試模式：自己下市價單，有部位
     await page.evaluate(() => window.__exam.advance(5));
@@ -79,6 +93,9 @@ const srv = http.createServer((req, res) => {
     assert.match(await page.textContent("#endBody"), /達標日/);
     const day = await page.evaluate(() => JSON.parse(localStorage.getItem("rogueExam.hist"))[0]);
     assert.strictEqual(day.coach, true);
+    assert.strictEqual(day.mode, "teach");
+    assert.strictEqual(day.strategy, "i2");
+    assert.strictEqual(day.closedTrades[0].mode, "teach");
     assert.strictEqual(await page.textContent("#aEq"), "$" + (50000 + day.pnl).toLocaleString("en-US", { minimumFractionDigits: 2 }));
     // 高頻策略：2025-08-14 一天 4 筆，每筆止盈 20 點、止損 100 點
     await page.click("#eStay");
@@ -92,7 +109,6 @@ const srv = http.createServer((req, res) => {
     assert.match(await page.textContent("#coachRules"), /一天最多 5 筆/);
     await shot(page, device + "-hf");
     // 高 RR（實驗）：2024-08-08 跳空不回補、突破開盤區間；停損＝平均振幅 10%、止盈 2 倍
-    await page.click("#eStay").catch(() => {});
     await page.evaluate(() => window.__exam.load("2024-08-08"));
     await page.click("[data-strat=rr]");
     for (let i = 0; i < 20 && !(await page.evaluate(() => window.__exam.coach.state.trades.some(t => t.result))); i++) await page.evaluate(() => window.__exam.coachNext());
@@ -103,7 +119,32 @@ const srv = http.createServer((req, res) => {
     await shot(page, device + "-rr");
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(overflow <= 0, device + " 不應有橫向捲動：" + overflow);
-    console.log(device + "：手動下單、自動交易 3 口 MNQ（空 @ 19,904.50 → 止盈 +$325.50）、存檔續玩、結算計入挑戰、高頻一天 4 筆、高 RR 跳空不回補 2R 都正常");
+    await page.evaluate(() => window.__exam.load("2024-08-22"));
+    await page.click('#modeSeg [data-mode=ai]');
+    assert.equal(await page.locator("#coachStrat").isHidden(), true);
+    await page.waitForFunction(() => document.querySelector("#aiStatus").textContent.includes("模擬 AI"));
+    for (let i = 0; i < 80; i++) {
+      await page.waitForFunction(() => !window.__exam.aiPending);
+      if (await page.evaluate(() => !!window.__exam.coach.state.trade)) break;
+      await page.evaluate(() => window.__exam.coachNext());
+    }
+    const aiTrade = await page.evaluate(() => window.__exam.coach.state.trade);
+    assert.deepStrictEqual([aiTrade.rule, aiTrade.t, aiTrade.side], ["ai", 640, -1]);
+    assert.match(await page.textContent("#aiLatest"), /模擬/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), false, device + " 全 AI 不能橫向溢出");
+    await shot(page, device + "-full-ai");
+
+    await page.click("#bEnd");
+    await page.waitForSelector("#dEnd[open]");
+    const aiDay = await page.evaluate(() => JSON.parse(localStorage.getItem("rogueExam.hist"))[0]);
+    assert.equal(aiDay.mode, "ai");
+    assert.equal(aiDay.closedTrades[0].mode, "ai");
+    assert.equal(aiDay.closedTrades[0].aiProvider, "mock");
+    await page.click("#eReview");
+    assert.match(await page.textContent("#reviewTitle"), /全 AI/);
+    assert.match(await page.textContent("#reviewFills"), /全 AI/);
+
+    console.log(device + "：三模式入口、手動下單、教學穩健／高頻 4 筆／高 RR 2R、mock 全 AI 10:40 做空、存檔與複盤標籤通過");
     await context.close();
   }
   // 前進測試紀錄頁

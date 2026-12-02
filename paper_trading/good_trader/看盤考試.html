@@ -7,7 +7,7 @@
   <header class="topbar card">
     <div class="brand"><span class="logo" aria-hidden="true">GT</span><b>GOOD TRADER</b></div>
     <div class="session"><span class="date" id="dDate">載入中…</span><span class="sub" id="dSub"></span></div>
-    <div class="seg modeseg" role="group" aria-label="模式" id="modeSeg"><button data-mode="exam" title="你自己下單">手動</button><button data-mode="teach" title="教練依 I2 規則全自動下單">自動</button></div>
+    <div class="seg modeseg" role="group" aria-label="模式" id="modeSeg"><button data-mode="exam" title="你自己下單">手動</button><button data-mode="teach" title="規則教練操作歷史模擬">教學</button><button data-mode="ai" title="AI 判斷，由遊戲風控和模擬撮合處理">全 AI</button></div>
     <span class="grow"></span>
     <p id="saveStatus" role="status" aria-live="polite"></p>
     <button id="currentReviewButton" hidden>複盤</button>
@@ -87,10 +87,11 @@
       </section>
 
       <section class="card coach" id="coachPane" aria-label="教練" hidden>
-        <div class="card-h"><h3>教練團 · 自動交易</h3><span class="tag" id="coachTag">I2 價值區規則</span><span class="pill" id="coachPhase"></span></div>
+        <div class="card-h"><h3 id="coachPanelTitle">教學模式</h3><span class="tag" id="coachTag">I2 價值區規則</span><span class="pill" id="coachPhase"></span></div>
         <div class="card-body">
           <div class="coach-hero"><span class="agent lg" id="coachAvatar" data-agent="master-policy"><img src="assets/agents/master-policy-agent.png" alt=""></span><div><p class="coach-speaker" id="coachSpeaker">策略教練</p><p class="coach-headline" id="coachTitle"></p><p class="coach-sub" id="coachDetail"></p></div></div>
-          <div class="coach-strat"><div class="seg" id="coachStrat" aria-label="教練策略"><button data-strat="hf">高頻</button><button data-strat="i2">穩健</button><button data-strat="rr">高 RR</button><button data-strat="ai">AI</button></div><p class="hint" id="coachStratInfo"></p><div class="ai-bar" id="aiBar" hidden><span class="ai-dot" id="aiDot"></span><span id="aiStatus">檢查 AI 伺服器…</span><label class="ai-every">判斷頻率<select id="aiEvery"><option value="5">每根 5 分 K</option><option value="1">每根 1 分 K</option></select></label></div></div>
+          <div class="coach-strat"><div class="seg" id="coachStrat" aria-label="教練策略"><button data-strat="hf">高頻</button><button data-strat="i2">穩健</button><button data-strat="rr">高 RR（實驗）</button></div><p class="hint" id="coachStratInfo"></p><div class="ai-bar" id="aiBar" hidden><span class="ai-dot" id="aiDot"></span><span id="aiStatus">檢查 AI 伺服器…</span><label class="ai-every">判斷頻率<select id="aiEvery"><option value="5">每根 5 分 K</option><option value="1">每根 1 分 K</option></select></label></div></div>
+          <p class="hint" id="aiLatest" hidden></p>
           <ol class="checks" id="coachChecks" aria-label="進場條件"></ol>
           <div class="coach-size" id="coachSize"><span class="agent sm" data-agent="risk-manager"><img src="assets/agents/risk-manager-agent.png" alt="風控教練"></span><div class="seg" id="coachInst" aria-label="教練下單商品"><button data-cinst="NQ">NQ</button><button data-cinst="MNQ">MNQ</button></div><div class="step"><button data-cq="-1" aria-label="口數減 1">−</button><input id="coachQty" type="number" min="1" max="50" step="1" value="1" aria-label="教練下單口數"><button data-cq="1" aria-label="口數加 1">＋</button></div><p class="hint" id="coachSizeHint"></p></div>
           <div class="coach-trade" id="coachTrade" hidden></div>
@@ -134,7 +135,8 @@
   <div class="mentor-team" aria-label="教練團"><figure><span class="agent full" data-agent="market-scan"><img src="assets/agents/market-scan-agent.png" alt="市場觀察員"></span><figcaption>市場觀察員</figcaption></figure><figure><span class="agent full" data-agent="master-policy"><img src="assets/agents/master-policy-agent.png" alt="策略教練"></span><figcaption>策略教練</figcaption></figure><figure><span class="agent full" data-agent="execution"><img src="assets/agents/execution-agent.png" alt="下單員"></span><figcaption>下單員</figcaption></figure><figure><span class="agent full" data-agent="risk-manager"><img src="assets/agents/risk-manager-agent.png" alt="風控教練"></span><figcaption>風控教練</figcaption></figure><figure><span class="agent full" data-agent="heartbeat-reporter"><img src="assets/agents/heartbeat-reporter-agent.png" alt="複盤教練"></span><figcaption>複盤教練</figcaption></figure></div>
   <fieldset class="mode-pick"><legend>模式（都計入挑戰）</legend>
     <label class="mode-card"><input type="radio" name="initialMode" value="exam" checked><span class="agent sm" data-agent="execution"><img src="assets/agents/execution-agent.png" alt="下單員"></span><b>手動</b>你自己下單。</label>
-    <label class="mode-card teach"><input type="radio" name="initialMode" value="teach"><span class="agent sm" data-agent="master-policy"><img src="assets/agents/master-policy-agent.png" alt="策略教練"></span><b>全自動</b>教練依指標自動進出場，標出原因和 TP／SL。口數由你決定。</label>
+    <label class="mode-card teach"><input type="radio" name="initialMode" value="teach"><span class="agent sm" data-agent="master-policy"><img src="assets/agents/master-policy-agent.png" alt="策略教練"></span><b>教學</b>規則教練依指標做模擬交易，說明進出場與 TP／SL。</label>
+    <label class="mode-card teach"><input type="radio" name="initialMode" value="ai"><span class="agent sm" data-agent="market-scan"><img src="assets/agents/market-scan-agent.png" alt=""></span><b>全 AI</b>Claude Sonnet 5.5 判斷方向與 TP／SL，程式負責風控。</label>
   </fieldset>
   <div class="g3"><label>初始資金<input id="capital" type="number" min="1" step=".01" value="50000" required></label><label>每日虧損上限<input id="risk" type="number" min="1" step=".01" value="3000" required></label><label>每日獲利目標<input id="goal" type="number" min="1" step=".01" value="1000" required></label></div>
   <div class="g2"><label>回放起點（美東）<select id="launchStart"><option value="570">09:30 開盤</option><option value="565">09:25</option><option value="420">07:00</option></select></label><label>一致性上限<select id="consistency"><option value="30">30%</option><option value="15">15%</option></select></label></div>
@@ -193,8 +195,6 @@ const store = { lastError:null, get(k, d) { try { const v = localStorage.getItem
 if (store.get("autonomousDefaultsVersion",0) < 1) {
   const savedIndicators = store.get("ind",{});
   store.set("ind",{...savedIndicators,lv:false,detailLevels:false});
-  const savedRun = store.get("run",null);
-  if(savedRun)store.set("run",{...savedRun,mode:"exam"});
   store.set("autonomousDefaultsVersion",1);
 }
 // ---------- settings ----------
@@ -212,14 +212,18 @@ let coach = null, coachUsed = false;
 const normSize = v => ({ inst: v && v.inst === "MNQ" ? "MNQ" : "NQ", qty: Math.max(1, Math.min(50, Math.floor(+(v && v.qty) || 1))) });
 let coachSize = normSize(store.get("coachSize", null));
 // 教練策略：高頻（預設，使用者要求勝率最大化、進出頻繁）／穩健（I2 原版，每筆賺得多）。取捨見 research/coach_winrate
-let coachStrategy = window.AutoCoach.RULES[store.get("coachStrategy", "hf")] ? store.get("coachStrategy", "hf") : "hf";
-const teachView = () => run?.mode === "teach";          // 畫面用教學樣式
+const savedCoachStrategy = store.get("coachStrategy", "hf");
+const normalizeMode = (mode, strategy) => mode === "ai" || (mode === "teach" && strategy === "ai") ? "ai" : mode === "teach" ? "teach" : "exam";
+const ruleStrategy = key => ["hf", "i2", "rr"].includes(key) ? key : "hf";
+let coachStrategy = ruleStrategy(savedCoachStrategy);
+const activeStrategy = () => run?.mode === "ai" ? "ai" : coachStrategy;
+const teachView = () => run?.mode === "teach" || run?.mode === "ai";
 const teaching = () => teachView() && !ended && !!coach; // 教練正在管理今天
 function makeCoach() {
   return window.AutoCoach.create({
     get sim() { return sim; },
     evaluate: (minute, opts) => currentCoach(minute, opts),
-    rule: () => window.AutoCoach.RULES[coachStrategy],
+    rule: () => window.AutoCoach.RULES[activeStrategy()],
     remaining: () => Math.max(0, sim.S.maxLoss + Math.min(0, sim.dayPnl())),
     comm: () => sim.S.comm,
     size: () => coachSize,
@@ -236,7 +240,7 @@ const visibleAt = m => { const v = BARS.filter(b => b.m < m); const cur = BARS.f
 const dayATR = () => D.atr ?? (window.CoachATR || {})[D.td];
 // 該不該在這根 K 棒開盤先問 AI；要問就暫停並送出請求，回傳 true（播放停在這根開盤）
 function aiGate(m) {
-  if (coachStrategy !== "ai" || !teaching() || aiPending) return false;
+  if (run?.mode !== "ai" || !teaching() || aiPending) return false;
   if (!window.AICoach.shouldAsk(m, { coachState: coach.state, rule: coach.rule(), locked: sim.S.locked, every: aiEvery, decided: !!(aiDecisions[D.td] || {})[m] })) return false;
   requestAI(m); return true;
 }
@@ -244,12 +248,13 @@ function requestAI(m) {
   const td = D.td, vis = visibleAt(m), atr = dayATR();
   const remaining = Math.max(0, sim.S.maxLoss + Math.min(0, sim.dayPnl()));
   const snapshot = window.AICoach.snapshot(D, vis, m, window.AICoach.context(D, vis, m, { atr, coachState: coach.state, rule: coach.rule(), pnl: sim.dayPnl(), remaining, size: coachSize, ValueCoach: window.ValueCoach, RRCoach: window.RRCoach }));
-  aiPending = { td, m, wasPlaying: playing };
+  const p = aiPending = { td, m, wasPlaying: playing };
   stop(); renderAll();
   const done = decision => {
-    (aiDecisions[td] = aiDecisions[td] || {})[m] = decision;
-    const p = aiPending; aiPending = null;
-    if (!D || D.td !== td || BARS[idx].m !== m || frac !== 0) { renderAll(); return; }   // 已換天或移動游標：不套用
+    if (aiPending !== p) return;
+    aiPending = null;
+    if (!teaching() || run.mode !== "ai" || D.td !== td || BARS[idx].m !== m || frac !== 0) { renderAll(); return; }
+    (aiDecisions[td] = aiDecisions[td] || {})[m] = decision;   // 已換天或移動游標：不套用
     if (teaching()) coach.onBarOpen(m);
     renderAll(); saveRun();
     const entered = coach.state.trade && coach.state.trade.t === m && !coach.state.trade.result;   // AI 進場時和其他教練一樣停下來
@@ -258,8 +263,16 @@ function requestAI(m) {
   if (aiState.server === false) return done({ ...window.AICoach.clampDecision({ action: "wait" }, atr), reason: "沒有連上本機 AI 伺服器，觀望。", error: "沒有 AI 伺服器" });
   fetch("api/ai/decide", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: td + "@" + hm(m), snapshot }) })
     .then(r => r.json().then(j => (r.ok ? j : Promise.reject(j))))
-    .then(j => { aiState.calls++; aiState.cost += j.meta?.cost_usd || 0; aiState.lastMs = j.meta?.latency_ms ?? null; aiState.error = ""; done(j.decision); })
-    .catch(e => { aiState.error = (e && e.error) || "連不到 AI 伺服器"; done({ ...window.AICoach.clampDecision({ action: "wait" }, atr), reason: aiState.error + "，這根觀望。", error: aiState.error }); });
+    .then(j => {
+      if (aiPending !== p) return;
+      aiState.calls++; aiState.cost += j.meta?.cost_usd || 0; aiState.lastMs = j.meta?.latency_ms ?? null; aiState.error = "";
+      done({ ...j.decision, meta: { model: j.meta?.model, provider: aiState.mock ? "mock" : "claude" } });
+    })
+    .catch(e => {
+      if (aiPending !== p) return;
+      aiState.error = (e && e.error) || "連不到 AI 伺服器";
+      done({ ...window.AICoach.clampDecision({ action: "wait" }, atr), reason: aiState.error + "，這根觀望。", error: aiState.error });
+    });
 }
 
 function coachNext() {
@@ -300,12 +313,14 @@ function loadDay(d) {
   idx = Math.max(1, BARS.findIndex(b => b.m >= CFG.start)); if (idx < 1) idx = 1;
   frac = 0; sim.tick(BARS[idx - 1].c, BARS[idx - 1].m + 0.999, true); sim.tick(BARS[idx].o, BARS[idx].m, true); sim.S.events = [];
   coach = makeCoach(); coachUsed = teachView(); aiPending = null;
+  delete aiDecisions[d.td];
   if (teaching()) coach.onBarOpen(BARS[idx].m);
   view = { n: tf === 1 ? 110 : 90, off: 0 }; logSeen = 0;
   renderStatic(); renderAll();
   if(run)saveRun();
 }
 let run = store.get("run", null);
+if (run) run.mode = normalizeMode(run.mode, savedCoachStrategy);
 const examHist=()=>store.get("hist",[]); // 手動與自動交易日都計入挑戰
 function challengeProgress(){
   const history=examHist();
@@ -353,6 +368,7 @@ function stop() { playing = false; const b = $("#bPlay"); b.textContent = "▶ �
 function start() { if (aiPending) return; if (ended && !sim.S.locked) return; if(idx >= BARS.length-1) return; if (!playbackDocked) placePlayback(true); playing = true; const b = $("#bPlay"); b.textContent = "Ⅱ 暫停"; b.setAttribute("aria-pressed","true"); $("#playbackState").textContent = "行情播放中"; last = performance.now(); }
 // 前進 dBars 根（可以是小數）
 function advance(dBars) {
+  if (aiPending) return;
   if (!playbackDocked) placePlayback(true);
   if (ended) {
     if(sim.S.locked){
@@ -393,7 +409,7 @@ function loop(now) {
 // ---------- end of day ----------
 function endDay() {
   if (ended) return;
-  stop(); ended = true;
+  stop(); ended = true; aiPending = null;
   sim.flatten("當日結算"); sim.cancelAll();
   const S = sim.S, wins = S.closed.filter(c => c.pnl - c.comm > 0).length;
   let rec = { td: D.td, at: Date.now(), inst: S.inst, pnl: Math.round(sim.dayPnl()*100)/100, n: S.closed.length, wins, comm: Math.round(S.closed.reduce((sum, trade) => sum + trade.comm, 0) * 100) / 100, dd: Math.round(S.maxDD), locked: S.locked };
@@ -406,7 +422,7 @@ function endDay() {
   $("#endBody").innerHTML = `<h2>${S.locked ? "觸及每日虧損上限" : "今天結算"} · ${esc(D.td)}（週${wk(D.td)}）</h2>
     <div class="tiles"><div><span class="l">今日淨損益</span><span class="v ${rec.pnl >= 0 ? "up" : "dn"}">${usd(rec.pnl)}</span></div><div><span class="l">交易／獲利</span><span class="v">${rec.n} / ${wins}</span></div><div><span class="l">最大回撤</span><span class="v">${usd(-rec.dd)}</span></div>
     <div><span class="l">手續費</span><span class="v">${usd(-rec.comm)}</span></div><div><span class="l">日損上限</span><span class="v ${S.locked ? "dn" : "up"}">${S.locked ? "觸及" : "守住"}</span></div><div><span class="l">每日目標</span><span class="v ${goalHit ? "up" : ""}">${goalHit ? "達標" : "未達標"}</span></div></div>
-    <div class="mentor-line">${window.agentHTML(S.locked ? "safety" : rec.pnl >= 0 ? "heartbeat-reporter" : "risk-manager", "lg")}<p>${S.locked ? "先停下來。這一輪到此為止，回看最後一次增加風險的位置。" : rec.coach ? "今天由教練自動執行。照規則做完，結果計入挑戰。" : rec.pnl >= 0 ? "收得乾淨。把做對的那一步記下來。" : "虧損在額度內。找出哪一筆偏離了計畫。"}</p></div>
+    <div class="mentor-line">${window.agentHTML(S.locked ? "safety" : rec.pnl >= 0 ? "heartbeat-reporter" : "risk-manager", "lg")}<p>${S.locked ? "先停下來。這一輪到此為止，回看最後一次增加風險的位置。" : rec.coach ? "今天的模擬交易已計入挑戰。" : rec.pnl >= 0 ? "收得乾淨。把做對的那一步記下來。" : "虧損在額度內。找出哪一筆偏離了計畫。"}</p></div>
     <p class="progress-line">${esc(progressText())}</p>
     ${S.locked ? `<p class="coach-warning">這一輪已結束。價差與跳價可能讓虧損超過上限。</p>` : ""}
     <button id="eReview" class="primary" style="min-height:46px">${rec.coach ? "回看教練的交易" : "複盤這一天"}</button>
@@ -542,7 +558,7 @@ function renderTable() {
     const hist = store.get("hist", []);
     const tot = hist.reduce((a, r) => a + r.pnl, 0), n = hist.reduce((a, r) => a + r.n, 0), w = hist.reduce((a, r) => a + r.wins, 0);
     h = hist.length ? `<div class="empty" style="color:var(--ink)">${hist.length} 天 · ${n} 筆 · 勝率 ${n ? Math.round(w / n * 100) : 0}% · 合計 <b class="${tot >= 0 ? "up" : "dn"}">${usd(tot)}</b> · 守住日損 ${hist.filter(r => !r.locked).length} 天</div>
-      <table><thead><tr><th>交易日</th><th>模式</th><th>商品</th><th class="r">損益</th><th class="r">筆數</th><th class="r">勝</th><th class="r">手續費</th><th class="r">最大回撤</th><th>每日停損</th></tr></thead><tbody>${hist.map(r => `<tr><td class="num">${esc(r.td)}（週${wk(r.td)}）</td><td>${r.coach ? '<span style="color:var(--coach)">自動</span>' : "手動"}</td><td>${esc(r.inst)}</td><td class="r ${r.pnl >= 0 ? "up" : "dn"}">${usd(r.pnl)}</td><td class="r">${r.n}</td><td class="r">${r.wins}</td><td class="r">${usd(-r.comm)}</td><td class="r">${usd(-r.dd)}</td><td>${r.locked ? '<span class="dn">觸及</span>' : '<span class="up">守住</span>'}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">還沒有紀錄。按「今天收手」會自動記下來。</div>`;
+      <table><thead><tr><th>交易日</th><th>模式</th><th>商品</th><th class="r">損益</th><th class="r">筆數</th><th class="r">勝</th><th class="r">手續費</th><th class="r">最大回撤</th><th>每日停損</th></tr></thead><tbody>${hist.map(r => `<tr><td class="num">${esc(r.td)}（週${wk(r.td)}）</td><td>${esc(window.tradeModeLabel(r))}</td><td>${esc(r.inst)}</td><td class="r ${r.pnl >= 0 ? "up" : "dn"}">${usd(r.pnl)}</td><td class="r">${r.n}</td><td class="r">${r.wins}</td><td class="r">${usd(-r.comm)}</td><td class="r">${usd(-r.dd)}</td><td>${r.locked ? '<span class="dn">觸及</span>' : '<span class="up">守住</span>'}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">還沒有紀錄。按「今天收手」會自動記下來。</div>`;
   }
   $("#tbl").innerHTML = h;
   if (teachView()) $$("#tbl [data-cxl], #tbl [data-flat-inst]").forEach(b => { b.disabled = true; b.title = "自動交易由教練管理"; });
@@ -586,7 +602,7 @@ function liveLevels(src) {
   const lv = D.lv, pd = md(D.prev), ond = md(addDays(D.td, -1));
   const L = [["VAH " + pd, lv.VAH, C.va, []], ["POC " + pd, lv.POC, C.va, [2, 3]], ["VAL " + pd, lv.VAL, C.va, []], ["前日高 " + pd, lv.PDH, C.lvl, []], ["前日低 " + pd, lv.PDL, C.lvl, []], ["前日收 " + pd, lv.PDC, C.lvl, [2, 3]]];
   if (isFinite(onh)) { const done = src.some(b => b.m >= 570); L.push([`夜盤高${done ? "" : "（進行中）"} ${ond} 18:00–`, onh, C.on, [5, 4]], [`夜盤低${done ? "" : "（進行中）"}`, onl, C.on, [5, 4]]); }
-  return IND.detailLevels || (teachView() && coachStrategy === "rr") ? L : L.slice(0,3);   // 高 RR 教練看前日收盤（缺口）
+  return IND.detailLevels || (teachView() && activeStrategy() === "rr") ? L : L.slice(0,3);   // 高 RR 教練看前日收盤（缺口）
 }
 function draw() {
   if (!D) return;
@@ -926,11 +942,11 @@ $("#launch").onsubmit=e=>{
   store.set("hist",[]);store.set("snapshot",null);store.set("run",run);$("#gate").close();$("#resumeChoice").hidden=true;$("#launch").hidden=false;loadDay(D);
   if(run.mode==="teach" && !store.get("tutorialSeen",false)) ux.openTutorial();
 };
-const snapshot=()=>({td:D.td,idx,frac,ended,playbackDocked,speed,mode:run.mode,decisions,S:sim.S,coach:coach?.state,coachUsed,ai:aiDecisions[D.td]||null});
+const snapshot=()=>({td:D.td,idx,frac,ended,playbackDocked,speed,mode:run.mode,coachStrategy,decisions,S:sim.S,coach:coach?.state,coachUsed,ai:aiDecisions[D.td]||null});
 function saveRun(){if(run && D){const ok=store.set("snapshot",snapshot());showSaveStatus(ok);return ok;}return false;}
 function showSaveStatus(ok){const el=$("#saveStatus");if(!el)return;el.textContent=ok?"已儲存":"儲存失敗，請檢查瀏覽器儲存空間。";el.dataset.state=ok?"ok":"error";clearTimeout(saveStatusTimer);if(ok)saveStatusTimer=setTimeout(()=>{el.textContent="";},4500);}
 function saveAndLeave(){
-  stop(); $("#moreMenu").open = false;
+  stop(); aiPending = null; $("#moreMenu").open = false;
   const prefsOk=store.set("cfg",CFG)&&store.set("ind",IND)&&store.set("playbackSpeed",speed)&&store.set("orderDefaults",ORDER_DEFAULTS);
   const runOk=prefsOk&&store.set("run",run);
   const snapOk=runOk&&store.set("snapshot",snapshot());
@@ -941,7 +957,7 @@ function showResumeChoice(openDialog=true){
   const snap=store.get("snapshot",null),bar=BARS[Math.min(snap?.idx??idx,BARS.length-1)];
   $("#launch").hidden=true;$("#resumeChoice").hidden=false;
   const positions=Object.entries(snap?.S?.portfolio||{}).filter(([,account])=>account.pos?.qty);
-  $("#resumeSummary").textContent=snap ? D.td + "　" + hms((bar?.m??0)+(snap.frac||0)) + " ET\n" + (positions.length ? positions.map(([inst,account])=>inst+" "+(account.pos.qty>0?"多":"空")+" "+Math.abs(account.pos.qty)+" 口").join(" · ") : "空手") + " · 委託 " + (snap.S?.orders||[]).length + " · " + (snap.mode==="teach"?"自動交易":"手動交易") : "沒有可續玩的挑戰。";
+  $("#resumeSummary").textContent=snap ? D.td + "　" + hms((bar?.m??0)+(snap.frac||0)) + " ET\n" + (positions.length ? positions.map(([inst,account])=>inst+" "+(account.pos.qty>0?"多":"空")+" "+Math.abs(account.pos.qty)+" 口").join(" · ") : "空手") + " · 委託 " + (snap.S?.orders||[]).length + " · " + window.tradeModeLabel({ mode:run.mode, strategy:activeStrategy() }) : "沒有可續玩的挑戰。";
   if(openDialog&&!$("#gate").open)$("#gate").showModal();
 }
 $("#saveLeave").onclick=saveAndLeave;
@@ -958,13 +974,18 @@ ux = window.createCoachUI({
   getDay(date) { return DAYS.find(day=>day.td===date) || null; },
   setMode(mode) {
     if (!run || run.mode === mode) return true;
-    if (mode === "teach") {
-      const T = coach?.state.trade, coachLive = T && !T.result && !T.handedOver;
+    if (mode === "teach" || mode === "ai") {
       const busy = Object.values(sim.S.portfolio).some(a => a.pos.qty || a.orders.length);
-      if (busy && !coachLive) return "先平掉部位、取消委託，再交給教練。";
-      run.mode = "teach"; coachUsed = true;
-      if (teaching()) coach.onBarOpen(BARS[idx].m, { noEntry: frac > 0 });
+      if (busy) return "先平掉部位、取消委託，再交給教練。";
+      const key = mode === "ai" ? "ai" : coachStrategy;
+      const prior = coach.state.trades[0] || coach.state.trade;
+      if (!ended && prior && prior.rule !== key) return "今天教練已經有成交，明天再切換規則或全 AI。";
+      aiPending = null;
+      run.mode = mode; coachUsed = true;
+      if (!prior) coach = makeCoach();
+      if (teaching() && !(frac === 0 && aiGate(BARS[idx].m))) coach.onBarOpen(BARS[idx].m, { noEntry: frac > 0 });
     } else {
+      aiPending = null;
       coach?.handOver(curT());
       run.mode = "exam";
     }
@@ -974,9 +995,9 @@ ux = window.createCoachUI({
   getCoachSize: () => coachSize,
   aiView: () => ({ ...aiState, pending: aiPending, every: aiEvery, limits: window.AICoach.limits(dayATR()) }),
   setAiEvery(v) { aiEvery = v === 1 ? 1 : 5; store.set("aiEvery", aiEvery); renderAll(); },
-  getStrategy: () => coachStrategy,
+  getStrategy: activeStrategy,
   setStrategy(key) {
-    if (!window.AutoCoach.RULES[key] || key === coachStrategy) return true;
+    if (run?.mode !== "teach" || ruleStrategy(key) !== key || key === coachStrategy) return true;
     const cs = coach?.state;
     if (cs && (cs.trade || cs.trades.length) && !ended) return "今天教練已經下過單，明天再換策略。";
     coachStrategy = key; store.set("coachStrategy", key);
@@ -991,8 +1012,10 @@ ux = window.createCoachUI({
   },
   context() {
     const [tp,sl]=bracket();
+    const currentMinute = Math.floor(curT()), savedDecisions = aiDecisions[D?.td] || {};
+    const latestMinute = Object.keys(savedDecisions).map(Number).filter(m => m <= currentMinute).at(-1);
     const plannedRisk=sl ? qtyNow()*(sl*X.INST[sim.S.inst].pt + sim.S.comm[sim.S.inst]*2) : null;
-    return { day:D, mode:run?.mode || "exam", portfolio:sim?.S.portfolio || {},
+    return { day:D, mode:run?.mode || "exam", strategy:activeStrategy(), aiLatest:savedDecisions[latestMinute], aiDecisions:savedDecisions, coachTrades:[...(coach?.state.trades || []), coach?.state.trade].filter(Boolean), portfolio:sim?.S.portfolio || {},
       ended,locked:sim?.S.locked,pnl:sim?.dayPnl() || 0,goal:run?.goal || 1000,
       remainingRisk:sim ? Math.max(0,sim.S.maxLoss+Math.min(0,sim.dayPnl())) : 0,
       plannedRisk,minute:D?curT():0,fills:sim?.S.fills || [],closed:sim?.S.closed || [],barAtEnd:D?minuteSeries().at(-1):null,decisions,coachUsed };
@@ -1010,7 +1033,10 @@ fetch("days.json").then(r=>{if(!r.ok)throw Error();return r.json();}).then(days=
   DAYS=days.map(day=>({...day,sameContract:window.CoachContracts[day.td] ?? null}));
   const snap=store.get("snapshot",null), saved=run && snap && DAYS.find(d=>d.td===snap.td);
   if(saved){
-    loadDay(saved); placePlayback(!!snap.playbackDocked || !!snap.ended); Object.assign(sim.S,snap.S); coach.restore(snap.coach); coachUsed=!!snap.coachUsed || snap.mode==="teach"; if(snap.ai)aiDecisions[snap.td]=snap.ai;idx=Math.max(0,Math.min(BARS.length-1,snap.idx));frac=Math.max(0,Math.min(.999999,snap.frac));ended=!!snap.ended;decisions=Array.isArray(snap.decisions)?snap.decisions:[];speed=[1,10,60,300].includes(snap.speed)?snap.speed:speed;run.mode=snap.mode==="teach"?"teach":"exam";heardFills=sim.S.fills.length;$("#playbackSpeed").value=String(speed);renderAll();showResumeChoice(false);
+    run.mode = normalizeMode(snap.mode ?? run.mode, snap.coachStrategy ?? savedCoachStrategy);
+    coachStrategy = ruleStrategy(snap.coachStrategy ?? savedCoachStrategy);
+    store.set("run", run); store.set("coachStrategy", coachStrategy);
+    loadDay(saved); placePlayback(!!snap.playbackDocked || !!snap.ended); Object.assign(sim.S,snap.S); coach.restore(snap.coach); coachUsed=!!snap.coachUsed || teachView(); if(snap.ai)aiDecisions[snap.td]=snap.ai;idx=Math.max(0,Math.min(BARS.length-1,snap.idx));frac=Math.max(0,Math.min(.999999,snap.frac));ended=!!snap.ended;decisions=Array.isArray(snap.decisions)?snap.decisions:[];speed=[1,10,60,300].includes(snap.speed)?snap.speed:speed;heardFills=sim.S.fills.length;$("#playbackSpeed").value=String(speed);renderAll();saveRun();showResumeChoice(false);
     if(ended){$("#bEnd").textContent=sim.S.locked?"重新挑戰":"進入下一天";if(sim.S.locked)$("#bEnd").textContent="挑戰已結束";}
   }else pickDay();
   $("#go").disabled=false;$("#go").textContent="開始挑戰";requestAnimationFrame(loop);

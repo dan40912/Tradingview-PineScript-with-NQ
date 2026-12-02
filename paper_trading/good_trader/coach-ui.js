@@ -9,9 +9,17 @@ window.agentHTML = (key, size) => '<span class="agent ' + (size || "sm") + '" da
 // 兩種策略的回測成績（research/coach_winrate，1 口 NQ、遊戲手續費）
 const STRAT_INFO = {
   i2: { line: "一天最多 1 筆，等大行情；勝率較低，但總獲利較高", rules: "止盈 55 點 · 止損 145 點 · 12:29 出場 · 一天最多 1 筆", record: "回測 2024-01～2026-11：168 筆、勝率 69%、每筆 +$207｜2026：51 筆、勝率 78%、每筆 +$351" },
-  ai: { line: "Claude Sonnet 5.5 每根 K 棒收盤看一次盤，參考三位教練的條件和研究成績決定做不做、方向和止盈止損", rules: "09:35～11:59 判斷 · 止損範圍由程式限制（平均振幅 3%～15%）· 止盈 1～4 倍 · 一天最多 2 筆、虧損即停 · 15:55 出場", record: "沒有回測成績：AI 每次的判斷可能不同，要靠前進測試紀錄驗證。需要本機 AI 伺服器（ai/README.md），每次判斷約 $0.01" },
+  ai: { line: "Claude Sonnet 5.5 每根 K 棒收盤看一次盤，參考三位教練的條件和研究成績決定做不做、方向和止盈止損", rules: "09:35～11:59 判斷 · 止損範圍由程式限制（平均振幅 3%～15%）· 止盈 1～4 倍 · 一天最多 2 筆、虧損即停 · 15:55 出場", record: "尚無經模型完成的回測勝率。需要本機 AI 伺服器（見 ai/README.md）。" },
   rr: { line: "實驗：跳空不回補才進場，順勢追一段（風報比 1:2）。勝率約 4 成，大約 4 天一筆", rules: "開盤跳空 ≥ 1/4 平均振幅、前 30 分鐘沒回補、突破開盤區間 · 停損＝平均振幅 10% · 止盈 2 倍 · 15:55 出場 · 一天最多 1 筆", record: "回測 2024-01～2026-11：185 筆、勝率 38%、實際風報比 1:2.1、每筆 +$131（含滑價 +$87），三年都賺；樣本外 120 筆每筆 +$77，但筆數還不足以排除運氣（t 值 0.67，research/high_rr）" },
   hf: { line: "一天最多 5 筆，小賺多次；虧一筆當天就停。勝率高，但每筆賺得少", rules: "止盈 20 點 · 止損 100 點 · 14:59 出場 · 一天最多 5 筆", record: "回測 2024-01～2026-11：396 筆、勝率 88%、每筆 +$119｜2026：133 筆、勝率 87%、每筆 +$89（總獲利低於穩健）" }
+};
+const RULE_LABEL = { hf: "高頻", i2: "穩健", rr: "高 RR（實驗）" };
+window.tradeModeLabel = record => {
+  if (record.mode === "mixed") return "混合模式";
+  if (record.mode === "ai") return record.aiProvider === "mock" ? "全 AI（模擬）" : "全 AI";
+  if (record.mode === "teach") return RULE_LABEL[record.strategy] ? "教學（" + RULE_LABEL[record.strategy] + "）" : "舊教練紀錄（未標策略）";
+  if (record.coach && !record.closedTrades?.some(trade => trade.mode)) return "舊教練紀錄（未標策略）";
+  return "手動";
 };
 const LOG_MENTOR = { rearm: "master-policy", open: "market-scan", check: "market-scan", reset: "market-scan", watch: "market-scan", status: "tp-sl", entry: "execution", risk: "risk-manager", warn: "safety", win: "tp-sl", loss: "tp-sl", stop: "master-policy", handover: "authorization" };
 
@@ -30,7 +38,7 @@ window.createCoachUI = function (bridge) {
     entry: $("#reviewAtEntry"), exit: $("#reviewAtExit")
   });
   const lessons = [
-    { mentor: "master-policy", title: "兩種模式", body: "<p><b>手動</b>：你自己下單。</p><p><b>全自動</b>：教練依 I2 規則自動進出場，圖上標出進場原因、止盈和止損。商品和口數由你決定。</p><p class='coach-muted'>兩種都計入挑戰。右上角隨時可以切換。</p>" },
+    { mentor: "master-policy", title: "三種模式", body: "<p><b>手動</b>：你下模擬單。</p><p><b>教學</b>：規則教練依指標操作並解說。</p><p><b>全 AI</b>：AI 判斷是否進場，程式處理風控與模擬撮合。</p><p class='coach-muted'>三種都計入挑戰。</p>" },
     { mentor: "execution", title: "教練怎麼下單", body: "<p>開盤在前日價值區外 → 等 2 根 5 分 K 收回區內 → 下一分鐘開盤進場。</p><p><b>高頻</b>（預設）：止盈 20、止損 100，出場後條件再成立就再進場，一天最多 5 筆，虧一筆當天停。勝率約 88%、進出多，但每筆賺得少。</p><p><b>穩健</b>：止盈 55、止損 145、12:29 出場，一天最多 1 筆。勝率約 69%，每筆賺得多，總獲利較高。</p>" },
     { mentor: "risk-manager", title: "風險先算好", body: "<p>NQ 每點 $20，MNQ 每點 $2。觸及每日虧損上限會全部平倉，這一輪結束。</p><div class='coach-warning'>這是歷史行情模擬，不連券商。跳價可能讓虧損超過上限。</div>" },
     { mentor: "heartbeat-reporter", title: "收盤後複盤", body: "<p>按「今天收手」結算。複盤列出每筆進出場，點一下就能在圖上回看。</p>" }
@@ -144,9 +152,14 @@ window.createCoachUI = function (bridge) {
     const strat = bridge.getStrategy(), info = STRAT_INFO[strat], stratLocked = (!!T || state.trades.length > 0) && !context.ended;
     for (const button of document.querySelectorAll("[data-strat]")) { button.classList.toggle("on", button.dataset.strat === strat); button.disabled = stratLocked && button.dataset.strat !== strat; }
     $("#coachStratInfo").textContent = info.line;
+    $("#coachPanelTitle").textContent = context.mode === "ai" ? "全 AI · 歷史回放" : "教學模式 · 規則教練";
     $("#coachTag").textContent = view.rule.kind === "ai" ? "Claude Sonnet 5.5" : view.rule.kind === "c1" ? "跳空不回補規則" : "I2 價值區規則";
     // AI 伺服器狀態
-    const isAI = view.rule.kind === "ai"; $("#aiBar").hidden = !isAI;
+    const isAI = context.mode === "ai";
+    $("#aiBar").hidden = !isAI;
+    $("#coachStrat").hidden = isAI;
+    $("#aiLatest").hidden = !isAI || !context.aiLatest;
+    $("#aiLatest").textContent = isAI && context.aiLatest ? "最近判斷理由：" + context.aiLatest.reason : "";
     if (isAI) {
       const a = bridge.aiView();
       $("#aiDot").dataset.state = a.pending ? "busy" : a.server ? (a.error ? "error" : "ok") : a.server === false ? "error" : "";
@@ -167,7 +180,7 @@ window.createCoachUI = function (bridge) {
   function render() {
     const context = bridge.context();
     if (!context.day) return;
-    const teaching = context.mode === "teach";
+    const teaching = context.mode === "teach" || context.mode === "ai";
     for (const button of document.querySelectorAll("#modeSeg [data-mode]")) button.classList.toggle("on", button.dataset.mode === context.mode);
     $("#currentReviewButton").hidden = !context.ended;
     $("#coachPane").hidden = !teaching;
@@ -197,14 +210,26 @@ window.createCoachUI = function (bridge) {
     const signal = bridge.signal();
     const fills = context.fills.map(fill => ({ ...fill }));
     const openingOrders = context.decisions.filter(decision => decision.ok);
+    const closedTrades = context.closed.map(trade => {
+      const source = context.coachTrades.find(t => t.inst === trade.inst && t.t === trade.tIn && t.side === trade.side);
+      if (!source) return { ...trade, mode: "exam" };
+      const ai = source.rule === "ai" ? context.aiDecisions[source.t]?.meta : null;
+      return { ...trade, mode: source.rule === "ai" ? "ai" : "teach", strategy: source.rule,
+        aiProvider: ai?.provider, aiModel: ai?.model, handedOver: !!source.handedOver };
+    });
+    const modes = new Set(closedTrades.map(trade => trade.mode));
+    const mode = modes.size > 1 ? "mixed" : (closedTrades[0]?.mode ?? context.mode);
+    const strategy = closedTrades.find(trade => trade.mode === "teach")?.strategy ?? (mode === "teach" ? context.strategy : undefined);
     return {
       ...record,
-      mode: context.mode,
+      mode,
+      strategy,
+      aiProvider: mode === "ai" ? closedTrades[0]?.aiProvider : undefined,
       coach: !!context.coachUsed,
       goal: context.goal,
       endMinute: context.minute,
       fills,
-      closedTrades: context.closed.map(trade => ({ ...trade })),
+      closedTrades,
       barAtEnd: { ...context.barAtEnd },
       valueArea: { ...signal.levels },
       reference: signal.signal ? { ...signal.signal } : null,
@@ -315,9 +340,9 @@ window.createCoachUI = function (bridge) {
     }
     currentReview = record;
     showInsights(record);
-    $("#reviewTitle").textContent = record.td + (record.coach ? " · 自動交易複盤" : " · 複盤");
+    $("#reviewTitle").textContent = record.td + " · " + window.tradeModeLabel(record) + "複盤";
     $("#reviewSummary").innerHTML = '<div class="review-stat"><span>淨損益</span><b class="' + (record.pnl >= 0 ? "up" : "dn") + '">' + dollars(record.pnl) + '</b></div><div class="review-stat"><span>最大回撤</span><b>' + dollars(-record.dd) + '</b></div><div class="review-stat"><span>勝率</span><b>' + (record.n ? Math.round(record.wins / record.n * 100) + "%" : "—") + '</b></div>';
-    $("#reviewFacts").textContent = (record.coach ? "自動交易：教練依 I2 規則執行。" : record.locked ? "這一輪觸及每日虧損上限。" : "") + "點一筆交易，在圖上對照進出場。";
+    $("#reviewFacts").textContent = (record.locked ? "這一輪觸及每日虧損上限。" : "") + "點一筆交易，在圖上對照進出場。";
     const trades = record.closedTrades || [];
     const fills = record.fills || [];
     const legacy = !record.closedTrades && fills.length > 0;
@@ -328,7 +353,7 @@ window.createCoachUI = function (bridge) {
     $("#reviewSelected").hidden = !selections.length;
     $("#reviewFills").innerHTML = selections.length ? selections.map((trade,index) => {
       const net = legacy ? null : trade.pnl - trade.comm;
-      return '<li><button type="button" class="review-trade" data-review-trade="' + index + '" aria-pressed="false"><span class="trade-top"><b>' + escape(trade.inst) + " · " + (trade.side > 0 ? "多單" : "空單") + " · " + trade.qty + ' 口</b><strong class="' + (net == null ? "" : net >= 0 ? "up" : "dn") + '">' + (net == null ? "成交" : dollars(net)) + '</strong></span><span class="trade-time">' + time(trade.tIn) + (legacy ? "" : " — " + time(trade.tOut)) + ' ET</span><span class="trade-prices">' + number(trade.entry) + (legacy ? "" : " ／ " + number(trade.exit)) + '</span><span class="trade-reason">' + escape(trade.why) + '</span></button></li>';
+      return '<li><button type="button" class="review-trade" data-review-trade="' + index + '" aria-pressed="false"><span class="trade-top"><b>' + escape(trade.inst) + " · " + (trade.side > 0 ? "多單" : "空單") + " · " + trade.qty + ' 口</b><strong class="' + (net == null ? "" : net >= 0 ? "up" : "dn") + '">' + (net == null ? "成交" : dollars(net)) + '</strong></span><span class="trade-time">' + time(trade.tIn) + (legacy ? "" : " — " + time(trade.tOut)) + ' ET</span><span class="trade-prices">' + number(trade.entry) + (legacy ? "" : " ／ " + number(trade.exit)) + '</span><span class="trade-reason">' + escape((trade.mode ? window.tradeModeLabel(trade) + (trade.handedOver ? "（人工接手）" : "") + " · " : "") + trade.why) + '</span></button></li>';
     }).join("") : '<li class="review-empty">今天沒有交易。記下你在等什麼。</li>';
     const chartRecord = { ...record, endMinute: record.endMinute ?? Math.max(0,...fills.map(fill => fill.t)) };
     reviewChart.setRecord(chartRecord,bridge.getDay(record.td));
@@ -370,7 +395,7 @@ window.createCoachUI = function (bridge) {
     bridge.pause(); $("#moreMenu").open = false;
     const reviews = bridge.store.get("reviews", []);
     $("#reviewArchiveList").innerHTML = reviews.length ? reviews.map((record, index) =>
-      '<button type="button" data-archive-index="' + index + '">' + escape(record.td) + ' · ' + dollars(record.pnl) + ' · ' + (record.coach ? "自動" : record.locked ? "觸及日損" : "手動") + '</button>').join("") : '<p class="coach-muted">結算後，複盤紀錄會存在這裡。</p>';
+      '<button type="button" data-archive-index="' + index + '">' + escape(record.td) + ' · ' + dollars(record.pnl) + ' · ' + escape(window.tradeModeLabel(record)) + '</button>').join("") : '<p class="coach-muted">結算後，複盤紀錄會存在這裡。</p>';
     for (const button of document.querySelectorAll("[data-archive-index]")) button.onclick = () => {
       $("#reviewArchive").close();
       openReview(reviews[Number(button.dataset.archiveIndex)]);

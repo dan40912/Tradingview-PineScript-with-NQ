@@ -8,7 +8,7 @@
 
 1. `paper_trading/good_trader/HANDOFF_CODEX.md`：檔案地圖、測試指令、**不能違反的規則**（第 4 節）
 2. `paper_trading/good_trader/ai/README.md`：AI 判斷模式怎麼運作
-3. `research/*/00_事先登記.md`：每個研究的規則與結果（`coach_payout`、`coach_winrate`、`strategy_modules`、`high_rr`）
+3. `research/*/00_事先登記.md`：先讀 `coach_winrate`、`strategy_modules`、`high_rr`。`coach_payout` 目前以該資料夾的 `README.md` 和執行腳本為來源。
 
 工作分支：`claude/peaceful-cannon-pu4y4s`（或從它開新分支）。介面文字一律繁體中文，語氣冷靜、具體、不誇大。
 
@@ -32,10 +32,10 @@ GOOD TRADER 是 NQ 期貨的回放交易練習與自動交易展示。目標是�
 
 ## 2. 目前狀態（你接手時）
 
-- 現在只有兩個模式「手動／自動」；「自動」底下用教練面板選四種策略：高頻、穩健、高 RR、AI。AI 被當成第四種策略。
+- T1 已將手動、教學、全 AI 分成三個入口。T1 完成後，下一次只派 T1B。
 - 規則教練與研究引擎逐筆一致（`node coach_selftest.js`：29/29、74/74、22/22）。
 - AI：`ai/server.mjs`（本機伺服器，金鑰只在這裡）、`ai/decide.mjs`（給 Claude 的說明、輸出格式、呼叫）、`ai-coach.js`（盲測快照、決定修正、教練介面）、`ai/backtest.mjs`（全 AI 回測）。**還沒用真的 API 跑過**，只跑過模擬 AI。
-- 已知問題：AI 的止損上限是平均振幅的 15%（約 45～105 點），**I2 已驗證的 145 點止損用不到**。模擬 AI 跟 I2 同樣的進場，勝率從 72% 掉到 38%（`node ai/backtest.mjs --mock`）。
+- 已知限制：現有 AI 止損上限取平均振幅的 15%，並受 120 點硬上限限制。I2 的 145 點止損超出範圍。模擬 AI 參考 I2 與 C1，與穩健教練的進場集合、出場和交易筆數不同。38% 和 72% 的差距只指出要做同訊號、同進場的控制實驗，無法歸因給單一參數。
 
 ---
 
@@ -50,6 +50,16 @@ GOOD TRADER 是 NQ 期貨的回放交易練習與自動交易展示。目標是�
 - 練習紀錄與複盤的「模式」欄位顯示手動／教學（規則名稱）／全 AI。
 - 驗收：`e2e_test.js` 改成測三種模式（手動下單、教學高頻一天 4 筆、教學高 RR 2R、全 AI 用模擬伺服器時能進場）；`ai/e2e_ai_test.mjs` 改走「全 AI」模式。
 
+### T1B　以本機 CLI 驅動全 AI
+
+- 在已完成 T1 的分支實作。產品指定 Claude Sonnet 5.5，因此先驗證已安裝、已登入的 Claude Code CLI 是否能選到該模型。若使用者接受不同模型，再啟用 Codex CLI；回報明確區分兩個模型。開發者透過 Codex CLI 接任務，和遊戲透過 CLI 呼叫模型，是兩條不同流程。
+- 保留瀏覽器到 `127.0.0.1` 的本機 JSON 介面。讓 `ai/decide.mjs` 的伺服器與回測共用一個 CLI adapter，並明確設定 provider。CLI 是唯一正式判斷後端；移除正式流程對 Anthropic SDK、API 金鑰及自動 API fallback 的依賴。保留 `--mock` 做測試。
+- Windows 優先解析 CLI 的原生可執行檔或以 Node 執行受信任的 npm 入口。用參數陣列與 stdin 餵快照，禁用 shell 字串拼接。CLI 工作目錄使用隔離的空目錄，只讀模式、不允許指令、檔案讀取、網搜、MCP 或其他外部工具。每次是獨立、無歷史對話的請求。可執行檔及模型從本機受信設定取得，瀏覽器不能指定。
+- CLI 必須走結構化輸出並由 Node 校驗。逐欄驗證 action、方向、數字範圍、理由與 checklist。CLI 逾時、限額、未登入、退出失敗、JSON 無效、快照資料缺漏或模式已切換，一律觀望並記下原因。同一回放游標只允許一個判斷，逾時的回覆不能補單。程式先驗證口數、日損餘額、已掛委託、部位、停損與風險再交模擬撮合。
+- 同時記錄 provider、實際模型、CLI 版本、prompt／schema 指紋、每次延遲、原始回覆、校驗後決策與錯誤。日期只留本機索引，模型只收去日期、相對價格的快照。CLI 未回傳可核對的金額時顯示「未提供」，另外顯示呼叫次數和 CLI 可取得的用量。
+- 驗收包含 CLI fixture 的有效輸出、無效 JSON、逾時、限額和離線。再用無日期的合成快照做一次工具關閉的已登入 CLI smoke test，記錄 provider、版本及退出狀態。單次 smoke test 不能列入交易績效。若 Claude CLI／模型未就緒，保留 mock 驗收並交代確切阻礙。現機已用 Codex CLI 0.165.0 的 ChatGPT 登入完成純文字 smoke test。這一步只能確認 Codex CLI 可以用，無法驗證 Claude Sonnet 5.5。
+- 跑完第 4 節、確認 app 與回測走同一 adapter、再 commit。這是 T1B 的交付邊界，從這一步才開始接正式模型。
+
 ### T2　勝率面板：每個模式的成績從資料算，不要寫死在程式裡
 
 - 新增 `scripts/build_stats.mjs`（或放在 `good_trader/`）：讀研究結果、`forward/journal.json`、`ai/logs/backtest-*.json`，產生 `stats.json`。
@@ -57,14 +67,14 @@ GOOD TRADER 是 NQ 期貨的回放交易練習與自動交易展示。目標是�
 - 開局畫面與教練面板顯示「勝率、每筆平均、筆數、來源」。沒有資料的顯示「還沒有紀錄」，**不能用模擬 AI 的數字冒充 AI 成績**。
 - 驗收：刪掉 `coach-ui.js` 的 `STRAT_INFO` 裡寫死的成績字串；數字和研究 README 一致。
 
-### T3　跑出全 AI 的真實勝率（需要 Anthropic API 金鑰，會花錢）
+### T3　跑出全 AI 的紙上回測勝率（使用已登入的 CLI）
 
 - 先寫 `research/ai_backtest/00_事先登記.md`（跑之前）：日期範圍、天數、effort、成功標準。建議：
-  - 第一批：2026-01-01 之後的樣本日 30 天（模型最不可能「記得」的期間），`--effort low`
+  - 第一批可從 2026-01-01 後取固定的 30 個可用樣本日，先凍結完整日期清單和 CLI 設定。歷史資料可能已用於設計規則或出現在模型訓練中，標示為歷史比較。定案後的新交易日用於前進測試。
   - 成功標準（全部要過）：每筆期望值 > 0、筆數 ≥ 20、勝率與每筆期望值不低於同批日子的「教學-穩健」
-- 執行：`node ai/backtest.mjs --days 30 --from 2026-01-01`（先看費用估計，約 $5 以內），確認後加 `--yes`
+- 執行前讓回測 dry-run 顯示實際抽樣日、呼叫次數上限、provider、模型與可取得的用量資訊。完成事先登記與使用者確認後才帶 `--yes` 跑正式批次。CLI 不提供金額就寫「未提供」。
 - 結果寫進 `research/ai_backtest/README.md`：全 AI 與三種教學規則在**同一批日子**的勝率、每筆、合計、AI 判斷次數、費用、平均延遲；信心分段的勝率；AI 進場理由有多少引用 I2／C1。
-- 第一次真跑時檢查 `ai/logs/backtest-*.json`：回覆格式、`usage.cache_read_input_tokens` 是否大於 0、有沒有 refusal。
+- 第一次正式跑時，檢查 `ai/logs/backtest-*.json` 裡的回覆格式、觀望／錯誤、逾時、拒答、用量與實際進出場關聯。AI 和三個規則基準使用同一批日子、商品、口數、成交與成本假設。勝率分母為全部平倉筆數，淨利扣除成本後大於零才是勝。附交易日數、勝／負／打平數、最大回撤與信心區間。
 - 不要因為結果不好看就改日期或重跑挑結果；要改設定，回到 T4 先登記。
 
 ### T4　讓全 AI 更準確（每一項都是實驗：先登記、用回測比較、只保留有效的）
@@ -85,9 +95,9 @@ GOOD TRADER 是 NQ 期貨的回放交易練習與自動交易展示。目標是�
 
 ### T5　全 AI 的前進測試紀錄
 
-- `forward/record.js` 加 `--ai`（呼叫 API，先顯示費用估計，需要 `--yes`）；紀錄寫進 `forward/journal.json`，策略鍵 `ai`，凍結日＝T4 完成、設定定案的那天。
+- `forward/record.js` 加 `--ai`，共用 T1B 的 CLI adapter，先預覽呼叫數及 CLI 可取得的用量資訊，需要 `--yes`。正式模型紀錄寫進 `forward/journal.json`，策略鍵 `ai`。凍結日為 T4 完成且設定定案的日期，保留原有紀錄與指紋。
 - `forward.html` 加「全 AI」分頁；顯示 AI 的每次判斷與理由。
-- 驗收：用 `--mock` 測試流程；真的 API 只在使用者同意後跑。
+- 驗收：`--mock` 寫測試資料檔，與正式日誌隔離。實際 CLI 批次需先取得使用者同意。
 
 ### T6　文件
 
@@ -113,7 +123,7 @@ cd ../.. && node paper_trading/selftest.js
 ## 5. 不能做的事
 
 - 不偷看未來：教練和 AI 只能看回放游標之前的 K 棒；送給 AI 的資料不能有日期、價格要是相對 09:30 開盤的點數。
-- 不把 API 金鑰放進瀏覽器或 repo；`ai/logs/`、`node_modules/` 不 commit。
+- 使用本機 CLI 登入。憑證、`ai/logs/`、`node_modules/` 不 commit。
 - 不讓 AI 決定風控：一天最多筆數、虧損即停、每日虧損上限、止損止盈範圍都由程式負責。
 - 不重寫前進測試的舊紀錄；規則檔案改了，指紋（version）會變，要在 `forward/README.md` 記錄。
 - 不做假單、不用模擬 AI 的成績當 AI 成績、不在測試資料上調參數。

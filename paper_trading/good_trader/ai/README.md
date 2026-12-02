@@ -28,7 +28,7 @@ export ANTHROPIC_API_KEY=你的金鑰
 node ai/server.mjs
 ```
 
-4. 開 http://127.0.0.1:8765/ ，選「自動」→ 教練面板選「AI」
+4. 開 http://127.0.0.1:8765/ ，在開局或頂部選「全 AI」。本機 CLI 後端的交付規格見 [CODEX_PROMPT.md 的 T1B](../CODEX_PROMPT.md#t1b以本機-cli-驅動全-ai)。現有正式後端仍為 Claude SDK。
 
 不想花錢、只想看流程：`node ai/server.mjs --mock`（模擬 AI，照 I2／C1 教練的訊號做）。
 選項：`--port 8765`、`--effort low|medium|high`（預設 low，最快；要更仔細可改 medium）。
@@ -91,7 +91,7 @@ node ai/backtest.mjs --days 30 --from 2026-01-01     # 真的 AI：先顯示費�
 
 和遊戲用同一套程式（`ai-coach.js` 的 `snapshot()`／`context()`／`shouldAsk()`、`decide.mjs`），同一批日子也跑三種規則教練，最後印出比較表；每次 AI 判斷的輸入輸出寫進 `ai/logs/backtest-*.json`。
 
-模擬 AI（照 I2／C1 訊號、但受 AI 的止損範圍限制）在 113 個樣本日：68 筆、勝率 38%、每筆 +$101；同樣日子的穩健 29 筆、勝率 72%、每筆 +$414。差距來自止損上限（平均振幅 15%）讓 I2 用不到它驗證過的 145 點止損，見 `../CODEX_PROMPT.md` T4。
+模擬 AI（照 I2／C1 訊號、但受 AI 的止損範圍限制）在 113 個樣本日：68 筆、勝率 38%、每筆 +$101；同樣日子的穩健 29 筆、勝率 72%、每筆 +$414。AI 止損上限讓 I2 無法使用原版 145 點止損。這兩組的訊號來源、筆數和出場也不同，不能從此比較量化單一止損參數的影響。見 `../CODEX_PROMPT.md` T4。
 
 ## 測試
 

@@ -111,10 +111,11 @@
       return true;
     }
 
-    // 持倉中每 15 分鐘回報一次現況（只報數字，不改計畫）
+    // 教學每 5 分鐘回報，AI 沿用每 15 分鐘回報（只報數字，不改計畫）
     function status(m) {
       const T = S.trade;
-      if (!T || T.result || T.handedOver || m <= T.t || (m - T.t) % 15 !== 0) return;
+      const interval = rule().kind === "ai" ? 15 : 5;
+      if (!T || T.result || T.handedOver || m <= T.t || (m - T.t) % interval !== 0) return;
       const acct = host.sim.S.portfolio[T.inst];
       if (!acct.pos.qty || acct.last == null) return;
       const mark = T.side > 0 ? acct.last : acct.last + 0.25, pts = (mark - T.entry) * T.side;
