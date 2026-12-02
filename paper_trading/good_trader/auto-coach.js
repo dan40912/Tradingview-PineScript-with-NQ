@@ -11,8 +11,9 @@
   const RULES = {
     i2: { key: "i2", name: "穩健", k: 2, tp: 55, sl: 145, exitMinute: 749, maxTrades: 1, stopAfterLoss: true },
     hf: { key: "hf", name: "高頻", k: 2, tp: 20, sl: 100, exitMinute: 899, maxTrades: 5, stopAfterLoss: true },
-    // 高 RR（實驗）：破底翻／破頂翻，停損放結構外（最多 30 點），止盈＝風險 × 5（research/high_rr：樣本外沒有通過）
-    rr: { key: "rr", name: "高 RR", kind: "m1", k: 0, r: 5, tp: 150, sl: 30, exitMinute: 955, maxTrades: 2, stopAfterLoss: true, lossByNet: true },
+    // 高 RR（實驗）：跳空不回補＋突破開盤區間；停損＝平均振幅 10%、止盈 2 倍（research/high_rr 第 2 輪最好的結果，t 值沒過）
+    // sl／tp 只是估算口數用的預設值，實際依當天平均振幅計算
+    rr: { key: "rr", name: "高 RR", kind: "c1", k: 0, r: 2, tp: 100, sl: 50, exitMinute: 955, maxTrades: 1, stopAfterLoss: true, lossByNet: true },
   };
   const RULE = Object.assign({ maxMNQ: 10 }, RULES.i2);
   const POINT = { NQ: 20, MNQ: 2 };
@@ -73,7 +74,7 @@
       for (const n of (r.notes || []).slice(S.notesSeen)) if (n.m >= m - 1) say(n.m, n.text, "watch");
       S.notesSeen = (r.notes || []).length;
       if (r.phase === "blocked") { once("blocked", m, r.title + "。", "stop"); S.done = true; return false; }
-      if (r.phase === "expired") { once("expired", m, S.trades.length ? (R.kind === "m1" ? "11:59" : "11:29") + " 後不再開新倉。今天共 " + S.trades.length + " 筆。" : r.title + "。", "stop"); S.done = true; return false; }
+      if (r.phase === "expired") { once("expired", m, S.trades.length ? (R.kind === "c1" ? "11:59" : "11:29") + " 後不再開新倉。今天共 " + S.trades.length + " 筆。" : r.title + "。", "stop"); S.done = true; return false; }
       if (r.phase !== "signal" || S.done) return false;
       if (m > r.signal.minute) { once("missed", m, "訊號已在 " + clock(r.signal.minute) + " 出現，錯過就不追。", "stop"); S.done = true; return false; }
       if (r.signal.minute !== m || (opts && opts.noEntry)) return false;
@@ -89,14 +90,7 @@
       if (remaining <= 0) { say(m, "今日額度已用完，不下單。", "stop"); return false; }
       const d = r.signal.direction;
       let tpPts = R.tp, slPts = R.sl;
-      if (R.kind === "m1") {   // 結構停損：預估成交價（買在 ask）到結構價位的距離
-        const est = r.signal.entry + (d > 0 ? 0.25 : 0), risk = (est - r.signal.struct) * d;
-        if (!(risk > 0) || risk > R.sl) {
-          say(m, r.signal.reason + "，但結構停損要 " + fmt(Math.max(0, risk)) + " 點，超過 " + R.sl + " 點上限。這次不做，繼續盯。", "reset");
-          S.done = false; S.after = m; return false;
-        }
-        slPts = risk; tpPts = Math.round(risk * R.r * 4) / 4;
-      }
+      if (R.kind === "c1") { slPts = r.signal.slPts; tpPts = r.signal.tpPts; }   // 依當天平均振幅
       sim.setInst(z.inst);
       const res = sim.place(d, "MKT", z.qty, null, tpPts, slPts);
       const pos = sim.S.portfolio[z.inst].pos;
@@ -105,10 +99,10 @@
       S.trade = {
         inst: z.inst, side: d, qty: z.qty, entry: pos.avg, tp: pos.tp, sl: pos.sl, t: m,
         confirmed: r.signal.confirmedMinute, risk: slPts * pt * z.qty, reward: tpPts * pt * z.qty, n: S.trades.length + 1, rule: R.key,
-        reason: R.kind === "m1" ? r.signal.reason : (d < 0 ? "開盤在 VAH 上方" : "開盤在 VAL 下方") + "，" + R.k + " 根 5 分 K 收回區內", result: null, remaining,
+        reason: R.kind === "c1" ? r.signal.reason : (d < 0 ? "開盤在 VAH 上方" : "開盤在 VAL 下方") + "，" + R.k + " 根 5 分 K 收回區內", result: null, remaining,
       };
-      const zr = R.kind === "m1" ? { ...z, risk: (slPts * pt + host.comm()[z.inst] * 2) * z.qty } : z;
-      say(m, (R.maxTrades > 1 ? "第 " + S.trade.n + " 筆：" : "") + (d > 0 ? "買進 " : "賣出 ") + z.qty + " " + z.inst + " @ " + fmt(pos.avg) + "。止盈 " + fmt(pos.tp) + "（" + fmt(tpPts) + " 點），止損 " + fmt(pos.sl) + "（" + fmt(slPts) + " 點" + (R.kind === "m1" ? "，" + (d > 0 ? "最低點下方" : "最高點上方") + " 2 點；風報比 1:" + R.r : "") + "），" + hhmm(R.exitMinute) + " 未結束就出場。", "entry");
+      const zr = R.kind === "c1" ? { ...z, risk: (slPts * pt + host.comm()[z.inst] * 2) * z.qty } : z;
+      say(m, (R.maxTrades > 1 ? "第 " + S.trade.n + " 筆：" : "") + (d > 0 ? "買進 " : "賣出 ") + z.qty + " " + z.inst + " @ " + fmt(pos.avg) + "。止盈 " + fmt(pos.tp) + "（" + fmt(tpPts) + " 點），止損 " + fmt(pos.sl) + "（" + fmt(slPts) + " 點" + (R.kind === "c1" ? "，平均振幅的 10%；風報比 1:" + R.r : "") + "），" + hhmm(R.exitMinute) + " 未結束就出場。", "entry");
       if (zr.risk > remaining) say(m, "你選的 " + z.qty + " " + z.inst + " 打到止損會虧 " + money(zr.risk) + "，超過今日額度 " + money(remaining) + "。虧到上限會被強制平倉。", "warn");
       else say(m, "打到止損會虧 " + money(zr.risk) + "（含手續費），今日額度剩 " + money(remaining) + "。", "risk");
       host.onAction("entry");
@@ -147,7 +141,7 @@
       const R = rule(), lost = R.lossByNet ? net < 0 : pts < 0, again = S.trades.length < R.maxTrades && !(R.stopAfterLoss && lost) && !host.sim.S.locked;
       if (again) {   // 出場後可再進場：高頻重新數 5 分 K；高 RR 繼續盯關鍵價位
         S.trade = null; S.done = false; S.armedFrom = Math.floor(c.tOut) + 1; S.after = Math.floor(c.tOut); S.checksSeen = 0; S.lastCount = 0;
-        say(c.tOut, "今天第 " + S.trades.length + "/" + R.maxTrades + " 筆結束。" + (R.kind === "m1" ? "繼續盯關鍵價位，再出現破底翻／破頂翻就再進場。" : "重新數 " + R.k + " 根 5 分 K，條件再成立就再進場。"), "rearm");
+        say(c.tOut, "今天第 " + S.trades.length + "/" + R.maxTrades + " 筆結束。" + (R.kind === "c1" ? "今天不再進場。" : "重新數 " + R.k + " 根 5 分 K，條件再成立就再進場。"), "rearm");
       } else say(c.tOut, S.trades.length > 1 ? "今天的交易結束，共 " + S.trades.length + " 筆，合計 " + usd(S.trades.reduce((a, t) => a + t.result.net, 0)) + "。" : "今天的交易結束。", "stop");
       host.onAction("exit");
       return true;
@@ -168,7 +162,7 @@
 
     // 檢查清單：給面板顯示用（純資料）
     function checklist(r, remaining, comm) {
-      if (rule().kind === "m1") return checklistRR(r, remaining);
+      if (rule().kind === "c1") return checklistRR(r, remaining);
       const lv = r.levels || {}, T = S.trade, list = [];
       const okLv = [lv.VAL, lv.VAH].every(Number.isFinite);
       list.push({ key: "va", label: "前日價值區", value: okLv ? "VAH " + fmt(lv.VAH) + " · VAL " + fmt(lv.VAL) : "—",
@@ -189,14 +183,18 @@
     }
 
     function checklistRR(r, remaining) {
-      const lv = r.levels || {}, T = S.trade || S.trades.at(-1), R = rule(), list = [], sig = r.signal;
-      const lows = [lv.PDL, lv.ONL, lv.ORL].filter(Number.isFinite), highs = [lv.PDH, lv.ONH, lv.ORH].filter(Number.isFinite);
-      list.push({ key: "lv", label: "關鍵價位", value: lows.length ? "低 " + lows.map(fmt).join("／") + " · 高 " + highs.map(fmt).join("／") : "—", state: r.phase === "unavailable" ? "no" : lows.length ? "ok" : "wait" });
-      list.push({ key: "sweep", label: "跌破後收回／突破後收回", value: T ? T.reason : sig ? sig.reason : r.phase === "expired" ? "11:59 前沒有出現" : "等待", state: T || sig ? "ok" : r.phase === "expired" || r.phase === "unavailable" ? "no" : "wait" });
-      const risk = T ? Math.abs(T.entry - T.sl) : sig && sig.entry != null ? Math.abs(sig.entry - sig.struct) : null;
-      list.push({ key: "stop", label: "結構停損 ≤ " + R.sl + " 點", value: risk == null ? "—" : fmt(risk) + " 點", state: risk == null ? "wait" : risk <= R.sl ? "ok" : "no" });
-      list.push({ key: "rr", label: "風報比 1 : " + R.r, value: risk == null ? "止盈＝止損 × " + R.r : "止盈 " + fmt(risk * R.r) + " 點", state: risk == null ? "wait" : "ok" });
-      const z = pick(remaining), over = z && z.risk > remaining;
+      const lv = r.levels || {}, T = S.trade || S.trades.at(-1), list = [], comm = host.comm();
+      const gapOk = lv.gap != null && lv.atr > 0 && Math.abs(lv.gap) >= 0.25 * lv.atr;
+      list.push({ key: "gap", label: "開盤跳空 ≥ 1/4 平均振幅", value: lv.gap == null ? (lv.atr > 0 ? "門檻 " + fmt(0.25 * lv.atr) + " 點" : "—") : (lv.gap >= 0 ? "+" : "−") + fmt(Math.abs(lv.gap)) + " 點／門檻 " + fmt(0.25 * lv.atr),
+        state: lv.gap == null ? (r.phase === "unavailable" ? "no" : "wait") : gapOk ? "ok" : "no" });
+      const orReady = lv.ORH != null, filled = r.phase === "skip" && gapOk;
+      list.push({ key: "fill", label: "前 30 分鐘沒回補", value: !gapOk ? "—" : orReady ? (filled ? "回補了" : "沒回補（區間 " + fmt(lv.ORL) + "～" + fmt(lv.ORH) + "）") : "等 10:00",
+        state: !gapOk ? "wait" : !orReady ? "wait" : filled ? "no" : "ok" });
+      list.push({ key: "break", label: "突破開盤區間", value: T ? T.reason : r.signal ? r.signal.reason : r.phase === "expired" ? "11:59 前沒有突破" : "等待",
+        state: T || r.signal ? "ok" : r.phase === "expired" || filled || (lv.gap != null && !gapOk) ? "no" : "wait" });
+      const sl = T ? Math.abs(T.entry - T.sl) : lv.slPts;
+      list.push({ key: "rr", label: "停損 10% 平均振幅・風報比 1:" + rule().r, value: sl ? "停損 " + fmt(sl) + " 點・止盈 " + fmt(sl * rule().r) + " 點" : "—", state: sl ? "ok" : "wait" });
+      const want = host.size && host.size(), z = want && sl ? sized(want.inst, want.qty, comm, { sl }) : pick(remaining), over = z && z.risk > remaining;
       list.push({ key: "risk", label: "止損放得進今日額度", value: z ? z.qty + " " + z.inst + " · 最多虧 " + money(z.risk) : "額度不足", state: !z ? "no" : over ? "warn" : T ? "ok" : "wait" });
       return list;
     }

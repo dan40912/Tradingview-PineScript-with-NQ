@@ -10,8 +10,8 @@ new Function(fs.readFileSync(path.join(__dirname, "portfolio.js"), "utf8"))();
 const ValueCoach = require("./value-coach.js");
 const AutoCoach = require("./auto-coach.js");
 const RRCoach = require("./rr-coach.js");
-const contracts = (() => { const w = {}; new Function("window", fs.readFileSync(path.join(__dirname, "coach-metadata.js"), "utf8"))(w); return w.CoachContracts; })();
-const days = JSON.parse(fs.readFileSync(path.join(__dirname, "days.json"), "utf8")).map(d => ({ ...d, sameContract: contracts[d.td] ?? null }));
+const meta = (() => { const w = {}; new Function("window", fs.readFileSync(path.join(__dirname, "coach-metadata.js"), "utf8"))(w); return w; })();
+const days = JSON.parse(fs.readFileSync(path.join(__dirname, "days.json"), "utf8")).map(d => ({ ...d, sameContract: meta.CoachContracts[d.td] ?? null, atr: meta.CoachATR[d.td] }));
 const COMM = { NQ: 2.25, MNQ: 0.75 }, RISK = 3000;
 
 function runCoach(day, ruleKey) {
@@ -24,7 +24,7 @@ function runCoach(day, ruleKey) {
     evaluate(minute, opts) {
       const visible = bars.filter(b => b.m < minute);
       const cur = bars.find(b => b.m === minute); if (cur) visible.push({ m: cur.m, o: cur.o });
-      return (opts && opts.kind === "m1" ? RRCoach : ValueCoach).evaluate(day, visible, minute - 1, opts);
+      return (opts && opts.kind === "c1" ? RRCoach : ValueCoach).evaluate(day, visible, minute - 1, opts);
     },
   });
   let i = bars.findIndex(b => b.m >= 570);
@@ -104,13 +104,15 @@ for (const day of days) {
 console.log(`高頻：${n} 筆；與 fastsim 一致 ${same}/${n}；勝率 ${(100 * wins / Math.max(1, same)).toFixed(1)}%；合計 $${sum.toFixed(2)}（1 口 NQ）`);
 if (diff.length) { console.log("不一致：", diff.slice(0, 8).join("、")); process.exit(1); }
 
-// 高 RR 策略 vs research/high_rr 的撮合（破底翻＋結構停損＋5R）
-const { prepare, signals } = require("../../research/strategy_modules/modules.js");
+// 高 RR 策略 vs research/high_rr 的撮合（C1 跳空不回補＋停損 0.1×ATR＋2R）
+const { prepare } = require("../../research/strategy_modules/modules.js");
 const { simulate } = require("../../research/high_rr/engine_rr.js");
+const { C1 } = require("../../research/high_rr/continuation.js");
 let rn = 0, rsame = 0, rwin = 0, rsum = 0; const rdiff = [];
 for (const day of days) {
-  if (day.sameContract !== true) continue;
-  const D = prepare(day), ref = simulate(D, signals(D).M1, { type: "struct", r: 5 }, 0.225);
+  if (day.sameContract !== true || !(day.atr > 0)) continue;
+  const D = prepare(day); D.atr = day.atr;
+  const ref = simulate(D, C1(D, day.atr), { type: "atr", a: 0.1, r: 2 }, 0.225);
   const s = runCoach(day, "rr"), mine = s.trades.concat(s.trade && !s.trade.result ? [s.trade] : []);
   rn += ref.length;
   ref.forEach((r, j) => {

@@ -5,28 +5,9 @@ const fs = require("fs");
 const { prepare, signals, NAMES } = require("../strategy_modules/modules.js");
 const { simDay, addAtr, I2 } = require("../coach_winrate/fastsim.js");
 const { simulate } = require("./engine_rr.js");
+const { C1, C2 } = require("./continuation.js");
 const HOLIDAY = new Set(["2024-07-04", "2026-09-07"]);
 const days = addAtr(JSON.parse(fs.readFileSync(process.argv[2], "utf8"))).filter(d => !HOLIDAY.has(d.td) && d.sameContract === true && d.atr > 0);
-const f2 = v => v.toFixed(2), hm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
-
-// C1 跳空不回補
-function C1(D, atr) {
-  const { lv, five, bars } = D, open = D.open; if (open == null || lv.ORH == null || !Number.isFinite(lv.PDC)) return [];
-  const gap = open - lv.PDC; if (Math.abs(gap) < 0.25 * atr) return [];
-  const up = gap > 0; if (up ? lv.ORL <= lv.PDC : lv.ORH >= lv.PDC) return [];
-  const x = five.find(y => y.cm >= 604 && y.cm <= 719 && (up ? y.c > lv.ORH : y.c < lv.ORL)); if (!x) return [];
-  return [{ mod: "C1", t: x.cm, side: up ? 1 : -1, type: "mkt", m: x.cm + 1, struct: null,
-    why: `開盤跳空 ${gap > 0 ? "+" : "−"}${f2(Math.abs(gap))} 點（≥ 0.25 ATR）、前 30 分鐘沒回補；${hm(x.s)} 的 5 分 K 收 ${f2(x.c)} 突破開盤區間${up ? "高" : "低"}` }];
-}
-// C2 趨勢日
-function C2(D) {
-  const { lv, five } = D; if (lv.ORH == null) return [];
-  const first = five.filter(y => y.cm >= 574 && y.cm <= 629); if (first.length < 10 || first.some(y => y.vwap == null)) return [];
-  const bull = first.every(y => y.c > y.vwap), bear = first.every(y => y.c < y.vwap); if (!bull && !bear) return [];
-  const x = five.find(y => y.cm >= 634 && y.cm <= 719 && (bull ? y.c > lv.ORH : y.c < lv.ORL)); if (!x) return [];
-  return [{ mod: "C2", t: x.cm, side: bull ? 1 : -1, type: "mkt", m: x.cm + 1, struct: null,
-    why: `09:30–10:29 每根 5 分 K 都收在 VWAP ${bull ? "上" : "下"}方（趨勢日）；${hm(x.s)} 收 ${f2(x.c)} 突破開盤區間${bull ? "高" : "低"}` }];
-}
 
 console.log(`${days.length} 個交易日（有 ATR），計算訊號中…`);
 const prepped = days.map(d => {
@@ -75,3 +56,15 @@ for (const mod of MODS) {
 console.log("\n診斷：C1、C2 每種出場三年各自每筆期望值");
 for (const mod of ["C1", "C2"]) for (const e of EXITS) console.log(`  ${mod} ${e.label.padEnd(30)} ` + ["2024", "2025", "2026"].map(y => { const s = sum(tradesFor(mod, e, [y])); return `${y} ${s.n}筆 ${money(s.mean)}`; }).join("  "));
 console.log("\n通過：" + (passed.length ? passed.join("、") : "無"));
+
+// 上線用（實驗）：C1 用 2024–2026 全部資料照同樣選法選出場
+const fin = choose("C1", ["2024", "2025", "2026"]);
+if (fin) {
+  console.log(`\nC1 上線出場：${fin.e.label}｜全期（含滑價）${fmt(fin.s)}`);
+  const g = tradesFor("C1", fin.e, ["2024", "2025", "2026"]);
+  for (const [lab, cost] of [["遊戲成本", 0.225], ["含滑價", 2.4]]) for (const y of ["2024", "2025", "2026", "全期"]) {
+    const ts = g.filter(t => y === "全期" || t.td.startsWith(y)).map(t => ({ ...t, net: (t.pts - cost) * 20 }));
+    console.log(`  ${lab} ${y}：${fmt(sum(ts))}`);
+  }
+  fs.writeFileSync("c1_pick.out.json", JSON.stringify(fin.e));
+}

@@ -9,7 +9,7 @@ window.agentHTML = (key, size) => '<span class="agent ' + (size || "sm") + '" da
 // 兩種策略的回測成績（research/coach_winrate，1 口 NQ、遊戲手續費）
 const STRAT_INFO = {
   i2: { line: "一天最多 1 筆，等大行情；勝率較低，但總獲利較高", rules: "止盈 55 點 · 止損 145 點 · 12:29 出場 · 一天最多 1 筆", record: "回測 2024-01～2026-11：168 筆、勝率 69%、每筆 +$207｜2026：51 筆、勝率 78%、每筆 +$351" },
-  rr: { line: "實驗：小止損、追大獲利（風報比 1:5）。勝率低，常常連虧幾筆才等到一筆大賺", rules: "破底翻／破頂翻 · 止損放在結構外 2 點（最多 30 點）· 止盈＝止損 × 5 · 15:55 出場 · 一天最多 2 筆", record: "回測 2024-01～2026-11：252 筆、勝率 22%、實際風報比 1:4.1、每筆 +$59；含滑價每筆 +$16，2026 年 −$13。逐年前進測試沒有通過（research/high_rr）" },
+  rr: { line: "實驗：跳空不回補才進場，順勢追一段（風報比 1:2）。勝率約 4 成，大約 4 天一筆", rules: "開盤跳空 ≥ 1/4 平均振幅、前 30 分鐘沒回補、突破開盤區間 · 停損＝平均振幅 10% · 止盈 2 倍 · 15:55 出場 · 一天最多 1 筆", record: "回測 2024-01～2026-11：185 筆、勝率 38%、實際風報比 1:2.1、每筆 +$131（含滑價 +$87），三年都賺；樣本外 120 筆每筆 +$77，但筆數還不足以排除運氣（t 值 0.67，research/high_rr）" },
   hf: { line: "一天最多 5 筆，小賺多次；虧一筆當天就停。勝率高，但每筆賺得少", rules: "止盈 20 點 · 止損 100 點 · 14:59 出場 · 一天最多 5 筆", record: "回測 2024-01～2026-11：396 筆、勝率 88%、每筆 +$119｜2026：133 筆、勝率 87%、每筆 +$89（總獲利低於穩健）" }
 };
 const LOG_MENTOR = { rearm: "master-policy", open: "market-scan", check: "market-scan", reset: "market-scan", watch: "market-scan", status: "tp-sl", entry: "execution", risk: "risk-manager", warn: "safety", win: "tp-sl", loss: "tp-sl", stop: "master-policy", handover: "authorization" };
@@ -105,7 +105,7 @@ window.createCoachUI = function (bridge) {
     let headline = r.title, detail = r.detail;
     const exitAt = time(view.rule.exitMinute), done = state.trades.filter(t => t.result), dayNet = done.reduce((a, t) => a + t.result.net, 0);
     if (T && !T.result) { headline = (view.rule.maxTrades > 1 ? "第 " + T.n + " 筆 · " : "") + (T.side > 0 ? "多單" : "空單") + "持有中"; detail = T.handedOver ? "這筆由你管理。" : "等價格碰到止盈或止損，或 " + exitAt + " 時間出場。"; }
-    else if (!T && done.length && (state.done || r.phase === "expired")) { headline = "今天 " + done.length + " 筆 · 合計 " + signed(dayNet); detail = (view.rule.kind === "m1" ? "11:59" : "11:29") + " 後不再開新倉，今天的交易結束。"; }
+    else if (!T && done.length && (state.done || r.phase === "expired")) { headline = "今天 " + done.length + " 筆 · 合計 " + signed(dayNet); detail = (view.rule.kind === "c1" ? "11:59" : "11:29") + " 後不再開新倉，今天的交易結束。"; }
     else if (!T && done.length) detail = r.detail + " 今天已做 " + done.length + " 筆，合計 " + signed(dayNet) + "。";
     else if (T && T.result) { headline = done.length > 1 ? "今天 " + done.length + " 筆 · 合計 " + signed(dayNet) : (T.result.why === "時間出場" ? exitAt + " 時間出場 " : T.result.why + "出場 ") + signed(T.result.net); detail = "今天的交易結束。"; }
     $("#coachTitle").textContent = headline;
@@ -142,7 +142,7 @@ window.createCoachUI = function (bridge) {
     const strat = bridge.getStrategy(), info = STRAT_INFO[strat], stratLocked = (!!T || state.trades.length > 0) && !context.ended;
     for (const button of document.querySelectorAll("[data-strat]")) { button.classList.toggle("on", button.dataset.strat === strat); button.disabled = stratLocked && button.dataset.strat !== strat; }
     $("#coachStratInfo").textContent = info.line;
-    $("#coachTag").textContent = view.rule.kind === "m1" ? "破底翻／破頂翻規則" : "I2 價值區規則";
+    $("#coachTag").textContent = view.rule.kind === "c1" ? "跳空不回補規則" : "I2 價值區規則";
     $("#coachRules").innerHTML = escape(info.rules) + "<br>" + escape(info.record);
     // 商品與口數：進場後鎖定
     const size = bridge.getCoachSize(), locked = !!T || !!context.ended, pt = size.inst === "NQ" ? 20 : 2, fee = view.comm[size.inst] * 2;
@@ -151,7 +151,7 @@ window.createCoachUI = function (bridge) {
     $("#coachQty").disabled = locked;
     if (document.activeElement !== $("#coachQty")) $("#coachQty").value = T ? T.qty : size.qty;
     const risk = (view.rule.sl * pt + fee) * size.qty, reward = (view.rule.tp * pt - fee) * size.qty, over = !T && risk > view.remaining;
-    $("#coachSizeHint").innerHTML = T ? "已進場，口數鎖定。" : (view.rule.kind === "m1" ? "止損依結構，最多 " + view.rule.sl + " 點（最多 −" + whole(risk) + "）· 止盈＝止損 × " + view.rule.r + "（含手續費）" : "止損 −" + whole(risk) + " · 止盈 +" + whole(reward) + "（含手續費）") + (over ? '<br><span class="warn">超過今日額度 ' + whole(view.remaining) + '，虧到上限會被強制平倉。</span>' : "");
+    $("#coachSizeHint").innerHTML = T ? "已進場，口數鎖定。" : (view.rule.kind === "c1" ? (view.r.levels.slPts ? "今天停損 " + view.r.levels.slPts + " 點（最多 −" + whole((view.r.levels.slPts * pt + fee) * size.qty) + "）· 止盈 " + view.r.levels.tpPts + " 點" : "停損＝平均振幅 10% · 止盈＝停損 × " + view.rule.r) + "（含手續費）" : "止損 −" + whole(risk) + " · 止盈 +" + whole(reward) + "（含手續費）") + (over ? '<br><span class="warn">超過今日額度 ' + whole(view.remaining) + '，虧到上限會被強制平倉。</span>' : "");
   }
 
   function render() {

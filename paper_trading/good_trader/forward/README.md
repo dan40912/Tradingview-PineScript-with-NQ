@@ -11,7 +11,7 @@
 1. 從你的平台匯出當天（含前一個交易日）的 NQ 1 分 K 成 CSV
    - TradingView：圖表 → 匯出圖表資料，欄位 `time,open,high,low,close,Volume`
    - 或 repo `data/` 的格式：`timestamp_utc,open,high,low,close,volume,contract,trade_date`
-2. 執行（在 `paper_trading/good_trader` 資料夾）：
+2. 執行（在 `paper_trading/good_trader` 資料夾；高 RR 要用前 10 個交易日算平均振幅，CSV 請包含之前 10 個交易日）：
 
 ```sh
 node forward/record.js 你的檔案.csv --contract NQZ26
@@ -24,7 +24,7 @@ node forward/record.js 你的檔案.csv --contract NQZ26
 
 - 規則凍結日：穩健 2026-10-26（`docs/01_最終結論.md`：從這天起只交易 I2 v1）、高頻與高 RR（實驗）2026-12-02（加入遊戲當天）。凍結日以前的日期標為「凍結前回補」，不算實盤。
 - 規則版本＝`auto-coach.js`、`value-coach.js`、`rr-coach.js`、`sim.js`、`portfolio.js` 的 SHA-256 前 10 碼。
-- 版本變更紀錄：2026-12-02 加入高 RR 策略，`auto-coach.js` 有修改，版本從 `9616007ff2` 變成 `8f50c38877`，同天再修正畫面文字後變成 `0e5f70580b`（高頻、高 RR 的凍結版本）。穩健（I2）的交易邏輯沒有改（`coach_selftest.js` 29/29 一致）；舊紀錄保留原版本，不重寫。凍結後版本若改變，紀錄頁會標出「凍結後規則有變動」。
+- 版本變更紀錄：2026-12-02 加入高 RR 策略，`auto-coach.js` 有修改，版本從 `9616007ff2` 變成 `8f50c38877`，同天再修正畫面文字變成 `0e5f70580b`，高 RR 改用跳空不回補後變成 `f14faa26bb`（高頻、高 RR 的凍結版本）。高 RR 凍結前的回補紀錄已用新規則重算（`--only rr --force`）。穩健（I2）的交易邏輯沒有改（`coach_selftest.js` 29/29 一致）；舊紀錄保留原版本，不重寫。凍結後版本若改變，紀錄頁會標出「凍結後規則有變動」。
 - 評估點：第 40／80／160 筆。到評估點前不下結論、不改規則。
 - 成交是 1 分 K 模擬（市價買在 ask、賣在 bid；止損先於止盈），不是券商實際成交。口數固定 1 口 NQ、每日虧損上限 $3,000。
 - 換月日要用同一個合約的資料；TradingView 連續合約（NQ1!）在換月日的前日價值區可能不對，請用 `--contract` 對應的單一合約，或把那天當成不交易。

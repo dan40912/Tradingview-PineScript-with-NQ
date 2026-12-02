@@ -2,7 +2,8 @@
 // 研究用途，不是投資建議。成交為 1 分 K 模擬，不是券商成交。
 //
 // 用法：
-//   node record.js <1分K.csv[.gz]> [更多檔案…] [--from 2026-10-20] [--contract NQZ26] [--force]
+//   node record.js <1分K.csv[.gz]> [更多檔案…] [--from 2026-10-20] [--contract NQZ26] [--force] [--only i2,hf,rr]
+//   （平均振幅要用前 10 個交易日，CSV 請至少包含要記錄日期之前 10 個交易日）
 // 支援兩種 CSV：
 //   1. repo data/ 格式：timestamp_utc, open, high, low, close, volume, contract, trade_date
 //   2. TradingView 匯出：time（Unix 秒或 ISO 時間）, open, high, low, close, Volume（合約用 --contract 指定）
@@ -20,6 +21,7 @@ for (let i = 0; i < args.length; i++) {
   if (args[i] === "--from") opt.from = args[++i];
   else if (args[i] === "--contract") opt.contract = args[++i];
   else if (args[i] === "--force") opt.force = true;
+  else if (args[i] === "--only") opt.only = args[++i].split(",");
   else opt.files.push(args[i]);
 }
 if (!opt.files.length) { console.log("用法：node record.js <1分K.csv[.gz]> [--from YYYY-MM-DD] [--contract NQZ26] [--force]"); process.exit(1); }
@@ -47,7 +49,7 @@ for (const f of opt.files) {
     const t = repo ? Date.parse(c[col("timestamp_utc")]) : (/^\d+$/.test(c[col("time")]) ? +c[col("time")] * 1000 : Date.parse(c[col("time")]));
     if (!Number.isFinite(t)) continue;
     const et = etParts(t), td = repo ? c[col("trade_date")] : sessionDate(et);
-    if (opt.from && td < addDays(opt.from, -5)) continue;
+    if (opt.from && td < addDays(opt.from, -25)) continue;   // 多留幾天算平均振幅
     let m = et.h * 60 + et.m; if (et.date < td) m -= 1440;
     rows.push({ t, td, m, o: +c[col("open")], h: +c[col("high")], l: +c[col("low")], c: +c[col("close")], v: +(c[col("volume")] ?? 0) || 0, contract: repo ? c[col("contract")] : (opt.contract || "NQ") });
   }
@@ -80,10 +82,13 @@ for (let i = 1; i < tds.length; i++) {
   const open = bars.find(b => b.m === 570);
   if (prev.length < 200 || !open || bars.filter(b => b.m >= 570).length < 200) { console.log(td, "資料不足，略過"); continue; }
   const base = bars[0].o, va = valueArea(prev);
-  const day = { td, prev: tds[i - 1], contract: open.contract, base, sameContract: prev.at(-1).contract === open.contract,
+  // 平均振幅：前 10 個交易日 09:30–16:00 振幅（高 RR 教練的停損用）
+  const ranges = tds.slice(Math.max(0, i - 10), i).map(t => days.get(t).filter(b => b.m >= 570 && b.m < 960)).filter(r => r.length).map(r => Math.max(...r.map(b => b.h)) - Math.min(...r.map(b => b.l)));
+  const atr = ranges.length >= 10 ? ranges.reduce((a, b) => a + b, 0) / ranges.length : null;
+  const day = { td, prev: tds[i - 1], contract: open.contract, base, sameContract: prev.at(-1).contract === open.contract, atr,
     lv: { ...va, PDH: Math.max(...prev.map(b => b.h)), PDL: Math.min(...prev.map(b => b.l)), PDC: prev.at(-1).c },
     bars: bars.map(b => [b.m, ...[b.o, b.h, b.l, b.c].map(v => Math.round((v - base) * 4)), b.v]) };
-  for (const strategy of ["i2", "hf", "rr"]) {
+  for (const strategy of ["i2", "hf", "rr"].filter(s => !opt.only || opt.only.includes(s))) {
     const idx = journal.entries.findIndex(e => e.td === td && e.strategy === strategy);
     if (idx >= 0 && !opt.force) { skipped++; continue; }
     const s = runCoach(day, strategy);
