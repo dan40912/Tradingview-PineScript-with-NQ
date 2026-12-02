@@ -70,6 +70,10 @@
 
 判定：不通過（勝率和次數都達標，但不賺錢）。每次都是「看起來勝率最高」的組合，到了下一年勝率還在、錢卻沒了。
 
+## 第 4 輪：加上「每年每筆 ≥ +$40」門檻再挑勝率（`node walkforward4.js ../coach_payout/all_days.json`）
+
+2025+2026 前進測試：279 筆、每天 0.57 筆、勝率 79.9%、**每筆 −$11、合計 −$3,107**（I2 +$21,484）→ 不通過，本題結案。
+
 ## 重跑
 
 ```sh
@@ -77,5 +81,6 @@ node grid.js ../coach_payout/all_days.json       # 第 1 輪
 node grid_atr.js ../coach_payout/all_days.json   # 第 2 輪
 node payout_compare.js ../coach_payout/all_days.json   # 穩健 vs 高頻 出金機率
 node walkforward.js ../coach_payout/all_days.json   # 第 3 輪：逐年前進測試選法
+node walkforward4.js ../coach_payout/all_days.json  # 第 4 輪：加獲利門檻
 ```
 （`all_days.json` 由 `../coach_payout/build_all.py` 產生。）
