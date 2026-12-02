@@ -13,7 +13,7 @@ const GT = path.join(__dirname, "..");
 const { runCoach } = require(path.join(GT, "coach_selftest.js"));
 const JOURNAL = path.join(__dirname, "journal.json");
 // 規則凍結日：穩健＝I2 v1（docs/01_最終結論.md 2026-10-26 起只交易 I2 v1）；高頻＝2026-12-02 加入遊戲
-const FREEZE = { i2: "2026-10-26", hf: "2026-12-02" };
+const FREEZE = { i2: "2026-10-26", hf: "2026-12-02", rr: "2026-12-02" };
 
 const args = process.argv.slice(2), opt = { files: [] };
 for (let i = 0; i < args.length; i++) {
@@ -24,7 +24,7 @@ for (let i = 0; i < args.length; i++) {
 }
 if (!opt.files.length) { console.log("用法：node record.js <1分K.csv[.gz]> [--from YYYY-MM-DD] [--contract NQZ26] [--force]"); process.exit(1); }
 
-const version = crypto.createHash("sha256").update(["auto-coach.js", "value-coach.js", "sim.js", "portfolio.js"].map(f => fs.readFileSync(path.join(GT, f), "utf8")).join("\n")).digest("hex").slice(0, 10);
+const version = crypto.createHash("sha256").update(["auto-coach.js", "value-coach.js", "rr-coach.js", "sim.js", "portfolio.js"].map(f => fs.readFileSync(path.join(GT, f), "utf8")).join("\n")).digest("hex").slice(0, 10);
 
 // ---------- 讀 CSV ----------
 const fmtET = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
@@ -83,7 +83,7 @@ for (let i = 1; i < tds.length; i++) {
   const day = { td, prev: tds[i - 1], contract: open.contract, base, sameContract: prev.at(-1).contract === open.contract,
     lv: { ...va, PDH: Math.max(...prev.map(b => b.h)), PDL: Math.min(...prev.map(b => b.l)), PDC: prev.at(-1).c },
     bars: bars.map(b => [b.m, ...[b.o, b.h, b.l, b.c].map(v => Math.round((v - base) * 4)), b.v]) };
-  for (const strategy of ["i2", "hf"]) {
+  for (const strategy of ["i2", "hf", "rr"]) {
     const idx = journal.entries.findIndex(e => e.td === td && e.strategy === strategy);
     if (idx >= 0 && !opt.force) { skipped++; continue; }
     const s = runCoach(day, strategy);
@@ -99,8 +99,8 @@ for (let i = 1; i < tds.length; i++) {
 journal.entries.sort((a, b) => a.td.localeCompare(b.td) || a.strategy.localeCompare(b.strategy));
 journal.updatedAt = new Date().toISOString();
 fs.writeFileSync(JOURNAL, JSON.stringify(journal, null, 1));
-for (const st of ["i2", "hf"]) {
+for (const st of ["i2", "hf", "rr"]) {
   const fw = journal.entries.filter(e => e.strategy === st && e.forward), tr = fw.flatMap(e => e.trades), net = tr.reduce((a, t) => a + t.net, 0);
-  console.log(`${st === "i2" ? "穩健" : "高頻"}：前進測試 ${fw.length} 天、${tr.length} 筆、勝 ${tr.filter(t => t.net > 0).length}、淨 ${net >= 0 ? "+" : "−"}$${Math.abs(net).toFixed(2)}（規則凍結 ${FREEZE[st]} 之後）`);
+  console.log(`${{ i2: "穩健", hf: "高頻", rr: "高 RR" }[st]}：前進測試 ${fw.length} 天、${tr.length} 筆、勝 ${tr.filter(t => t.net > 0).length}、淨 ${net >= 0 ? "+" : "−"}$${Math.abs(net).toFixed(2)}（規則凍結 ${FREEZE[st]} 之後）`);
 }
 console.log(`新增／更新 ${added} 筆紀錄、略過 ${skipped} 筆；規則版本 ${version}；寫入 ${path.relative(process.cwd(), JOURNAL)}`);

@@ -9,6 +9,7 @@ globalThis.ExamSim = X;
 new Function(fs.readFileSync(path.join(__dirname, "portfolio.js"), "utf8"))();
 const ValueCoach = require("./value-coach.js");
 const AutoCoach = require("./auto-coach.js");
+const RRCoach = require("./rr-coach.js");
 const contracts = (() => { const w = {}; new Function("window", fs.readFileSync(path.join(__dirname, "coach-metadata.js"), "utf8"))(w); return w.CoachContracts; })();
 const days = JSON.parse(fs.readFileSync(path.join(__dirname, "days.json"), "utf8")).map(d => ({ ...d, sameContract: contracts[d.td] ?? null }));
 const COMM = { NQ: 2.25, MNQ: 0.75 }, RISK = 3000;
@@ -23,7 +24,7 @@ function runCoach(day, ruleKey) {
     evaluate(minute, opts) {
       const visible = bars.filter(b => b.m < minute);
       const cur = bars.find(b => b.m === minute); if (cur) visible.push({ m: cur.m, o: cur.o });
-      return ValueCoach.evaluate(day, visible, minute - 1, opts);
+      return (opts && opts.kind === "m1" ? RRCoach : ValueCoach).evaluate(day, visible, minute - 1, opts);
     },
   });
   let i = bars.findIndex(b => b.m >= 570);
@@ -102,4 +103,23 @@ for (const day of days) {
 }
 console.log(`高頻：${n} 筆；與 fastsim 一致 ${same}/${n}；勝率 ${(100 * wins / Math.max(1, same)).toFixed(1)}%；合計 $${sum.toFixed(2)}（1 口 NQ）`);
 if (diff.length) { console.log("不一致：", diff.slice(0, 8).join("、")); process.exit(1); }
+
+// 高 RR 策略 vs research/high_rr 的撮合（破底翻＋結構停損＋5R）
+const { prepare, signals } = require("../../research/strategy_modules/modules.js");
+const { simulate } = require("../../research/high_rr/engine_rr.js");
+let rn = 0, rsame = 0, rwin = 0, rsum = 0; const rdiff = [];
+for (const day of days) {
+  if (day.sameContract !== true) continue;
+  const D = prepare(day), ref = simulate(D, signals(D).M1, { type: "struct", r: 5 }, 0.225);
+  const s = runCoach(day, "rr"), mine = s.trades.concat(s.trade && !s.trade.result ? [s.trade] : []);
+  rn += ref.length;
+  ref.forEach((r, j) => {
+    const t = mine[j];
+    if (t && t.result && t.t === r.tIn && t.entry === r.entry && t.sl === r.sl && t.tp === r.tp && t.result.exit === r.exit) { rsame++; if (t.result.net > 0) rwin++; rsum += t.result.net; }
+    else rdiff.push(day.td + " #" + (j + 1) + " coach " + (t ? [t.t, t.entry, t.sl, t.tp, t.result && t.result.exit].join("/") : "-") + " ref " + [r.tIn, r.entry, r.sl, r.tp, r.exit].join("/"));
+  });
+  if (mine.length !== ref.length) rdiff.push(day.td + " 筆數 " + mine.length + " vs " + ref.length);
+}
+console.log(`高 RR：${rn} 筆；與 research/high_rr 一致 ${rsame}/${rn}；勝率 ${(100 * rwin / Math.max(1, rsame)).toFixed(1)}%；合計 $${rsum.toFixed(2)}（1 口 NQ）`);
+if (rdiff.length) { console.log("不一致：\n" + rdiff.slice(0, 8).join("\n")); process.exit(1); }
 }

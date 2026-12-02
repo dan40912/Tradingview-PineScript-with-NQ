@@ -90,7 +90,7 @@
         <div class="card-h"><h3>教練團 · 自動交易</h3><span class="tag">I2 價值區規則</span><span class="pill" id="coachPhase"></span></div>
         <div class="card-body">
           <div class="coach-hero"><span class="agent lg" id="coachAvatar" data-agent="master-policy"><img src="assets/agents/master-policy-agent.png" alt=""></span><div><p class="coach-speaker" id="coachSpeaker">策略教練</p><p class="coach-headline" id="coachTitle"></p><p class="coach-sub" id="coachDetail"></p></div></div>
-          <div class="coach-strat"><div class="seg" id="coachStrat" aria-label="教練策略"><button data-strat="hf">高頻</button><button data-strat="i2">穩健</button></div><p class="hint" id="coachStratInfo"></p></div>
+          <div class="coach-strat"><div class="seg" id="coachStrat" aria-label="教練策略"><button data-strat="hf">高頻</button><button data-strat="i2">穩健</button><button data-strat="rr">高 RR</button></div><p class="hint" id="coachStratInfo"></p></div>
           <ol class="checks" id="coachChecks" aria-label="進場條件"></ol>
           <div class="coach-size" id="coachSize"><span class="agent sm" data-agent="risk-manager"><img src="assets/agents/risk-manager-agent.png" alt="風控教練"></span><div class="seg" id="coachInst" aria-label="教練下單商品"><button data-cinst="NQ">NQ</button><button data-cinst="MNQ">MNQ</button></div><div class="step"><button data-cq="-1" aria-label="口數減 1">−</button><input id="coachQty" type="number" min="1" max="50" step="1" value="1" aria-label="教練下單口數"><button data-cq="1" aria-label="口數加 1">＋</button></div><p class="hint" id="coachSizeHint"></p></div>
           <div class="coach-trade" id="coachTrade" hidden></div>
@@ -178,7 +178,7 @@
 <dialog id="reviewArchive" class="coach-dialog" aria-labelledby="archiveTitle"><h2 id="archiveTitle">複盤紀錄</h2><div id="reviewArchiveList"></div><div class="dlg-actions"><button data-close-coach="reviewArchive">關閉</button></div></dialog>
 <dialog id="restartConfirm" class="coach-dialog" aria-labelledby="restartTitle"><h2 id="restartTitle">重新開始挑戰？</h2><p id="restartSummary"></p><div class="dlg-actions"><button id="restartCancel">保留這輪</button><button id="restartAccept" class="sell">重設</button></div></dialog>
 
-<script src="coach-metadata.js"></script><script src="value-coach.js"></script><script src="auto-coach.js"></script><script src="review-chart.js"></script><script src="coach-ui.js"></script>
+<script src="coach-metadata.js"></script><script src="value-coach.js"></script><script src="rr-coach.js"></script><script src="auto-coach.js"></script><script src="review-chart.js"></script><script src="coach-ui.js"></script>
 <script src="sim.js"></script><script src="portfolio.js"></script>
 <script>
 (() => {
@@ -550,7 +550,7 @@ function liveLevels(src) {
   const lv = D.lv, pd = md(D.prev), ond = md(addDays(D.td, -1));
   const L = [["VAH " + pd, lv.VAH, C.va, []], ["POC " + pd, lv.POC, C.va, [2, 3]], ["VAL " + pd, lv.VAL, C.va, []], ["前日高 " + pd, lv.PDH, C.lvl, []], ["前日低 " + pd, lv.PDL, C.lvl, []], ["前日收 " + pd, lv.PDC, C.lvl, [2, 3]]];
   if (isFinite(onh)) { const done = src.some(b => b.m >= 570); L.push([`夜盤高${done ? "" : "（進行中）"} ${ond} 18:00–`, onh, C.on, [5, 4]], [`夜盤低${done ? "" : "（進行中）"}`, onl, C.on, [5, 4]]); }
-  return IND.detailLevels ? L : L.slice(0,3);
+  return IND.detailLevels || (teachView() && coachStrategy === "rr") ? L : L.slice(0,3);   // 高 RR 教練看前日高低、夜盤高低
 }
 function draw() {
   if (!D) return;
@@ -687,7 +687,8 @@ function currentCoach(at = curT(), opts) {
   const visible = BARS.filter(bar => bar.m < minute);
   const current = BARS.find(bar => bar.m === minute);
   if (current) visible.push({ m: current.m, o: current.o });
-  return window.ValueCoach.evaluate(D, visible, completedThrough, opts || coach?.evalOpts());
+  const o = opts || coach?.evalOpts();
+  return (o && o.kind === "m1" ? window.RRCoach : window.ValueCoach).evaluate(D, visible, completedThrough, o);
 }
 const AGENT_IMG = {};
 ["execution"].forEach(key => { const img = new Image(); img.onload = () => draw(); img.src = "assets/agents/" + key + "-agent.png"; AGENT_IMG[key] = img; });

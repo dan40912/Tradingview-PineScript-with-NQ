@@ -38,7 +38,7 @@
 <div class="app">
   <header class="card fw-top">
     <div class="brand"><span class="logo" aria-hidden="true">GT</span><b>GOOD TRADER</b></div>
-    <div class="seg" id="strat" aria-label="策略"><button data-s="i2" class="on">穩健</button><button data-s="hf">高頻</button></div>
+    <div class="seg" id="strat" aria-label="策略"><button data-s="i2" class="on">穩健</button><button data-s="hf">高頻</button><button data-s="rr">高 RR</button></div>
     <label class="switch" style="font-size:13px"><input type="checkbox" id="showBackfill"><span>顯示凍結前回補</span></label>
     <span class="grow"></span>
     <a href="看盤考試.html">回到看盤</a>
@@ -83,9 +83,9 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 const money = v => (v < 0 ? "−$" : "+$") + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const px = v => Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const hm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(Math.floor(m % 60)).padStart(2, "0");
-const NAME = { i2: "穩健", hf: "高頻" };
+const NAME = { i2: "穩健", hf: "高頻", rr: "高 RR（實驗）" };
 let J = null, strat = "i2";
-try { strat = localStorage.getItem("goodTrader.fwStrat") === "hf" ? "hf" : "i2"; } catch (e) {}
+try { const v = localStorage.getItem("goodTrader.fwStrat"); strat = ["i2", "hf", "rr"].includes(v) ? v : "i2"; } catch (e) {}
 
 function setTheme(t) { document.documentElement.dataset.theme = t; try { localStorage.setItem("goodTrader.theme", t); } catch (e) {} $("#themeToggle").textContent = t === "dark" ? "☀" : "☾"; render(); }
 $("#themeToggle").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");

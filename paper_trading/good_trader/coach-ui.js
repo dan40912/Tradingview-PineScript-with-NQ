@@ -9,6 +9,7 @@ window.agentHTML = (key, size) => '<span class="agent ' + (size || "sm") + '" da
 // 兩種策略的回測成績（research/coach_winrate，1 口 NQ、遊戲手續費）
 const STRAT_INFO = {
   i2: { line: "一天最多 1 筆，等大行情；勝率較低，但總獲利較高", rules: "止盈 55 點 · 止損 145 點 · 12:29 出場 · 一天最多 1 筆", record: "回測 2024-01～2026-11：168 筆、勝率 69%、每筆 +$207｜2026：51 筆、勝率 78%、每筆 +$351" },
+  rr: { line: "實驗：小止損、追大獲利（風報比 1:5）。勝率低，常常連虧幾筆才等到一筆大賺", rules: "破底翻／破頂翻 · 止損放在結構外 2 點（最多 30 點）· 止盈＝止損 × 5 · 15:55 出場 · 一天最多 2 筆", record: "回測 2024-01～2026-11：252 筆、勝率 22%、實際風報比 1:4.1、每筆 +$59；含滑價每筆 +$16，2026 年 −$13。逐年前進測試沒有通過（research/high_rr）" },
   hf: { line: "一天最多 5 筆，小賺多次；虧一筆當天就停。勝率高，但每筆賺得少", rules: "止盈 20 點 · 止損 100 點 · 14:59 出場 · 一天最多 5 筆", record: "回測 2024-01～2026-11：396 筆、勝率 88%、每筆 +$119｜2026：133 筆、勝率 87%、每筆 +$89（總獲利低於穩健）" }
 };
 const LOG_MENTOR = { rearm: "master-policy", open: "market-scan", check: "market-scan", reset: "market-scan", watch: "market-scan", status: "tp-sl", entry: "execution", risk: "risk-manager", warn: "safety", win: "tp-sl", loss: "tp-sl", stop: "master-policy", handover: "authorization" };
@@ -149,7 +150,7 @@ window.createCoachUI = function (bridge) {
     $("#coachQty").disabled = locked;
     if (document.activeElement !== $("#coachQty")) $("#coachQty").value = T ? T.qty : size.qty;
     const risk = (view.rule.sl * pt + fee) * size.qty, reward = (view.rule.tp * pt - fee) * size.qty, over = !T && risk > view.remaining;
-    $("#coachSizeHint").innerHTML = T ? "已進場，口數鎖定。" : "止損 −" + whole(risk) + " · 止盈 +" + whole(reward) + "（含手續費）" + (over ? '<br><span class="warn">超過今日額度 ' + whole(view.remaining) + '，虧到上限會被強制平倉。</span>' : "");
+    $("#coachSizeHint").innerHTML = T ? "已進場，口數鎖定。" : (view.rule.kind === "m1" ? "止損依結構，最多 " + view.rule.sl + " 點（最多 −" + whole(risk) + "）· 止盈＝止損 × " + view.rule.r + "（含手續費）" : "止損 −" + whole(risk) + " · 止盈 +" + whole(reward) + "（含手續費）") + (over ? '<br><span class="warn">超過今日額度 ' + whole(view.remaining) + '，虧到上限會被強制平倉。</span>' : "");
   }
 
   function render() {

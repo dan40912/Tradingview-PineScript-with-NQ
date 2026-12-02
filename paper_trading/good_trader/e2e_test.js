@@ -91,9 +91,19 @@ const srv = http.createServer((req, res) => {
     assert.ok(await page.isDisabled("[data-strat=i2]"), "下過單後策略鎖定");
     assert.match(await page.textContent("#coachRules"), /一天最多 5 筆/);
     await shot(page, device + "-hf");
+    // 高 RR（實驗）：2024-04-25 破底翻，停損在結構外、止盈 5 倍
+    await page.click("#eStay").catch(() => {});
+    await page.evaluate(() => window.__exam.load("2024-04-25"));
+    await page.click("[data-strat=rr]");
+    for (let i = 0; i < 20 && !(await page.evaluate(() => window.__exam.coach.state.trades.some(t => t.result))); i++) await page.evaluate(() => window.__exam.coachNext());
+    const rr = await page.evaluate(() => window.__exam.coach.state.trades[0]);
+    assert.deepStrictEqual([rr.t, rr.side, rr.entry, rr.sl, rr.tp, rr.result.why], [580, 1, 17335.5, 17306.25, 17481.75, "止盈"], "高 RR：破底翻 5R 止盈");
+    assert.ok(Math.abs((rr.tp - rr.entry) - 5 * (rr.entry - rr.sl)) <= 0.25, "高 RR：止盈＝止損 5 倍");
+    assert.match(await page.textContent("#coachRules"), /逐年前進測試沒有通過/);
+    await shot(page, device + "-rr");
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(overflow <= 0, device + " 不應有橫向捲動：" + overflow);
-    console.log(device + "：手動下單、自動交易 3 口 MNQ（空 @ 19,904.50 → 止盈 +$325.50）、存檔續玩、結算計入挑戰、高頻一天 4 筆 都正常");
+    console.log(device + "：手動下單、自動交易 3 口 MNQ（空 @ 19,904.50 → 止盈 +$325.50）、存檔續玩、結算計入挑戰、高頻一天 4 筆、高 RR 破底翻 5R 都正常");
     await context.close();
   }
   // 前進測試紀錄頁
