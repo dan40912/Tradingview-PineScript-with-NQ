@@ -1,0 +1,152 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>前進測試紀錄</title>
+<meta name="description" content="GOOD TRADER 教練的前進測試紀錄：規則先凍結，之後每天照規則記錄，虧損也記。">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("goodTrader.theme")==="dark"?"dark":"light"}catch(e){document.documentElement.dataset.theme="light"}</script>
+<link rel="stylesheet" href="app.css">
+<style>
+.fw-hero{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;padding:16px}
+.fw-hero h1{font-size:20px;margin-bottom:4px}
+.fw-hero p{color:var(--muted);font-size:13.5px}
+.fw-meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted);margin-top:6px}
+.fw-meta b{color:var(--ink);font-family:var(--f-num)}
+.fw-curve{height:220px;width:100%;display:block}
+.fw-day{border-top:1px solid var(--line);padding:12px 14px}
+.fw-day:first-child{border-top:0}
+.fw-day summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:auto auto 1fr auto;gap:10px;align-items:center}
+.fw-day summary::-webkit-details-marker{display:none}
+.fw-date{font-family:var(--f-num);font-weight:700}
+.fw-badge{font-size:11px;padding:1px 8px;border-radius:99px;background:var(--raise);color:var(--muted)}
+.fw-badge.live{background:color-mix(in srgb,var(--coach) 16%,transparent);color:var(--coach);font-weight:700}
+.fw-sum{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fw-net{font-family:var(--f-num);font-weight:700}
+.fw-body{display:grid;gap:10px;margin-top:10px}
+.fw-trade{display:grid;gap:4px;padding:10px 12px;border-radius:var(--r-sm);background:var(--panel2);border:1px solid var(--line);font-size:13px}
+.fw-trade .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fw-trade .top b{font-size:14px}
+.fw-trade .top .fw-net{margin-left:auto}
+.fw-trade .lv{font-family:var(--f-num);font-size:12px;color:var(--muted)}
+.fw-eval{display:grid;gap:6px}
+.fw-eval div{display:flex;justify-content:space-between;font-size:13px}
+.fw-eval i{display:block;height:6px;border-radius:3px;background:var(--raise);overflow:hidden}
+.fw-eval i b{display:block;height:100%;background:var(--coach)}
+.fw-empty{padding:18px;color:var(--muted)}
+.fw-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px}
+.fw-grid{grid-template-columns:minmax(0,1fr) 320px}
+@media (max-width:900px){.fw-grid{grid-template-columns:minmax(0,1fr)}.fw-day summary{grid-template-columns:auto 1fr auto}.fw-sum{display:none}}
+.fw-top a{color:var(--ink);text-decoration:none;font-weight:600;border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 12px;background:var(--raise)}
+</style>
+
+<div class="app">
+  <header class="card fw-top">
+    <div class="brand"><span class="logo" aria-hidden="true">GT</span><b>GOOD TRADER</b></div>
+    <div class="seg" id="strat" aria-label="策略"><button data-s="i2" class="on">穩健</button><button data-s="hf">高頻</button></div>
+    <label class="switch" style="font-size:13px"><input type="checkbox" id="showBackfill"><span>顯示凍結前回補</span></label>
+    <span class="grow"></span>
+    <a href="看盤考試.html">回到看盤</a>
+    <button id="themeToggle" type="button" aria-label="切換深色主題" style="width:36px;padding:0">☾</button>
+  </header>
+
+  <section class="card fw-hero">
+    <span class="agent lg" data-agent="heartbeat-reporter"><img src="assets/agents/heartbeat-reporter-agent.png" alt="複盤教練"></span>
+    <div>
+      <h1>前進測試紀錄</h1>
+      <p>規則先凍結，之後每天照規則記錄，不回頭改；虧損也記。這是判斷教練有沒有用的唯一證據，比任何回測都重要。</p>
+      <div class="fw-meta" id="meta"></div>
+    </div>
+  </section>
+
+  <section class="stats" id="stats"></section>
+
+  <div class="desk fw-grid">
+    <section class="card">
+      <div class="card-h"><h3>累積淨損益（1 口 NQ）</h3><span class="tag" id="curveTag"></span></div>
+      <div class="card-body"><canvas class="fw-curve" id="curve" aria-label="累積淨損益曲線"></canvas></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><span class="agent sm" data-agent="master-policy"><img src="assets/agents/master-policy-agent.png" alt="策略教練"></span><h3>固定評估點</h3></div>
+      <div class="card-body fw-eval" id="eval"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="card-h"><h3>每日紀錄</h3><span class="tag" id="dayCount"></span></div>
+    <div id="days"></div>
+  </section>
+
+  <details class="foot"><summary>這份紀錄怎麼來的</summary><p>每天收盤後，用 <code>forward/record.js</code> 把當天 1 分 K 交給遊戲裡同一套教練程式（auto-coach.js），記下每個決策和每筆交易。成交是用 1 分 K 模擬（市價買在 ask、賣在 bid；止損先於止盈），不是券商實際成交，實盤可能更差。規則檔案的指紋（版本）一起記下，規則被改過就看得出來。研究用途，不是投資建議。</p></details>
+</div>
+
+<script src="coach-ui.js"></script>
+<script>
+(() => {
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const money = v => (v < 0 ? "−$" : "+$") + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const px = v => Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const hm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(Math.floor(m % 60)).padStart(2, "0");
+const NAME = { i2: "穩健", hf: "高頻" };
+let J = null, strat = "i2";
+try { strat = localStorage.getItem("goodTrader.fwStrat") === "hf" ? "hf" : "i2"; } catch (e) {}
+
+function setTheme(t) { document.documentElement.dataset.theme = t; try { localStorage.setItem("goodTrader.theme", t); } catch (e) {} $("#themeToggle").textContent = t === "dark" ? "☀" : "☾"; render(); }
+$("#themeToggle").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+$("#themeToggle").textContent = document.documentElement.dataset.theme === "dark" ? "☀" : "☾";
+$$("#strat [data-s]").forEach(b => b.onclick = () => { strat = b.dataset.s; try { localStorage.setItem("goodTrader.fwStrat", strat); } catch (e) {} render(); });
+$("#showBackfill").onchange = render;
+
+function render() {
+  if (!J) return;
+  $$("#strat [data-s]").forEach(b => b.classList.toggle("on", b.dataset.s === strat));
+  const freeze = J.freeze[strat], showBack = $("#showBackfill").checked;
+  const mine = J.entries.filter(e => e.strategy === strat), fw = mine.filter(e => e.forward);
+  const trades = fw.flatMap(e => e.trades), net = trades.reduce((a, t) => a + t.net, 0), wins = trades.filter(t => t.net > 0).length;
+  let cum = 0, peak = 0, dd = 0; for (const e of fw) { cum += e.trades.reduce((a, t) => a + t.net, 0); peak = Math.max(peak, cum); dd = Math.max(dd, peak - cum); }
+  const versions = [...new Set(fw.map(e => e.version))];
+  $("#meta").innerHTML = `<span>策略 <b>${NAME[strat]}</b></span><span>規則凍結 <b>${freeze}</b></span><span>規則版本 <b>${esc(versions.join("、") || "—")}</b>${versions.length > 1 ? '（<span class="dn">凍結後規則有變動</span>）' : ""}</span><span>最後紀錄 <b>${fw.at(-1)?.td || "—"}</b></span>`;
+  const stat = (l, v, s, cls) => `<div class="stat"><span class="l">${l}</span><b class="v ${cls || ""}">${v}</b><span class="s">${s || ""}</span></div>`;
+  $("#stats").innerHTML = stat("實盤交易日", fw.length, "凍結後才算") + stat("交易筆數", trades.length, trades.length ? "有交易的天 " + fw.filter(e => e.trades.length).length : "") + stat("勝率", trades.length ? Math.round(100 * wins / trades.length) + "%" : "—", wins + " 勝 " + (trades.length - wins) + " 負")
+    + stat("淨損益", trades.length ? money(net) : "—", "每筆 " + (trades.length ? money(net / trades.length) : "—"), net > 0 ? "up" : net < 0 ? "dn" : "") + stat("最大回撤", trades.length ? "−$" + dd.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "—", "收盤計") + stat("下一個評估點", next(trades.length), "第 40／80／160 筆");
+  $("#eval").innerHTML = [40, 80, 160].map(n => `<div><span>第 ${n} 筆</span><span class="num">${Math.min(trades.length, n)} / ${n}</span></div><i><b style="width:${Math.min(100, 100 * trades.length / n)}%"></b></i>`).join("")
+    + `<p class="hint">到達評估點前不下結論、不改規則。40 筆只能看出大方向，160 筆才比較有說服力。</p>`;
+  drawCurve(mine, showBack);
+  const list = (showBack ? mine : fw).slice().reverse();
+  $("#dayCount").textContent = list.length + " 天";
+  $("#days").innerHTML = list.length ? list.map(dayCard).join("") : `<div class="fw-empty">規則 ${freeze} 凍結後還沒有紀錄。每天收盤後執行 <code>node forward/record.js 當天1分K.csv</code> 就會出現在這裡。</div>`;
+}
+const next = n => { const t = [40, 80, 160].find(x => x > n); return t ? "還差 " + (t - n) + " 筆" : "已滿 160 筆"; };
+
+function dayCard(e) {
+  const net = e.trades.reduce((a, t) => a + t.net, 0), last = e.log.at(-1)?.text || "";
+  const sum = e.trades.length ? e.trades.map(t => (t.side > 0 ? "多" : "空") + " " + t.why).join("、") : last;
+  return `<details class="fw-day"><summary><span class="fw-date">${e.td}</span><span class="fw-badge ${e.forward ? "live" : ""}">${e.forward ? "實盤紀錄" : "凍結前回補"}</span><span class="fw-sum">${esc(sum)}</span><span class="fw-net ${net > 0 ? "up" : net < 0 ? "dn" : "muted"}">${e.trades.length ? money(net) : "不交易"}</span></summary>
+    <div class="fw-body">
+      <div class="lv muted num" style="font-size:12px">${esc(e.contract)} · 開盤 ${px(e.open)} · VAH ${px(e.levels.VAH)} · POC ${px(e.levels.POC)} · VAL ${px(e.levels.VAL)}${e.sameContract ? "" : " · 換月日"}</div>
+      ${e.trades.map(t => `<div class="fw-trade"><div class="top">${window.agentHTML(t.net >= 0 ? "tp-sl" : "safety")}<b class="${t.side > 0 ? "up" : "dn"}">#${t.n} ${t.side > 0 ? "多" : "空"} ${t.qty} ${esc(t.inst)}</b><span class="muted num">${hm(t.t)} → ${hm(t.tOut)}</span><span class="fw-net ${t.net >= 0 ? "up" : "dn"}">${money(t.net)}</span></div>
+        <div class="lv">進場 ${px(t.entry)} · 止盈 ${px(t.tp)} · 止損 ${px(t.sl)} · 出場 ${px(t.exit)}（${esc(t.why)}，${t.pts >= 0 ? "+" : "−"}${px(Math.abs(t.pts))} 點）</div>
+        <div><b>進場原因</b>：${esc(t.reason)}</div></div>`).join("")}
+      <ol class="coach-log" style="max-height:none">${e.log.map(l => `<li data-kind="${l.kind}">${window.agentHTML(LOG_MENTOR[l.kind] || "master-policy")}<time>${hm(l.t)}</time><span class="t">${esc(l.text)}</span></li>`).join("")}</ol>
+      <p class="hint">規則版本 ${esc(e.version)} · 記錄於 ${esc(e.recordedAt.slice(0, 10))}</p>
+    </div></details>`;
+}
+
+function drawCurve(entries, showBack) {
+  const cv = $("#curve"), ctx = cv.getContext("2d"), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  ctx.clearRect(0, 0, W, H);
+  const list = showBack ? entries : entries.filter(e => e.forward);
+  $("#curveTag").textContent = showBack ? "灰色＝凍結前回補" : "只算凍結後";
+  if (!list.length) { ctx.fillStyle = css("--muted"); ctx.font = "13px " + css("--f-ui"); ctx.fillText("還沒有紀錄", 12, 24); return; }
+  let cum = 0; const pts = [{ td: "", v: 0, fw: list[0].forward }].concat(list.map(e => ({ td: e.td, v: (cum += e.trades.reduce((a, t) => a + t.net, 0)), fw: e.forward })));
+  const lo = Math.min(0, ...pts.map(p => p.v)), hi = Math.max(0, ...pts.map(p => p.v)), pad = Math.max(200, (hi - lo) * .1);
+  const L = 64, R = W - 10, T = 10, B = H - 22, x = i => L + (R - L) * i / Math.max(1, pts.length - 1), y = v => T + (hi + pad - v) / (hi - lo + 2 * pad) * (B - T);
+  ctx.font = "11px " + css("--f-num"); ctx.textBaseline = "middle"; ctx.fillStyle = css("--muted");
+  for (const v of [lo, 0, hi]) { ctx.strokeStyle = css("--grid"); ctx.beginPath(); ctx.moveTo(L, y(v)); ctx.lineTo(R, y(v)); ctx.stroke(); ctx.fillText((v < 0 ? "−$" : "$") + Math.abs(Math.round(v)).toLocaleString("en-US"), 4, y(v)); }
+  for (let i = 1; i < pts.length; i++) { ctx.strokeStyle = pts[i].fw ? css("--coach") : css("--dim"); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x(i - 1), y(pts[i - 1].v)); ctx.lineTo(x(i), y(pts[i].v)); ctx.stroke(); }
+  ctx.fillStyle = css("--muted"); ctx.textAlign = "left"; ctx.fillText(pts[1].td, L, H - 8); ctx.textAlign = "right"; ctx.fillText(pts.at(-1).td, R, H - 8); ctx.textAlign = "left";
+}
+new ResizeObserver(() => render()).observe(document.body);
+
+fetch("forward/journal.json").then(r => { if (!r.ok) throw Error(); return r.json(); }).then(j => { J = j; render(); })
+  .catch(() => { $("#days").innerHTML = '<div class="fw-empty">讀不到 forward/journal.json。請用本機 HTTP 伺服器開啟（見 README）。</div>'; });
+})();
+</script>

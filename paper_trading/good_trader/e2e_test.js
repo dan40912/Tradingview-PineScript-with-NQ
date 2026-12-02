@@ -96,6 +96,20 @@ const srv = http.createServer((req, res) => {
     console.log(device + "：手動下單、自動交易 3 口 MNQ（空 @ 19,904.50 → 止盈 +$325.50）、存檔續玩、結算計入挑戰、高頻一天 4 筆 都正常");
     await context.close();
   }
+  // 前進測試紀錄頁
+  {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    page.on("pageerror", e => errors.push("forward: " + e.message));
+    await page.goto(url.replace(encodeURIComponent("看盤考試.html"), "forward.html"));
+    await page.waitForSelector(".fw-day");
+    const j = JSON.parse(fs.readFileSync(path.join(ROOT, "forward", "journal.json"), "utf8"));
+    const n = j.entries.filter(e => e.strategy === "i2" && e.forward).flatMap(e => e.trades).length;
+    assert.match(await page.textContent("#stats"), new RegExp("交易筆數" + n));
+    await page.click("#strat [data-s=hf]");
+    await shot(page, "forward");
+    console.log("前進測試紀錄頁：穩健 " + n + " 筆實盤紀錄正常顯示，可切換高頻");
+    await page.close();
+  }
   await browser.close(); srv.close();
   if (errors.length) { console.error("頁面錯誤：", errors); process.exit(1); }
   console.log("沒有頁面錯誤");
