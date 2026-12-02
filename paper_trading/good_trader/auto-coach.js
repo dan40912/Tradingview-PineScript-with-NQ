@@ -73,7 +73,7 @@
       for (const n of (r.notes || []).slice(S.notesSeen)) if (n.m >= m - 1) say(n.m, n.text, "watch");
       S.notesSeen = (r.notes || []).length;
       if (r.phase === "blocked") { once("blocked", m, r.title + "。", "stop"); S.done = true; return false; }
-      if (r.phase === "expired") { once("expired", m, S.trades.length ? "11:29 後不再開新倉。今天共 " + S.trades.length + " 筆。" : r.title + "。", "stop"); S.done = true; return false; }
+      if (r.phase === "expired") { once("expired", m, S.trades.length ? (R.kind === "m1" ? "11:59" : "11:29") + " 後不再開新倉。今天共 " + S.trades.length + " 筆。" : r.title + "。", "stop"); S.done = true; return false; }
       if (r.phase !== "signal" || S.done) return false;
       if (m > r.signal.minute) { once("missed", m, "訊號已在 " + clock(r.signal.minute) + " 出現，錯過就不追。", "stop"); S.done = true; return false; }
       if (r.signal.minute !== m || (opts && opts.noEntry)) return false;
@@ -189,7 +189,7 @@
     }
 
     function checklistRR(r, remaining) {
-      const lv = r.levels || {}, T = S.trade, R = rule(), list = [], sig = r.signal;
+      const lv = r.levels || {}, T = S.trade || S.trades.at(-1), R = rule(), list = [], sig = r.signal;
       const lows = [lv.PDL, lv.ONL, lv.ORL].filter(Number.isFinite), highs = [lv.PDH, lv.ONH, lv.ORH].filter(Number.isFinite);
       list.push({ key: "lv", label: "關鍵價位", value: lows.length ? "低 " + lows.map(fmt).join("／") + " · 高 " + highs.map(fmt).join("／") : "—", state: r.phase === "unavailable" ? "no" : lows.length ? "ok" : "wait" });
       list.push({ key: "sweep", label: "跌破後收回／突破後收回", value: T ? T.reason : sig ? sig.reason : r.phase === "expired" ? "11:59 前沒有出現" : "等待", state: T || sig ? "ok" : r.phase === "expired" || r.phase === "unavailable" ? "no" : "wait" });

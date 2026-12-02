@@ -105,7 +105,7 @@ window.createCoachUI = function (bridge) {
     let headline = r.title, detail = r.detail;
     const exitAt = time(view.rule.exitMinute), done = state.trades.filter(t => t.result), dayNet = done.reduce((a, t) => a + t.result.net, 0);
     if (T && !T.result) { headline = (view.rule.maxTrades > 1 ? "第 " + T.n + " 筆 · " : "") + (T.side > 0 ? "多單" : "空單") + "持有中"; detail = T.handedOver ? "這筆由你管理。" : "等價格碰到止盈或止損，或 " + exitAt + " 時間出場。"; }
-    else if (!T && done.length && (state.done || r.phase === "expired")) { headline = "今天 " + done.length + " 筆 · 合計 " + signed(dayNet); detail = "11:29 後不再開新倉，今天的交易結束。"; }
+    else if (!T && done.length && (state.done || r.phase === "expired")) { headline = "今天 " + done.length + " 筆 · 合計 " + signed(dayNet); detail = (view.rule.kind === "m1" ? "11:59" : "11:29") + " 後不再開新倉，今天的交易結束。"; }
     else if (!T && done.length) detail = r.detail + " 今天已做 " + done.length + " 筆，合計 " + signed(dayNet) + "。";
     else if (T && T.result) { headline = done.length > 1 ? "今天 " + done.length + " 筆 · 合計 " + signed(dayNet) : (T.result.why === "時間出場" ? exitAt + " 時間出場 " : T.result.why + "出場 ") + signed(T.result.net); detail = "今天的交易結束。"; }
     $("#coachTitle").textContent = headline;
@@ -142,6 +142,7 @@ window.createCoachUI = function (bridge) {
     const strat = bridge.getStrategy(), info = STRAT_INFO[strat], stratLocked = (!!T || state.trades.length > 0) && !context.ended;
     for (const button of document.querySelectorAll("[data-strat]")) { button.classList.toggle("on", button.dataset.strat === strat); button.disabled = stratLocked && button.dataset.strat !== strat; }
     $("#coachStratInfo").textContent = info.line;
+    $("#coachTag").textContent = view.rule.kind === "m1" ? "破底翻／破頂翻規則" : "I2 價值區規則";
     $("#coachRules").innerHTML = escape(info.rules) + "<br>" + escape(info.record);
     // 商品與口數：進場後鎖定
     const size = bridge.getCoachSize(), locked = !!T || !!context.ended, pt = size.inst === "NQ" ? 20 : 2, fee = view.comm[size.inst] * 2;
