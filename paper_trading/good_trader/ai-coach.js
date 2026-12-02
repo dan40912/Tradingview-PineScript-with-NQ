@@ -1,6 +1,6 @@
 "use strict";
 
-// AI 判斷教練（Claude Sonnet 5.5）：瀏覽器和 Node 共用
+// AI 判斷教練（Codex CLI）：瀏覽器和 Node 共用
 // - snapshot()：把「游標之前」的盤勢整理成 AI 看的資料。日期不給、價格一律換成「相對 09:30 開盤的點數」，
 //   避免模型認出歷史上的某一天（盲測）。
 // - evaluate()：和其他教練一樣的介面；AI 的決定由主程式非同步取得後放進 decisions，這裡只負責轉成進場訊號。
@@ -71,11 +71,11 @@
 
   // 組出快照需要的教練狀態與帳戶資料（遊戲和回測共用）
   function context(day, vis, m, st) {
-    const sum = r => ({ phase: r.phase, title: r.title, detail: r.detail, direction: r.direction || 0, count: r.count || 0, signal: r.signal ? { direction: r.signal.direction, minute: hm(r.signal.minute) } : null });
+    const sum = r => ({ phase: r.phase, title: r.title, direction: r.direction || 0, count: r.count || 0, signal: r.signal ? { direction: r.signal.direction, minute: hm(r.signal.minute) } : null });
     const cs = st.coachState;
     return { atr: st.atr,
       coaches: { i2: sum(st.ValueCoach.evaluate(day, vis, m - 1)), c1: sum(st.RRCoach.evaluate({ ...day, atr: st.atr }, vis, m - 1)) },
-      account: { pnl_today: Math.round(st.pnl), remaining_loss_allowance: Math.round(st.remaining), max_trades_today: st.rule.maxTrades, stop_after_a_loss: true,
+      account: { pnl_today: Math.round(st.pnl), remaining_loss_allowance: st.remaining, roundtrip_commission_per_contract: st.comm[st.size.inst] * 2, max_trades_today: st.rule.maxTrades, stop_after_a_loss: true,
         trades_today: cs.trades.map(t => ({ side: t.side > 0 ? "long" : "short", points: t.result.pts, exit: t.result.why })), contracts: st.size.qty + " " + st.size.inst } };
   }
 

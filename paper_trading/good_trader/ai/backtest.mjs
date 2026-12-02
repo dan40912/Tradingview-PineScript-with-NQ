@@ -2,15 +2,15 @@
 // 同一批日子也跑三種教學模式教練，最後比較勝率與損益。研究用途，不是投資建議。
 //
 //   node ai/backtest.mjs --mock                    # 模擬 AI（不花錢，用來檢查流程）
-//   node ai/backtest.mjs --days 30 --from 2026-01-01   # 真的 AI：只跑 2026 年的 30 天（需要 API 金鑰）
+//   node ai/backtest.mjs --days 30 --from 2026-01-01   # 真的 AI：只跑 2026 年的 30 天（CLI 預覽）
 // 選項：--days N（預設全部）--from／--to YYYY-MM-DD --seed 1 --effort low|medium|high --every 5|1
-//       --concurrency 4 --data 檔案（預設 days.json 的 120 個樣本日）--yes（不先顯示費用估計就直接跑）
+//       --concurrency 4 --data 檔案（預設 days.json 的 120 個樣本日）--yes（執行已預覽的 CLI 批次）
 // 結果寫到 ai/logs/backtest-時間.json（含每一次 AI 判斷的輸入與輸出）。
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { decide } from "./decide.mjs";
+import { DEFAULT_EFFORT, MODEL, PROMPT_VERSION, decide } from "./decide.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(here, "..");
 const require = createRequire(import.meta.url);
@@ -23,8 +23,9 @@ const { runCoach } = require(path.join(ROOT, "coach_selftest.js"));
 const meta = (() => { const w = {}; new Function("window", fs.readFileSync(path.join(ROOT, "coach-metadata.js"), "utf8"))(w); return w; })();
 
 const args = process.argv.slice(2), arg = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
-const MOCK = args.includes("--mock"), EFFORT = arg("--effort", "low"), EVERY = Number(arg("--every", 5)) === 1 ? 1 : 5;
-const CONC = Math.max(1, Number(arg("--concurrency", 4))), SEED = Number(arg("--seed", 1));
+const MOCK = args.includes("--mock"), EFFORT = arg("--effort", DEFAULT_EFFORT), EVERY = Number(arg("--every", 5)) === 1 ? 1 : 5;
+const CONC = Number(arg("--concurrency", MOCK ? 4 : 1)), SEED = Number(arg("--seed", 1));
+if (!["low", "medium", "high"].includes(EFFORT) || !Number.isInteger(CONC) || CONC < 1) throw new Error("推理強度或並行數無效");
 const COMM = { NQ: 2.25, MNQ: 0.75 }, RISK = 3000, SIZE = { inst: "NQ", qty: 1 };
 
 // ---------- 選日子 ----------
@@ -43,17 +44,18 @@ async function runAIDay(day, audit) {
   const remaining = () => Math.max(0, RISK + Math.min(0, sim.dayPnl()));
   const coach = AutoCoach.create({ sim, comm: () => COMM, onAction() {}, rule: () => R, size: () => SIZE, remaining,
     evaluate: (minute, o) => AICoach.evaluate(day, visibleAt(minute), minute - 1, { ...o, decisions, every: EVERY }) });
-  let calls = 0, cost = 0, ms = 0, i = bars.findIndex(b => b.m >= 570);
+  let calls = 0, ms = 0, failed = false, i = bars.findIndex(b => b.m >= 570);
   sim.tick(bars[i - 1].c, bars[i - 1].m + .999, true);
   for (; i < bars.length && bars[i].m <= R.exitMinute + 1; i++) {
     const b = bars[i];
     sim.tick(b.o, b.m, true); coach.sync();
     if (AICoach.shouldAsk(b.m, { coachState: coach.state, rule: R, locked: sim.S.locked, every: EVERY, decided: !!decisions[b.m] })) {
       const vis = visibleAt(b.m);
-      const snap = AICoach.snapshot(day, vis, b.m, AICoach.context(day, vis, b.m, { atr: day.atr, coachState: coach.state, rule: R, pnl: sim.dayPnl(), remaining: remaining(), size: SIZE, ValueCoach, RRCoach }));
+      const snap = AICoach.snapshot(day, vis, b.m, AICoach.context(day, vis, b.m, { atr: day.atr, coachState: coach.state, rule: R, pnl: sim.dayPnl(), remaining: remaining(), size: SIZE, comm: COMM, ValueCoach, RRCoach }));
       const out = await decide(snap, { mock: MOCK, effort: EFFORT });
-      decisions[b.m] = out.decision; calls++; cost += out.meta?.cost_usd || 0; ms += out.meta?.latency_ms || 0;
-      audit.push({ td: day.td, m: b.m, snapshot: snap, decision: out.decision, meta: out.meta });
+      decisions[b.m] = out.decision; calls++; ms += out.meta?.latency_ms || 0;
+      audit.push({ td: day.td, m: b.m, snapshot: snap, raw: out.raw, decision: out.decision, meta: out.meta });
+      if (out.meta.transport_failed) { failed = true; break; }
     }
     coach.onBarOpen(b.m);
     for (const q of X.barPath(b, 30).slice(1)) { sim.tick(q.p, b.m + q.f * .999, false); coach.sync(); }
@@ -61,7 +63,7 @@ async function runAIDay(day, audit) {
   }
   const trades = coach.state.trades.filter(t => t.result).map(t => ({ td: day.td, t: t.t, side: t.side, entry: t.entry, sl: t.sl, tp: t.tp, why: t.result.why, net: t.result.net,
     confidence: decisions[t.t]?.confidence ?? null, agreesWithRule: !!(decisions[t.t] && /I2|C1|價值區|跳空/.test(decisions[t.t].reason)) }));
-  return { trades, calls, cost, ms };
+  return { trades, calls, ms, failed };
 }
 
 // ---------- 統計 ----------
@@ -69,33 +71,38 @@ const stat = ts => { const n = ts.length, w = ts.filter(t => t.net > 0).length, 
   return { trades: n, wins: w, winRate: n ? w / n : null, avgNet: n ? s / n : null, total: s }; };
 const fmt = (name, st, extra = "") => `${name.padEnd(10)} ${String(st.trades).padStart(4)} 筆  勝率 ${st.winRate == null ? "  —" : (100 * st.winRate).toFixed(1).padStart(5) + "%"}  每筆 ${st.avgNet == null ? "—" : (st.avgNet >= 0 ? "+$" : "−$") + Math.abs(st.avgNet).toFixed(0)}  合計 ${(st.total >= 0 ? "+$" : "−$") + Math.abs(st.total).toFixed(0)}${extra}`;
 
-// 費用估計（真的 AI）
-const estCalls = days.length * (EVERY === 1 ? 145 : 29) * 0.8, estCost = estCalls * 0.008;
-console.log(`${days.length} 天（${days[0]?.td} ～ ${days.at(-1)?.td}），${MOCK ? "模擬 AI" : "Claude Sonnet 5.5（effort " + EFFORT + "）"}，每根 ${EVERY} 分 K 判斷一次`);
+const maxCalls = days.length * (EVERY === 1 ? 146 : 30);
+const cost = MOCK ? 0 : null, costLabel = MOCK ? "費用 $0" : "費用未提供";
+console.log(`${days.length} 天（${days[0]?.td} ～ ${days.at(-1)?.td}），${MOCK ? "模擬 AI" : "Codex CLI / " + MODEL + " / " + EFFORT}，每根 ${EVERY} 分 K 判斷一次`);
 if (!MOCK) {
-  console.log(`估計最多約 ${Math.round(estCalls)} 次呼叫、約 $${estCost.toFixed(2)}（實際通常較少：進場後到出場前不會再問）`);
-  if (!args.includes("--yes")) { console.log("確認費用後加上 --yes 再執行一次。"); process.exit(0); }
+  console.log("候選日期：" + days.map(day => day.td).join("、"));
+  console.log(`最多 ${maxCalls} 次 CLI 呼叫，${costLabel}。`);
+  if (!args.includes("--yes")) { console.log("確認批次後加上 --yes 再執行。"); process.exit(0); }
 }
 
-const audit = [], ai = [], perDay = []; let calls = 0, cost = 0, ms = 0, done = 0;
+const audit = [], ai = [], perDay = []; let calls = 0, ms = 0, done = 0, failed = false;
 const queue = days.slice();
 await Promise.all(Array.from({ length: CONC }, async () => {
-  while (queue.length) {
+  while (queue.length && !failed) {
     const day = queue.shift(), r = await runAIDay(day, audit);
-    ai.push(...r.trades); calls += r.calls; cost += r.cost; ms += r.ms; perDay.push({ td: day.td, trades: r.trades.length, net: r.trades.reduce((a, t) => a + t.net, 0) });
-    if (++done % 10 === 0 || done === days.length) process.stdout.write(`  ${done}/${days.length} 天，AI 已判斷 ${calls} 次，約 $${cost.toFixed(2)}\n`);
+    calls += r.calls; ms += r.ms;
+    if (r.failed) { failed = true; continue; }
+    ai.push(...r.trades); perDay.push({ td: day.td, trades: r.trades.length, net: r.trades.reduce((a, t) => a + t.net, 0) });
+    if (++done % 10 === 0 || done === days.length) process.stdout.write(`  ${done}/${days.length} 天，AI 已判斷 ${calls} 次，${costLabel}\n`);
   }
 }));
 ai.sort((a, b) => a.td.localeCompare(b.td) || a.t - b.t);
 const rules = {}; for (const key of ["i2", "hf", "rr"]) rules[key] = stat(days.flatMap(d => { const st = runCoach(d, key); return st.trades.filter(t => t.result).map(t => ({ net: t.result.net })); }));
 const aiStat = stat(ai);
 console.log("\n同一批日子、1 口 NQ、遊戲手續費：");
-console.log(fmt("全 AI", aiStat, `  （判斷 ${calls} 次、約 $${cost.toFixed(2)}、平均 ${calls ? (ms / calls / 1000).toFixed(1) : "—"} 秒）`));
+if (!failed) console.log(fmt(MOCK ? "全 AI（mock）" : "全 AI", aiStat, `  （判斷 ${calls} 次、${costLabel}、平均 ${calls ? (ms / calls / 1000).toFixed(1) : "—"} 秒）`));
+if (failed) console.error("批次因 CLI 連線或執行問題中止，結果不可用於績效比較。");
 console.log(fmt("教學-穩健", rules.i2)); console.log(fmt("教學-高頻", rules.hf)); console.log(fmt("教學-高 RR", rules.rr));
 const agree = ai.filter(t => t.agreesWithRule).length;
 console.log(`\nAI 的進場中，理由引用 I2／C1 條件的：${agree}/${ai.length}`);
 for (const [lo, hi] of [[60, 70], [70, 80], [80, 101]]) { const g = stat(ai.filter(t => t.confidence >= lo && t.confidence < hi)); if (g.trades) console.log(`  信心 ${lo}～${Math.min(hi, 100)}：${g.trades} 筆、勝率 ${(100 * g.winRate).toFixed(0)}%、每筆 ${g.avgNet >= 0 ? "+" : "−"}$${Math.abs(g.avgNet).toFixed(0)}`); }
 const out = path.join(here, "logs", `backtest-${new Date().toISOString().replace(/[:.]/g, "-")}${MOCK ? "-mock" : ""}.json`);
 fs.mkdirSync(path.dirname(out), { recursive: true });
-fs.writeFileSync(out, JSON.stringify({ settings: { mock: MOCK, effort: EFFORT, every: EVERY, days: days.map(d => d.td), seed: SEED }, summary: { ai: aiStat, rules, calls, cost }, trades: ai, perDay, audit }, null, 1));
+fs.writeFileSync(out, JSON.stringify({ settings: { mock: MOCK, provider: MOCK ? "mock" : "codex-cli", model: MOCK ? "mock" : MODEL, promptVersion: MOCK ? null : PROMPT_VERSION, effort: EFFORT, every: EVERY, days: days.map(d => d.td), seed: SEED }, complete: !failed, summary: failed ? null : { ai: aiStat, rules, calls, cost }, trades: ai, perDay, audit }, null, 1));
 console.log("\n結果與每次 AI 判斷寫在 " + path.relative(process.cwd(), out));
+if (failed) process.exitCode = 1;

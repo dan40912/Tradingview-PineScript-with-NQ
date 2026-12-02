@@ -136,7 +136,7 @@
   <fieldset class="mode-pick"><legend>模式（都計入挑戰）</legend>
     <label class="mode-card"><input type="radio" name="initialMode" value="exam" checked><span class="agent sm" data-agent="execution"><img src="assets/agents/execution-agent.png" alt="下單員"></span><b>手動</b>你自己下單。</label>
     <label class="mode-card teach"><input type="radio" name="initialMode" value="teach"><span class="agent sm" data-agent="master-policy"><img src="assets/agents/master-policy-agent.png" alt="策略教練"></span><b>教學</b>規則教練依指標做模擬交易，說明進出場與 TP／SL。</label>
-    <label class="mode-card teach"><input type="radio" name="initialMode" value="ai"><span class="agent sm" data-agent="market-scan"><img src="assets/agents/market-scan-agent.png" alt=""></span><b>全 AI</b>Claude Sonnet 5.5 判斷方向與 TP／SL，程式負責風控。</label>
+    <label class="mode-card teach"><input type="radio" name="initialMode" value="ai"><span class="agent sm" data-agent="market-scan"><img src="assets/agents/market-scan-agent.png" alt=""></span><b>全 AI</b>GPT‑6 Luna High 判斷方向與 TP／SL，程式負責風控。</label>
   </fieldset>
   <div class="g3"><label>初始資金<input id="capital" type="number" min="1" step=".01" value="50000" required></label><label>每日虧損上限<input id="risk" type="number" min="1" step=".01" value="3000" required></label><label>每日獲利目標<input id="goal" type="number" min="1" step=".01" value="1000" required></label></div>
   <div class="g2"><label>回放起點（美東）<select id="launchStart"><option value="570">09:30 開盤</option><option value="565">09:25</option><option value="420">07:00</option></select></label><label>一致性上限<select id="consistency"><option value="30">30%</option><option value="15">15%</option></select></label></div>
@@ -230,24 +230,25 @@ function makeCoach() {
     onAction() { stop(); }
   });
 }
-// ---------- AI 判斷（本機伺服器代為呼叫 Claude Sonnet 5.5；金鑰不經過瀏覽器） ----------
+// ---------- AI 判斷（本機伺服器呼叫已登入的 Codex CLI） ----------
 const aiDecisions = {};                    // { 交易日: { 分鐘: 決定 } }
 let aiPending = null, aiEvery = store.get("aiEvery", 5) === 1 ? 1 : 5;
-const aiState = { server: null, mock: false, model: "", calls: 0, cost: 0, lastMs: null, error: "" };
-fetch("api/ai/health").then(r => r.ok ? r.json() : Promise.reject()).then(h => { aiState.server = true; aiState.mock = h.mock; aiState.model = h.model; renderAll(); })
+const aiState = { server: null, mock: false, model: "", effort: "", calls: 0, lastMs: null, error: "" };
+fetch("api/ai/health").then(r => r.ok ? r.json() : Promise.reject()).then(h => { aiState.server = true; aiState.mock = h.mock; aiState.model = h.model; aiState.effort = h.effort; renderAll(); })
   .catch(() => { aiState.server = false; renderAll?.(); });
 const visibleAt = m => { const v = BARS.filter(b => b.m < m); const cur = BARS.find(b => b.m === m); if (cur) v.push({ m: cur.m, o: cur.o }); return v; };
 const dayATR = () => D.atr ?? (window.CoachATR || {})[D.td];
 // 該不該在這根 K 棒開盤先問 AI；要問就暫停並送出請求，回傳 true（播放停在這根開盤）
 function aiGate(m) {
   if (run?.mode !== "ai" || !teaching() || aiPending) return false;
+  if (Object.values(sim.S.portfolio).some(account => account.pos.qty || account.orders.length)) return false;
   if (!window.AICoach.shouldAsk(m, { coachState: coach.state, rule: coach.rule(), locked: sim.S.locked, every: aiEvery, decided: !!(aiDecisions[D.td] || {})[m] })) return false;
   requestAI(m); return true;
 }
 function requestAI(m) {
   const td = D.td, vis = visibleAt(m), atr = dayATR();
   const remaining = Math.max(0, sim.S.maxLoss + Math.min(0, sim.dayPnl()));
-  const snapshot = window.AICoach.snapshot(D, vis, m, window.AICoach.context(D, vis, m, { atr, coachState: coach.state, rule: coach.rule(), pnl: sim.dayPnl(), remaining, size: coachSize, ValueCoach: window.ValueCoach, RRCoach: window.RRCoach }));
+  const snapshot = window.AICoach.snapshot(D, vis, m, window.AICoach.context(D, vis, m, { atr, coachState: coach.state, rule: coach.rule(), pnl: sim.dayPnl(), remaining, size: coachSize, comm: sim.S.comm, ValueCoach: window.ValueCoach, RRCoach: window.RRCoach }));
   const p = aiPending = { td, m, wasPlaying: playing };
   stop(); renderAll();
   const done = decision => {
@@ -265,8 +266,8 @@ function requestAI(m) {
     .then(r => r.json().then(j => (r.ok ? j : Promise.reject(j))))
     .then(j => {
       if (aiPending !== p) return;
-      aiState.calls++; aiState.cost += j.meta?.cost_usd || 0; aiState.lastMs = j.meta?.latency_ms ?? null; aiState.error = "";
-      done({ ...j.decision, meta: { model: j.meta?.model, provider: aiState.mock ? "mock" : "claude" } });
+      aiState.calls++; aiState.lastMs = j.meta?.latency_ms ?? null; aiState.error = j.decision.error || "";
+      done({ ...j.decision, meta: { model: j.meta?.model, provider: j.meta?.provider, effort: j.meta?.effort, promptVersion: j.meta?.prompt_version } });
     })
     .catch(e => {
       if (aiPending !== p) return;
@@ -994,7 +995,7 @@ ux = window.createCoachUI({
   coachNext,
   getCoachSize: () => coachSize,
   aiView: () => ({ ...aiState, pending: aiPending, every: aiEvery, limits: window.AICoach.limits(dayATR()) }),
-  setAiEvery(v) { aiEvery = v === 1 ? 1 : 5; store.set("aiEvery", aiEvery); renderAll(); },
+  setAiEvery(v) { if (aiPending) return; aiEvery = v === 1 ? 1 : 5; store.set("aiEvery", aiEvery); renderAll(); },
   getStrategy: activeStrategy,
   setStrategy(key) {
     if (run?.mode !== "teach" || ruleStrategy(key) !== key || key === coachStrategy) return true;
@@ -1004,7 +1005,7 @@ ux = window.createCoachUI({
     if (coach && teaching()) { coach.state.checksSeen = 0; coach.state.lastCount = 0; coach.state.done = false; coach.onBarOpen(BARS[idx].m, { noEntry: frac > 0 }); }
     renderAll(); return true;
   },
-  setCoachSize(v) { coachSize = normSize(v); store.set("coachSize", coachSize); renderAll(); },
+  setCoachSize(v) { if (aiPending) return; coachSize = normSize(v); store.set("coachSize", coachSize); renderAll(); },
   coachView() {
     if (!coach || !D || !sim) return null;
     const r = currentCoach(), remaining = Math.max(0, sim.S.maxLoss + Math.min(0, sim.dayPnl()));

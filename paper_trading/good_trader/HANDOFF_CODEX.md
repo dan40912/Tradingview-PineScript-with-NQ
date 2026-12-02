@@ -10,7 +10,7 @@
 ## 1. 一句話總結
 
 GOOD TRADER 是 NQ 期貨 1 分 K 歷史回放的紙上交易遊戲（純前端，`paper_trading/good_trader/`）。這次加入了：
-深色／白色主題的新介面、會自動下單的「教練」（四種策略）、九位教練人像、前進測試紀錄頁、Claude Sonnet 5.5 的 AI 判斷模式，
+深色／白色主題的新介面、會自動下單的「教練」（四種策略）、九位教練人像、前進測試紀錄頁、GPT‑6 Luna High 的 AI 判斷模式，
 以及一系列「事先登記＋逐年前進測試」的策略研究（`research/` 底下）。
 
 ---
@@ -21,9 +21,8 @@ GOOD TRADER 是 NQ 期貨 1 分 K 歷史回放的紙上交易遊戲（純前端�
 cd paper_trading/good_trader
 python -m http.server 8765          # 只看遊戲（不含 AI）
 # 或
-cd ai && npm install && cd ..
 node ai/server.mjs --mock           # 遊戲＋模擬 AI（不呼叫 API）
-node ai/server.mjs                  # 遊戲＋真的 AI（需要 ANTHROPIC_API_KEY 或 ant auth login）
+node ai/server.mjs                  # 遊戲＋GPT‑6 Luna High（使用已登入的 Codex CLI）
 ```
 
 開 http://127.0.0.1:8765/看盤考試.html 。不能直接點兩下開 HTML（頁面用 `fetch("days.json")`）。
@@ -60,8 +59,8 @@ cd ../.. && node paper_trading/selftest.js   # 舊版 POC 的引擎核對（72/7
 | `coach-metadata.js` | `CoachContracts`（前日合約是否相同）、`CoachATR`（120 個樣本日的前 10 天平均振幅） |
 | `review-chart.js` | 複盤回看圖（讀主題顏色） |
 | `forward.html`、`forward/record.js`、`forward/journal.json` | 前進測試紀錄頁、紀錄器、紀錄檔（見 `forward/README.md`） |
-| `ai/server.mjs` | 本機伺服器：提供頁面＋呼叫 Claude（見 `ai/README.md`） |
-| `ai/decide.mjs` | 給 Claude 的固定說明、輸出格式、呼叫、模擬 AI（伺服器和回測共用） |
+| `ai/server.mjs` | 本機伺服器，提供頁面和決策端點（見 `ai/README.md`） |
+| `ai/decide.mjs`、`ai/codex-cli.mjs` | 結構化決策、風控、CLI 呼叫及 mock（伺服器和回測共用） |
 | `ai/backtest.mjs` | 全 AI 回測：同一批日子比較全 AI 與三種規則教練 |
 | `coach_selftest.js`、`e2e_test.js`、`ai/e2e_ai_test.mjs` | 測試 |
 | `days.json` | 120 個隨機樣本日（`build_days.py` 產生，不要手改） |
@@ -87,7 +86,7 @@ cd ../.. && node paper_trading/selftest.js   # 舊版 POC 的引擎核對（72/7
 3. **研究要先登記再跑。** 新策略、新參數：先在 `00_事先登記.md` 寫好規則、資料切分（2024 選→2025；2024–2025 選→2026）、成本（每筆 $48）、通過標準，再跑。不要看完樣本外結果再回頭改參數；如果真的改了，要在文件寫明是第幾次使用同一段資料。
 4. **不做假單，不誇大。** 畫面上的勝率、損益要標明是回測、樣本外，還是前進測試；沒通過驗證的策略要寫「實驗」和原因。
 5. **前進測試紀錄不回頭改。** `forward/journal.json` 的舊紀錄保留原本的規則版本指紋（`version`）。規則檔案改了，指紋就會變，要在 `forward/README.md` 的版本變更紀錄寫清楚。不要用 `--force` 重寫凍結日之後的紀錄。
-6. **API 金鑰不進瀏覽器、不進 repo。** AI 只能經過 `ai/server.mjs` 呼叫；`ai/logs/`、`ai/node_modules/` 不 commit。
+6. **CLI 憑證和本機紀錄不進 repo。** 伺服器及回測共用 `ai/decide.mjs` 呼叫 CLI。`ai/logs/`、`ai/node_modules/` 不 commit。
 7. **風控在程式裡。** AI 的止損止盈要經過 `clampDecision()`；一天最多筆數、虧損即停、每日虧損上限由 `auto-coach.js` 負責，不交給 AI。
 8. **介面文字用繁體中文**，語氣冷靜、具體（數字、時間、價位），不用驚嘆號式的行銷語。
 
@@ -100,7 +99,7 @@ cd ../.. && node paper_trading/selftest.js   # 舊版 POC 的引擎核對（72/7
 | 穩健 `i2` | 開盤在前日價值區外，2 根 5 分 K 收回區內 | TP 55／SL 145／12:29 | 168 筆、勝率 69%、每筆 +$207 | 有證據（樣本外每筆 +$225） |
 | 高頻 `hf`（預設） | 同 I2，出場後重新數，可再進場 | TP 20／SL 100／14:59，一天最多 5 筆，虧損即停 | 396 筆、勝率 88%、每筆 +$119 | 使用者要求的預設；2026 總獲利低於穩健 |
 | 高 RR `rr`（實驗） | C1 跳空不回補＋突破開盤區間 | SL＝0.1×平均振幅、TP 2R、15:55 | 185 筆、勝率 38%、每筆 +$87（含滑價） | 樣本外 t 值 0.67，未通過 |
-| AI `ai` | Claude Sonnet 5.5 每根 5 分 K 收盤判斷 | AI 決定、程式限制範圍、15:55 | 沒有回測 | 需本機伺服器；要靠紀錄驗證 |
+| AI `ai` | GPT‑6 Luna High 每根 5 分 K 收盤判斷 | AI 決定、程式限制範圍、15:55 | 沒有回測 | 需本機伺服器；要靠紀錄驗證 |
 
 切換、口數、主題都存在瀏覽器 localStorage（鍵名前綴 `rogueExam.`、`goodTrader.`）。
 
