@@ -8,7 +8,7 @@ window.MENTORS = {
 window.agentHTML = (key, size) => '<span class="agent ' + (size || "sm") + '" data-agent="' + key + '" title="' + window.MENTORS[key] + '"><img src="assets/agents/' + key + '-agent.png" alt="' + window.MENTORS[key] + '"></span>';
 // 兩種策略的回測成績（research/coach_winrate，1 口 NQ、遊戲手續費）
 const STRAT_INFO = {
-  i2: { line: "一天最多 1 筆，等大行情", rules: "止盈 55 點 · 止損 145 點 · 12:29 出場 · 一天最多 1 筆", record: "回測 2024-01～2026-11：168 筆、勝率 69%、每筆 +$207｜2026：51 筆、勝率 78%、每筆 +$351" },
+  i2: { line: "一天最多 1 筆，等大行情；勝率較低，但總獲利較高", rules: "止盈 55 點 · 止損 145 點 · 12:29 出場 · 一天最多 1 筆", record: "回測 2024-01～2026-11：168 筆、勝率 69%、每筆 +$207｜2026：51 筆、勝率 78%、每筆 +$351" },
   hf: { line: "一天最多 5 筆，小賺多次；虧一筆當天就停。勝率高，但每筆賺得少", rules: "止盈 20 點 · 止損 100 點 · 14:59 出場 · 一天最多 5 筆", record: "回測 2024-01～2026-11：396 筆、勝率 88%、每筆 +$119｜2026：133 筆、勝率 87%、每筆 +$89（總獲利低於穩健）" }
 };
 const LOG_MENTOR = { rearm: "master-policy", open: "market-scan", check: "market-scan", reset: "market-scan", watch: "market-scan", status: "tp-sl", entry: "execution", risk: "risk-manager", warn: "safety", win: "tp-sl", loss: "tp-sl", stop: "master-policy", handover: "authorization" };
@@ -29,7 +29,7 @@ window.createCoachUI = function (bridge) {
   });
   const lessons = [
     { mentor: "master-policy", title: "兩種模式", body: "<p><b>手動</b>：你自己下單。</p><p><b>全自動</b>：教練依 I2 規則自動進出場，圖上標出進場原因、止盈和止損。商品和口數由你決定。</p><p class='coach-muted'>兩種都計入挑戰。右上角隨時可以切換。</p>" },
-    { mentor: "execution", title: "教練怎麼下單", body: "<p>開盤在前日價值區外 → 等 2 根 5 分 K 收回區內 → 下一分鐘開盤進場。</p><p><b>穩健</b>（預設）：止盈 55、止損 145、12:29 出場，一天最多 1 筆。勝率約 69%，每筆賺得多。</p><p><b>高頻</b>：止盈 20、止損 100，出場後條件再成立就再進場，一天最多 5 筆，虧一筆當天停。勝率約 88%、進出多，但每筆賺得少。</p>" },
+    { mentor: "execution", title: "教練怎麼下單", body: "<p>開盤在前日價值區外 → 等 2 根 5 分 K 收回區內 → 下一分鐘開盤進場。</p><p><b>高頻</b>（預設）：止盈 20、止損 100，出場後條件再成立就再進場，一天最多 5 筆，虧一筆當天停。勝率約 88%、進出多，但每筆賺得少。</p><p><b>穩健</b>：止盈 55、止損 145、12:29 出場，一天最多 1 筆。勝率約 69%，每筆賺得多，總獲利較高。</p>" },
     { mentor: "risk-manager", title: "風險先算好", body: "<p>NQ 每點 $20，MNQ 每點 $2。觸及每日虧損上限會全部平倉，這一輪結束。</p><div class='coach-warning'>這是歷史行情模擬，不連券商。跳價可能讓虧損超過上限。</div>" },
     { mentor: "heartbeat-reporter", title: "收盤後複盤", body: "<p>按「今天收手」結算。複盤列出每筆進出場，點一下就能在圖上回看。</p>" }
   ];

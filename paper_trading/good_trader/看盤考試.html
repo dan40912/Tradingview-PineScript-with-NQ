@@ -90,7 +90,7 @@
         <div class="card-h"><h3>教練團 · 自動交易</h3><span class="tag">I2 價值區規則</span><span class="pill" id="coachPhase"></span></div>
         <div class="card-body">
           <div class="coach-hero"><span class="agent lg" id="coachAvatar" data-agent="master-policy"><img src="assets/agents/master-policy-agent.png" alt=""></span><div><p class="coach-speaker" id="coachSpeaker">策略教練</p><p class="coach-headline" id="coachTitle"></p><p class="coach-sub" id="coachDetail"></p></div></div>
-          <div class="coach-strat"><div class="seg" id="coachStrat" aria-label="教練策略"><button data-strat="i2">穩健</button><button data-strat="hf">高頻</button></div><p class="hint" id="coachStratInfo"></p></div>
+          <div class="coach-strat"><div class="seg" id="coachStrat" aria-label="教練策略"><button data-strat="hf">高頻</button><button data-strat="i2">穩健</button></div><p class="hint" id="coachStratInfo"></p></div>
           <ol class="checks" id="coachChecks" aria-label="進場條件"></ol>
           <div class="coach-size" id="coachSize"><span class="agent sm" data-agent="risk-manager"><img src="assets/agents/risk-manager-agent.png" alt="風控教練"></span><div class="seg" id="coachInst" aria-label="教練下單商品"><button data-cinst="NQ">NQ</button><button data-cinst="MNQ">MNQ</button></div><div class="step"><button data-cq="-1" aria-label="口數減 1">−</button><input id="coachQty" type="number" min="1" max="50" step="1" value="1" aria-label="教練下單口數"><button data-cq="1" aria-label="口數加 1">＋</button></div><p class="hint" id="coachSizeHint"></p></div>
           <div class="coach-trade" id="coachTrade" hidden></div>
@@ -211,8 +211,8 @@ let coach = null, coachUsed = false;
 // 自動交易的商品與口數由使用者決定（存在這個瀏覽器）
 const normSize = v => ({ inst: v && v.inst === "MNQ" ? "MNQ" : "NQ", qty: Math.max(1, Math.min(50, Math.floor(+(v && v.qty) || 1))) });
 let coachSize = normSize(store.get("coachSize", null));
-// 教練策略：穩健（預設，I2 原版）／高頻（止盈 20、止損 100、一天最多 5 筆；勝率高但每筆賺得少，見 research/coach_winrate）
-let coachStrategy = window.AutoCoach.RULES[store.get("coachStrategy", "i2")] ? store.get("coachStrategy", "i2") : "i2";
+// 教練策略：高頻（預設，使用者要求勝率最大化、進出頻繁）／穩健（I2 原版，每筆賺得多）。取捨見 research/coach_winrate
+let coachStrategy = window.AutoCoach.RULES[store.get("coachStrategy", "hf")] ? store.get("coachStrategy", "hf") : "hf";
 const teachView = () => run?.mode === "teach";          // 畫面用教學樣式
 const teaching = () => teachView() && !ended && !!coach; // 教練正在管理今天
 function makeCoach() {
