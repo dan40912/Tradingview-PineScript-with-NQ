@@ -62,6 +62,23 @@
     };
   }
 
+  // AI 該不該在 minute m 被詢問（遊戲和回測共用同一套條件）
+  function shouldAsk(m, st) {
+    const cs = st.coachState, R = st.rule;
+    if ((cs.trade && !cs.trade.result) || cs.trades.length >= R.maxTrades || (cs.trades.length && R.stopAfterLoss && cs.trades.at(-1).result.net < 0) || st.locked) return false;
+    return isDecisionMinute(m, st.every) && m > cs.after && !st.decided;
+  }
+
+  // 組出快照需要的教練狀態與帳戶資料（遊戲和回測共用）
+  function context(day, vis, m, st) {
+    const sum = r => ({ phase: r.phase, title: r.title, detail: r.detail, direction: r.direction || 0, count: r.count || 0, signal: r.signal ? { direction: r.signal.direction, minute: hm(r.signal.minute) } : null });
+    const cs = st.coachState;
+    return { atr: st.atr,
+      coaches: { i2: sum(st.ValueCoach.evaluate(day, vis, m - 1)), c1: sum(st.RRCoach.evaluate({ ...day, atr: st.atr }, vis, m - 1)) },
+      account: { pnl_today: Math.round(st.pnl), remaining_loss_allowance: Math.round(st.remaining), max_trades_today: st.rule.maxTrades, stop_after_a_loss: true,
+        trades_today: cs.trades.map(t => ({ side: t.side > 0 ? "long" : "short", points: t.result.pts, exit: t.result.why })), contracts: st.size.qty + " " + st.size.inst } };
+  }
+
   // 把 AI 回來的決定修正到允許範圍（程式負責風控）
   function clampDecision(d, atr) {
     const lim = limits(atr);
@@ -97,7 +114,7 @@
       detail: last ? last.reason : "每根" + (o.every === 1 ? " 1 分 K" : " 5 分 K") + "收盤問一次 AI。" };
   }
 
-  const api = { snapshot, clampDecision, evaluate, isDecisionMinute, limits, LAST_DECISION };
+  const api = { snapshot, context, shouldAsk, clampDecision, evaluate, isDecisionMinute, limits, LAST_DECISION };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.AICoach = api;
 })(typeof window === "undefined" ? globalThis : window);

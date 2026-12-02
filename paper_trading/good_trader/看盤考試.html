@@ -234,22 +234,16 @@ fetch("api/ai/health").then(r => r.ok ? r.json() : Promise.reject()).then(h => {
   .catch(() => { aiState.server = false; renderAll?.(); });
 const visibleAt = m => { const v = BARS.filter(b => b.m < m); const cur = BARS.find(b => b.m === m); if (cur) v.push({ m: cur.m, o: cur.o }); return v; };
 const dayATR = () => D.atr ?? (window.CoachATR || {})[D.td];
-function coachSummary(r) { return { phase: r.phase, title: r.title, detail: r.detail, direction: r.direction || 0, count: r.count || 0, signal: r.signal ? { direction: r.signal.direction, minute: hm(r.signal.minute) } : null }; }
 // 該不該在這根 K 棒開盤先問 AI；要問就暫停並送出請求，回傳 true（播放停在這根開盤）
 function aiGate(m) {
   if (coachStrategy !== "ai" || !teaching() || aiPending) return false;
-  const cs = coach.state, R = coach.rule();
-  if ((cs.trade && !cs.trade.result) || cs.trades.length >= R.maxTrades || (cs.trades.length && R.stopAfterLoss && cs.trades.at(-1).result.net < 0) || sim.S.locked) return false;
-  if (!window.AICoach.isDecisionMinute(m, aiEvery) || m <= cs.after || (aiDecisions[D.td] || {})[m]) return false;
+  if (!window.AICoach.shouldAsk(m, { coachState: coach.state, rule: coach.rule(), locked: sim.S.locked, every: aiEvery, decided: !!(aiDecisions[D.td] || {})[m] })) return false;
   requestAI(m); return true;
 }
 function requestAI(m) {
   const td = D.td, vis = visibleAt(m), atr = dayATR();
-  const cs = coach.state, remaining = Math.max(0, sim.S.maxLoss + Math.min(0, sim.dayPnl()));
-  const snapshot = window.AICoach.snapshot(D, vis, m, { atr,
-    coaches: { i2: coachSummary(window.ValueCoach.evaluate(D, vis, m - 1)), c1: coachSummary(window.RRCoach.evaluate({ ...D, atr }, vis, m - 1)) },
-    account: { pnl_today: Math.round(sim.dayPnl()), remaining_loss_allowance: Math.round(remaining), max_trades_today: coach.rule().maxTrades, stop_after_a_loss: true,
-      trades_today: cs.trades.map(t => ({ side: t.side > 0 ? "long" : "short", points: t.result.pts, exit: t.result.why })), contracts: coachSize.qty + " " + coachSize.inst } });
+  const remaining = Math.max(0, sim.S.maxLoss + Math.min(0, sim.dayPnl()));
+  const snapshot = window.AICoach.snapshot(D, vis, m, window.AICoach.context(D, vis, m, { atr, coachState: coach.state, rule: coach.rule(), pnl: sim.dayPnl(), remaining, size: coachSize, ValueCoach: window.ValueCoach, RRCoach: window.RRCoach }));
   aiPending = { td, m, wasPlaying: playing };
   stop(); renderAll();
   const done = decision => {

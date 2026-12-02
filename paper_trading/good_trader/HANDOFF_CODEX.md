@@ -1,5 +1,7 @@
 # 交接說明（給接手的開發代理，例如 Codex CLI）
 
+> 下一步要做的任務寫在 [CODEX_PROMPT.md](CODEX_PROMPT.md)。
+
 研究用途，不是投資建議。這份文件說明分支 `claude/peaceful-cannon-pu4y4s` 上 GOOD TRADER 與相關研究做了什麼、怎麼跑、哪些規則不能改。
 接手前請先讀完「不能違反的規則」。
 
@@ -33,6 +35,7 @@ cd paper_trading/good_trader
 node coach_selftest.js      # 三種規則教練逐筆核對：穩健 29/29、高頻 74/74、高 RR 22/22
 node e2e_test.js            # Playwright：桌機＋手機，手動／自動／高頻／高 RR／存檔續玩／結算／紀錄頁
 node ai/e2e_ai_test.mjs     # Playwright：模擬 AI 跑 2024-08-22，10:40 做空
+node ai/backtest.mjs --mock # 全 AI 回測流程（模擬 AI）
 cd ../.. && node paper_trading/selftest.js   # 舊版 POC 的引擎核對（72/72）
 ```
 
@@ -58,6 +61,8 @@ cd ../.. && node paper_trading/selftest.js   # 舊版 POC 的引擎核對（72/7
 | `review-chart.js` | 複盤回看圖（讀主題顏色） |
 | `forward.html`、`forward/record.js`、`forward/journal.json` | 前進測試紀錄頁、紀錄器、紀錄檔（見 `forward/README.md`） |
 | `ai/server.mjs` | 本機伺服器：提供頁面＋呼叫 Claude（見 `ai/README.md`） |
+| `ai/decide.mjs` | 給 Claude 的固定說明、輸出格式、呼叫、模擬 AI（伺服器和回測共用） |
+| `ai/backtest.mjs` | 全 AI 回測：同一批日子比較全 AI 與三種規則教練 |
 | `coach_selftest.js`、`e2e_test.js`、`ai/e2e_ai_test.mjs` | 測試 |
 | `days.json` | 120 個隨機樣本日（`build_days.py` 產生，不要手改） |
 

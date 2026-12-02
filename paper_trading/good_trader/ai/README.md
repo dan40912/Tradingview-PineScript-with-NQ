@@ -82,6 +82,17 @@ AI 回傳固定格式的 JSON（structured outputs）：`action`、`confidence`�
 - **延遲。** 每次判斷大約 1～5 秒（effort low）。真實盤中要算進進場延遲。
 - **不是真實下單。** 這裡只接遊戲的模擬撮合，沒有接券商。
 
+## 全 AI 回測（勝率要用這個跑出來）
+
+```bash
+node ai/backtest.mjs --mock                          # 模擬 AI，不花錢，檢查流程
+node ai/backtest.mjs --days 30 --from 2026-01-01     # 真的 AI：先顯示費用估計（約 $5 以內），確認後加 --yes
+```
+
+和遊戲用同一套程式（`ai-coach.js` 的 `snapshot()`／`context()`／`shouldAsk()`、`decide.mjs`），同一批日子也跑三種規則教練，最後印出比較表；每次 AI 判斷的輸入輸出寫進 `ai/logs/backtest-*.json`。
+
+模擬 AI（照 I2／C1 訊號、但受 AI 的止損範圍限制）在 113 個樣本日：68 筆、勝率 38%、每筆 +$101；同樣日子的穩健 29 筆、勝率 72%、每筆 +$414。差距來自止損上限（平均振幅 15%）讓 I2 用不到它驗證過的 145 點止損，見 `../CODEX_PROMPT.md` T4。
+
 ## 測試
 
 ```bash
