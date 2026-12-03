@@ -174,6 +174,12 @@ document.querySelector("#save").onclick = () => {
 draw();
 const baseArchive = imported ? "goodTrader.importPractice." + imported.id : scenarioId === "opening" ? "goodTrader.practice.v1" : "goodTrader.practice.v1." + scenarioId;
 const archive = baseArchive + (aiMode ? ".ai" : teaching ? ".teach" : "");
+const attemptsKey = archive + ".attempt";
+let attempt = 1;
+try { attempt = Math.max(1, Number(localStorage.getItem(attemptsKey)) || 1); } catch {}
+const attemptNotice = document.createElement("p");
+attemptNotice.textContent = attempt > 1 ? "重練第 " + attempt + " 次 · 已看過情境結果" : "首次練習";
+document.querySelector("#scenarioTitle").after(attemptNotice);
 function persistPractice() {
   try {
     localStorage.setItem(archive, JSON.stringify({version:1,cursor,ended,rule,started,aiDecisions,state:sim.S,reflection:document.querySelector("#reflection").value}));
@@ -205,6 +211,7 @@ const restart = document.createElement("button");
 restart.textContent = "重新練習";
 restart.onclick = () => {
   if (!confirm("重新練習會重設本局進度。繼續？")) return;
+  localStorage.setItem(attemptsKey, String(attempt + 1));
   localStorage.removeItem(archive);
   location.reload();
 };
@@ -367,7 +374,7 @@ const exportSession = document.createElement("button");
 exportSession.textContent = "匯出本局紀錄";
 exportSession.onclick = () => {
   const record = {
-    type:"good-trader-session",version:1,scenario:scenarioId,
+    type:"good-trader-session",version:1,scenario:scenarioId,attempt,repeat:attempt > 1,
     source:imported ? {type:"user-file",datasetId:imported.id} : {type:"synthetic",version:1},
     mode,rule,cursor,ended,aiDecisions,
     closed:sim.S.closed,reflection:document.querySelector("#reflection").value
