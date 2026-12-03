@@ -36,3 +36,11 @@ npm test 可執行資料與 AI 回歸。npm run check 驗證公開檔案與內�
 npm run test:browser 會自行啟動隨機本機埠的 mock AI 服務，測試桌機 1440 px 與手機 390 px。
 目前涵蓋首頁角色、四步計畫、回放、持倉重載、逐項評量、複盤反思帶入計畫及 mock AI 來源。
 測試結束會關閉瀏覽器與測試服務。
+
+原型教學規則逐筆回歸（需保留原型工作樹與其研究資料，不會搬入公開產物）：
+
+```sh
+node scripts/check-legacy-coaches.mjs
+```
+
+合成情境配對比較流程：`node research/compare.mjs --mock`。用途與限制見 `research/README.md`，結果不是正式市場績效。

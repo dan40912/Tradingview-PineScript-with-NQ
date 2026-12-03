@@ -48,3 +48,11 @@ CLI、API adapter、模型來源紀錄與本機資料清除已實作。仍待完
 新增 research/compare.mjs 與流程登記 research/README.md。網站與工具共用三個合成情境生成器、撮合引擎、統計及五分鐘聚合。固定相同成本、風控及 TP／SL，分別執行同方向規則與 mock AI。輸出含 Dataset 指紋、設定、成交、判斷與統計，逐次新增至 .private/research，不覆寫既有結果。正式模型批次尚未開放。
 
 驗證：三情境 mock 流程通過，各 10 次 AI 觀望、零成交與 null 勝率；核心測試 15/15、桌機／手機主流程通過、28 個公開檔案檢查通過。這是合成行情功能驗證，不是市場績效，也不代表原型高頻／穩健／高 RR 規則已移植。
+
+### 原型規則移植準備
+
+原樣保留 value-coach／rr-coach／auto-coach 至 research/vendor，來源版本 44d55182a5d2500c0bd758c0ba0b010a1e58f6f3；改為 .cjs，內容不變。歷史資料及價值區／合約／ATR metadata 未搬入。新增 scripts/check-legacy-coaches.mjs：逐 byte 核對，再使用新專案撮合與 vendor 規則執行原型逐筆測試。公開教學目前仍是同方向示範，這些研究模組尚未接上介面。
+
+新增人工 fixture 驗證缺少 metadata 時不可用、I2 必須完成兩根 5 分 K 才產生訊號；核心測試 16/16，公開檔案 28 個檢查通過。原型工作樹直接回歸 29/29、74/74、22/22 通過。新移植模組回歸結果待本次程序完成後補記。
+
+移植回歸程序已以 exit 0 完成：穩健 29/29、高頻 74/74、高 RR 22/22。新舊 sim.js 的 SHA-256 同為 DDAC2EDC0A75BAAB3E34393E8F7FFDE9846EFCF6958D0D5051F5405AC13DA439。此證據證明模組與撮合一致，尚未證明新介面的完整策略接線。

@@ -7,6 +7,23 @@ import "../public/replay/timeframe.js";
 import "../public/replay/strategy.js";
 import "../public/replay/contracts.js";
 import { compareScenario } from "../research/compare.mjs";
+import { createRequire } from "node:module";
+const require=createRequire(import.meta.url);
+const legacyValue=require("../research/vendor/value-coach.cjs");
+const legacyRR=require("../research/vendor/rr-coach.cjs");
+
+test("original coaches require verified metadata and I2 confirms only completed five-minute bars",()=>{
+  assert.equal(legacyValue.evaluate({},[],579).phase,"unavailable");
+  assert.equal(legacyRR.evaluate({},[],599).phase,"unavailable");
+  const day={sameContract:true,lv:{VAL:100,VAH:110}};
+  const bars=Array.from({length:10},(_,i)=>({m:570+i,o:i?105:120,h:i?106:121,l:104,c:105}));
+  assert.equal(legacyValue.evaluate(day,bars,578).phase,"waiting");
+  const result=legacyValue.evaluate(day,[...bars,{m:580,o:105}],579);
+  assert.equal(result.signal.direction,-1);
+  assert.equal(result.signal.minute,580);
+  assert.equal(result.signal.tp,50);
+  assert.equal(result.signal.sl,250);
+});
 
 test("paired comparison uses fixed inputs and explicit test runner without model calls",async()=>{
   let calls=0;
