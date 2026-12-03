@@ -22,7 +22,11 @@ if (requestedScenario === "import") {
 const instrument = imported?.symbol || "MNQ";
 const scenarioId = Object.hasOwn(scenarios, requestedScenario) ? requestedScenario : "opening";
 const scenario = scenarios[scenarioId];
-const mode = new URLSearchParams(location.search).get("mode") === "teach" ? "teach" : "exam";
+const requestedMode = new URLSearchParams(location.search).get("mode");
+const mode = ["teach","ai"].includes(requestedMode) ? requestedMode : "exam";
+const aiMode = mode === "ai";
+let aiPending = false;
+let aiDecisions = [];
 document.querySelector("#mode").value = mode;
 document.querySelector("#mode").onchange = event => {
   location.href = "/replay/?scenario=" + scenarioId + "&mode=" + event.target.value;
@@ -62,14 +66,14 @@ sim.tick(bars[0].o, bars[0].m, true);
 function draw() {
   document.querySelector("#instrumentInfo").textContent = "固定 1 口 " + instrument + "，TP " + rule.tp + "／SL " + rule.sl + " 點。日損上限 $" + dailyLimit + "。";
   document.querySelector("#ruleSummary").textContent = rule.name + " · 連續 " + rule.count + " 根確認 · TP " + rule.tp + "／SL " + rule.sl + " 點";
-  document.querySelector("#ticket").hidden = teaching;
+  document.querySelector("#ticket").hidden = teaching || aiMode;
   document.querySelector("#workingOrders").textContent = sim.S.orders.length ? sim.S.orders.map(order => (order.side > 0 ? "買進 " : "賣出 ") + order.type + " @ " + order.price).join(" · ") : "目前沒有掛單。";
   document.querySelector("#cancelOrders").disabled = ended || !sim.S.orders.length;
-  document.querySelector("#coach").hidden = !teaching;
+  document.querySelector("#coach").hidden = !(teaching || aiMode);
   document.querySelector("#coach").textContent = coachMessage;
-  document.querySelector("#buy").hidden = teaching;
-  document.querySelector("#sell").hidden = teaching;
-  document.querySelector("#flat").hidden = teaching;
+  document.querySelector("#buy").hidden = teaching || aiMode;
+  document.querySelector("#sell").hidden = teaching || aiMode;
+  document.querySelector("#flat").hidden = teaching || aiMode;
   const canvas = document.querySelector("#chart"), ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const visible = bars.slice(0, cursor);
@@ -85,13 +89,15 @@ function draw() {
   }
   ctx.fillStyle = "#182e45"; ctx.fillText("當根開盤 " + bars[cursor].o.toFixed(2), 15, 20);
   document.querySelector("#state").textContent = (imported ? new Date(bars[cursor].m * 60000).toISOString() + " · " : "") + "第 " + (cursor + 1) + " 根 · 部位 " + sim.S.pos.qty + " · 淨損益 $" + sim.dayPnl().toFixed(2) + (sim.S.locked ? " · 已觸及日損上限" : "");
-  for (const id of ["advance", "buy", "sell", "flat", "finish"]) document.getElementById(id).disabled = ended || (sim.S.locked && id !== "finish");
+  for (const id of ["advance", "buy", "sell", "flat", "finish"]) document.getElementById(id).disabled = ended || aiPending || (sim.S.locked && id !== "finish");
 }
 document.querySelector("#advance").onclick = () => {
+  if (aiPending || ended) return;
   started = true;
   for (const point of ExamSim.barPath(bars[cursor], 30).slice(1)) sim.tick(point.p, bars[cursor].m + point.f * 0.999, false);
   if (cursor < bars.length - 1) { cursor++; sim.tick(bars[cursor].o, bars[cursor].m, true); } else finish();
   if (teaching && !ended) coachStep();
+  if (aiMode && !ended) requestAI();
   draw();
 };
 function placePracticeOrder(side) {
@@ -110,7 +116,7 @@ function placePracticeOrder(side) {
     notice.textContent = "止損含手續費需要 $" + plannedRisk.toFixed(2) + "，剩餘日損額度 $" + remainingRisk.toFixed(2) + "，本次觀望。";
     return;
   }
-  const type = teaching ? "MKT" : document.querySelector("#orderType").value;
+  const type = teaching || aiMode ? "MKT" : document.querySelector("#orderType").value;
   const price = type === "MKT" ? null : Number(document.querySelector("#orderPrice").value);
   if (type !== "MKT" && (!Number.isFinite(price) || price <= 0 || Math.abs(price * 4 - Math.round(price * 4)) > 1e-8)) {
     notice.textContent = "委託價格必須為正數且符合 0.25 tick。";
@@ -129,7 +135,7 @@ function finish() {
   if (ended) return;
   sim.flatten("練習結算"); sim.cancelAll(); ended = true;
   document.querySelector("#review").hidden = false;
-  document.querySelector("#summary").textContent = (teaching ? "規則教學示範 · " : "手動練習 · ") + sim.S.closed.length + " 筆平倉 · 淨損益 $" + sim.dayPnl().toFixed(2) + " · 初始停損依本局策略設定";
+  document.querySelector("#summary").textContent = (aiMode ? "全 AI 示範 · " : teaching ? "規則教學示範 · " : "手動練習 · ") + sim.S.closed.length + " 筆平倉 · 淨損益 $" + sim.dayPnl().toFixed(2) + " · 初始停損依本局策略設定";
   const assessment = document.querySelector("#assessment");
   assessment.replaceChildren();
   const fills = sim.S.fills;
@@ -156,10 +162,10 @@ document.querySelector("#save").onclick = () => {
 };
 draw();
 const baseArchive = imported ? "goodTrader.importPractice." + imported.id : scenarioId === "opening" ? "goodTrader.practice.v1" : "goodTrader.practice.v1." + scenarioId;
-const archive = baseArchive + (teaching ? ".teach" : "");
+const archive = baseArchive + (aiMode ? ".ai" : teaching ? ".teach" : "");
 function persistPractice() {
   try {
-    localStorage.setItem(archive, JSON.stringify({version:1,cursor,ended,rule,started,state:sim.S,reflection:document.querySelector("#reflection").value}));
+    localStorage.setItem(archive, JSON.stringify({version:1,cursor,ended,rule,started,aiDecisions,state:sim.S,reflection:document.querySelector("#reflection").value}));
   } catch {
     document.querySelector("#saved").textContent = "無法保存進度，請先複製反思內容。";
   }
@@ -169,6 +175,7 @@ try {
   if (saved?.version === 1 && Number.isInteger(saved.cursor) && saved.cursor >= 0 && saved.cursor < bars.length && saved.state?.inst === instrument) {
     if (saved.rule) rule = validateRule(saved.rule);
     started = saved.started ?? true;
+    aiDecisions = Array.isArray(saved.aiDecisions) ? saved.aiDecisions : [];
     cursor = saved.cursor;
     Object.assign(sim.S, saved.state);
     ended = false;
@@ -280,7 +287,7 @@ document.querySelector("#importRule").onchange = async event => {
   const status = document.querySelector("#ruleStatus");
   const file = event.target.files[0];
   if (!file) return;
-  if (started || ended) { status.textContent = "本局已開始，請重新練習後再設定策略。"; return; }
+  if (started || ended || aiPending) { status.textContent = "本局已開始，請重新練習後再設定策略。"; return; }
   try {
     if (file.size > 10000) throw Error("策略檔案過大。");
     const nextRule = validateRule(JSON.parse(await file.text()));
@@ -299,7 +306,7 @@ function fillRuleEditor() {
 fillRuleEditor();
 document.querySelector("#applyRule").onclick = () => {
   const status = document.querySelector("#ruleStatus");
-  if (started || ended) { status.textContent = "本局已開始，請重新練習後再設定策略。"; return; }
+  if (started || ended || aiPending) { status.textContent = "本局已開始，請重新練習後再設定策略。"; return; }
   try {
     const nextRule = validateRule({ ...rule, count:Number(document.querySelector("#ruleCount").value), tp:Number(document.querySelector("#ruleTp").value), sl:Number(document.querySelector("#ruleSl").value) });
     localStorage.setItem(strategyKey, JSON.stringify(nextRule));
@@ -308,3 +315,39 @@ document.querySelector("#applyRule").onclick = () => {
     status.textContent = "已套用本局策略。";
   } catch(error) { status.textContent = error.message; }
 };
+
+const retryAI = document.querySelector("#retryAI");
+retryAI.hidden = !aiMode;
+retryAI.onclick = () => requestAI();
+async function requestAI() {
+  if (!aiMode || aiPending || ended || sim.S.locked || sim.S.pos.qty || sim.S.orders.length) return;
+  if (cursor < 2) { coachMessage = "等待至少兩根完成 K 棒。"; draw(); return; }
+  if (!document.querySelector("#aiConsent").checked) { coachMessage = "請先同意將快照送到模型服務。"; draw(); return; }
+  if (aiDecisions.some(item => item.cursor === cursor && !item.retryable)) return;
+  const at = cursor;
+  const basePrice = bars[0].o;
+  const snapshot = {
+    instrument, price:bars[cursor].o-basePrice,
+    completedBars:bars.slice(Math.max(0,cursor-30),cursor).map(bar=>({o:bar.o-basePrice,h:bar.h-basePrice,l:bar.l-basePrice,c:bar.c-basePrice})),
+    remainingRisk:Math.max(0,dailyLimit+Math.min(0,sim.dayPnl())),
+    stopPoints:rule.sl,confirmationBars:rule.count
+  };
+  aiPending = true; retryAI.disabled = true;
+  coachMessage = "AI 判斷中，回放暫停…"; draw();
+  try {
+    const response = await fetch("/api/ai/decide",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({snapshot}),signal:AbortSignal.timeout(70000)});
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error || "AI 未完成判斷。");
+    if (ended || at !== cursor) return;
+    const decision = result.decision;
+    if (!decision || !["wait","long","short"].includes(decision.action)) throw Error("AI 回應無效。");
+    aiDecisions.push({cursor:at,decision,meta:result.meta,retryable:!!result.retryable});
+    coachMessage = result.meta.provider + " · " + result.meta.model + " · " + decision.reason;
+    if (!result.retryable && decision.action !== "wait") placePracticeOrder(decision.action === "long" ? 1 : -1);
+  } catch(error) {
+    coachMessage = "AI 未完成，可在本根重試：" + error.message;
+  } finally {
+    aiPending = false; retryAI.disabled = false; draw(); persistPractice();
+  }
+}
+document.querySelector("#aiConsentLabel").hidden = !aiMode;
