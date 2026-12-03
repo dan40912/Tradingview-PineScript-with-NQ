@@ -86,6 +86,21 @@ function finish() {
   sim.flatten("練習結算"); sim.cancelAll(); ended = true;
   document.querySelector("#review").hidden = false;
   document.querySelector("#summary").textContent = (teaching ? "規則教學示範 · " : "手動練習 · ") + sim.S.closed.length + " 筆平倉 · 淨損益 $" + sim.dayPnl().toFixed(2) + " · 初始停損為 10 點";
+  const assessment = document.querySelector("#assessment");
+  assessment.replaceChildren();
+  const fills = sim.S.fills;
+  const hasTrades = fills.length > 0;
+  const outcomes = [
+    ["初始停損", hasTrades ? "符合：本局每次進場附帶固定 10 點止損。" : "不適用：本局沒有成交。"],
+    ["最大口數", hasTrades ? "符合：新增交易前限制為 1 口。" : "不適用：本局沒有成交。"],
+    ["日損控管", sim.S.locked ? "已觸發：引擎平倉並停止新增交易。跳價可能使實際損失超過上限。" : "未觸發：本局未達每日虧損上限。"],
+    ["策略確認", teaching ? "示範規則：兩根已完成 K 棒同方向才進場。" : "無法評估：本局尚未綁定可執行的個人策略。請在反思寫下當時的確認條件。"]
+  ];
+  for (const [label, outcome] of outcomes) {
+    const item = document.createElement("li");
+    item.textContent = label + " · " + outcome;
+    assessment.append(item);
+  }
   const list = document.querySelector("#trades"); list.replaceChildren();
   for (const trade of sim.S.closed) { const item = document.createElement("li"); item.textContent = "進場 " + trade.entry + " → 出場 " + trade.exit + " · " + trade.why + " · 淨損益 $" + (trade.pnl - trade.comm).toFixed(2); list.append(item); }
   draw();
@@ -185,3 +200,13 @@ function coachStep() {
     ? "兩根已完成 K 棒同方向，在當根開盤模擬進場，固定 10 點止損與止盈。此為合成情境教學規則。"
     : document.querySelector("#orderNotice").textContent;
 }
+
+document.querySelector("#planFromReview").onclick = event => {
+  const reflection = document.querySelector("#reflection").value.trim();
+  try {
+    localStorage.setItem("goodTrader.planImprovement", JSON.stringify({ scenario: scenario.title, reflection }));
+  } catch {
+    event.preventDefault();
+    document.querySelector("#saved").textContent = "無法帶入計畫，請先複製反思內容。";
+  }
+};

@@ -49,3 +49,17 @@ document.querySelector("#copy").onclick = async () => {
   }
 };
 render();
+
+if (new URLSearchParams(location.search).get("from") === "review") {
+  try {
+    const previous = JSON.parse(localStorage.getItem("goodTrader.planImprovement"));
+    if (typeof previous?.reflection === "string") {
+      form.elements.improvement.value = previous.reflection;
+      const note = document.createElement("p");
+      note.textContent = "已帶入「" + previous.scenario + "」的反思，產生計畫前可在第四步修改。";
+      form.prepend(note);
+    }
+  } catch {
+    document.querySelector("#error").textContent = "反思無法讀取，請在第四步填寫。";
+  }
+}
