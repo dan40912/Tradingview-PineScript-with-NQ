@@ -18,4 +18,15 @@ Node.js 20 以上，在專案根目錄執行 npm start，開啟 http://127.0.0.1
 - 同方向 K 棒策略參數編輯、JSON 匯入匯出與本局鎖定。
 
 詳見 docs/GOOD-TRADER-SPEC.md 與 docs/IMPLEMENTATION-STATUS.md。
-AI 連線、完整角色整合與行情來源擴充仍在實作範圍。公開頁面使用合成行情，使用者行情保存在頁籤工作階段中。
+AI 連線已支援 Codex CLI 與本機環境指定的 OpenAI API，設定頁有連線測試。完整角色整合與行情來源擴充仍在實作範圍。公開頁面使用合成行情，使用者行情保存在頁籤工作階段中。
+
+## AI 啟動
+
+預設 npm start 使用 Codex CLI 的 GPT-6 Luna High。先以 codex login 登入。
+測試流程可用 node scripts/serve.mjs --mock-ai，輸出會標記 mock。
+
+改用 API 時，在啟動程序的環境中設定 GOOD_TRADER_AI_PROVIDER=openai-api、
+GOOD_TRADER_AI_MODEL 為可用且支援結構化輸出的模型，並設定 OPENAI_API_KEY。
+金鑰由本機程序讀取，請勿貼入公開檔案。重新啟動後到 /settings/ 核對 provider 與模型。
+
+npm test 可執行資料與 AI 回歸。npm run check 驗證公開檔案與內容。

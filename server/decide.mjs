@@ -30,6 +30,8 @@ export async function decide(snapshot, runner = provider === "openai-api" ? runO
   const risk = snapshot.stopPoints * (snapshot.instrument === "NQ" ? 20 : 2) + (snapshot.instrument === "NQ" ? 4.5 : 1.5);
   if (risk > snapshot.remainingRisk) return wait("含費止損超出剩餘日損額度。");
   const safeSnapshot = Object.fromEntries(["instrument","price","remainingRisk","stopPoints","confirmationBars"].map(key=>[key,snapshot[key]]));
+  safeSnapshot.quantity = 1;
+  safeSnapshot.simulationOnly = true;
   safeSnapshot.completedBars = snapshot.completedBars.map(bar=>Object.fromEntries(["o","h","l","c"].map(key=>[key,bar[key]])));
   const start = Date.now();
   try {
