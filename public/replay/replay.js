@@ -286,7 +286,7 @@ document.querySelector("#importRule").onchange = async event => {
     const nextRule = validateRule(JSON.parse(await file.text()));
     if (started || ended) throw Error("本局已開始，請重新練習後再設定策略。");
     localStorage.setItem(strategyKey, JSON.stringify(nextRule));
-    rule = nextRule; persistPractice(); draw();
+    rule = nextRule; fillRuleEditor(); persistPractice(); draw();
     status.textContent = "策略已載入，開始後將固定本局參數。";
   } catch(error) { status.textContent = error.message; }
 };
@@ -308,8 +308,3 @@ document.querySelector("#applyRule").onclick = () => {
     status.textContent = "已套用本局策略。";
   } catch(error) { status.textContent = error.message; }
 };
-document.querySelector("#importRule").addEventListener("change", () => {
-  // 匯入為非同步，成功後以摘要所屬的 rule 更新表單。
-  const observer = new MutationObserver(() => { fillRuleEditor(); observer.disconnect(); });
-  observer.observe(document.querySelector("#ruleStatus"), { childList:true });
-});
