@@ -29,6 +29,7 @@ let aiPending = false;
 let aiDecisions = [];
 let aiAbandoned = false;
 window.addEventListener("pagehide", () => { aiAbandoned = true; });
+window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
 document.querySelector("#mode").value = mode;
 document.querySelector("#mode").onchange = event => {
   location.href = "/replay/?scenario=" + scenarioId + "&mode=" + event.target.value;
@@ -361,3 +362,18 @@ async function requestAI() {
   }
 }
 document.querySelector("#aiConsentLabel").hidden = !aiMode;
+
+const exportSession = document.createElement("button");
+exportSession.textContent = "匯出本局紀錄";
+exportSession.onclick = () => {
+  const record = {
+    type:"good-trader-session",version:1,scenario:scenarioId,
+    source:imported ? {type:"user-file",datasetId:imported.id} : {type:"synthetic",version:1},
+    mode,rule,cursor,ended,aiDecisions,
+    closed:sim.S.closed,reflection:document.querySelector("#reflection").value
+  };
+  const url=URL.createObjectURL(new Blob([JSON.stringify(record,null,2)],{type:"application/json"}));
+  const link=document.createElement("a"); link.href=url;link.download="good-trader-session.json";link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+document.querySelector("#review").append(exportSession);

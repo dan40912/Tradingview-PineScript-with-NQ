@@ -43,3 +43,15 @@ test.onclick = async () => {
   } finally { busy = false; test.disabled = false; }
 };
 checkHealth();
+
+const clearData = document.createElement("button");
+clearData.textContent = "清除 Good Trader 本機資料";
+clearData.onclick = () => {
+  if (!confirm("這會刪除本機練習進度、策略、反思及頁籤中的匯入行情。繼續？")) return;
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith("goodTrader.")) localStorage.removeItem(key);
+    for (const key of Object.keys(sessionStorage)) if (key.startsWith("goodTrader.")) sessionStorage.removeItem(key);
+    result.textContent = "已清除 Good Trader 本機資料。其他已開啟的練習頁請重新載入。";
+  } catch { result.textContent = "清除未完成，請檢查瀏覽器儲存設定。"; }
+};
+document.querySelector("main").append(clearData);
