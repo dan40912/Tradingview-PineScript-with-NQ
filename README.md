@@ -41,6 +41,7 @@ npm run test:browser 會自行啟動隨機本機埠的 mock AI 服務，測試�
 
 ```sh
 node scripts/check-legacy-coaches.mjs
+node scripts/check-legacy-adapter.mjs
 ```
 
 合成情境配對比較流程：`node research/compare.mjs --mock`。用途與限制見 `research/README.md`，結果不是正式市場績效。

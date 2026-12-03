@@ -42,6 +42,41 @@ test("legacy C1 bridge derives 2R exits from ATR after opening range confirmatio
   assert.equal(sim.S.pos.avg-sim.S.pos.sl,20);
 });
 
+test("legacy bridge applies New York clock through both daylight offsets without future bars",()=>{
+  for(const date of ["2026-01-02T14:30:00Z","2026-07-02T13:30:00Z"]) {
+    const start=Date.parse(date)/60000;
+    const base=Array.from({length:16},(_,i)=>({m:start+i,o:i?105:120,h:i?106:121,l:104,c:105}));
+    const context={sameContract:true,contract:"fixture",previousContract:"fixture",VAL:100,VAH:110};
+    const outcomes=[];
+    for(const futurePrice of [105,99999]) {
+      const bars=base.map((b,i)=>i>10?{...b,o:futurePrice,h:futurePrice,l:futurePrice,c:futurePrice}:b);
+      const sim=ExamSim.create({inst:"MNQ",maxLoss:300,comm:{NQ:2.25,MNQ:0.75}});
+      const coach=GoodTraderLegacy.create({key:"i2",sim,bars,instrument:"MNQ",context,dailyLimit:300});
+      for(let i=0;i<=10;i++){sim.tick(bars[i].o,bars[i].m,true);coach.open(i);}
+      outcomes.push(JSON.stringify(sim.S.pos));
+    }
+    assert.equal(outcomes[0],outcomes[1]);
+    assert.equal(JSON.parse(outcomes[0]).qty,-1);
+  }
+});
+
+test("restored legacy position synchronizes one exit with the correct local minute",()=>{
+  const start=Date.parse("2026-01-02T14:30:00Z")/60000;
+  const bars=Array.from({length:16},(_,i)=>({m:start+i,o:i?105:120,h:i?106:121,l:104,c:105}));
+  const context={sameContract:true,contract:"fixture",previousContract:"fixture",VAL:100,VAH:110};
+  const sim=ExamSim.create({inst:"MNQ",maxLoss:300,comm:{NQ:2.25,MNQ:0.75}});
+  const coach=GoodTraderLegacy.create({key:"i2",sim,bars,instrument:"MNQ",context,dailyLimit:300});
+  for(let i=0;i<=10;i++){sim.tick(bars[i].o,bars[i].m,true);coach.open(i);}
+  const nextSim=ExamSim.create({inst:"MNQ",maxLoss:300,comm:{NQ:2.25,MNQ:0.75}});
+  Object.assign(nextSim.S,JSON.parse(JSON.stringify(sim.S)));
+  const resumed=GoodTraderLegacy.create({key:"i2",sim:nextSim,bars,instrument:"MNQ",context,dailyLimit:300});
+  resumed.restore(JSON.parse(JSON.stringify(coach.state)));
+  nextSim.tick(250,start+10.5,false);resumed.sync();resumed.sync();
+  assert.equal(resumed.state.trades.length,1);
+  assert.equal(resumed.state.trades[0].result.t,580.5);
+  assert.equal(nextSim.S.pos.qty,0);
+});
+
 test("strategy background requires past dated source, matching session and explicit ATR basis",()=>{
   const bars=[{timestamp:Date.parse("2026-01-02T14:30:00Z")}];
   const input={version:1,sessionDate:"2026-01-02",asOf:"2026-01-01",contract:"MNQH26",previousContract:"MNQH26",source:"使用者自有資料",VAL:20000,VAH:20100,PDC:20050,atr:400,atrLookback:10};
