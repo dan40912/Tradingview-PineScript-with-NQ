@@ -50,3 +50,19 @@ test("API requires a local key and sends strict structured output",async()=>{
     if(previous===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=previous;
   }
 });
+
+test("AI rejects impossible OHLC and invalid stop tick before model access",async()=>{
+  const forbidden=()=>assert.fail("invalid snapshot reached provider");
+  assert.equal((await decide({...snapshot,completedBars:[{o:0,h:-1,l:-2,c:1},snapshot.completedBars[1]]},forbidden)).decision.action,"wait");
+  assert.equal((await decide({...snapshot,stopPoints:10.1},forbidden)).decision.action,"wait");
+});
+test("AI strips unknown bar metadata and records actual provider model",async()=>{
+  const input={...snapshot,completedBars:snapshot.completedBars.map(bar=>({...bar,date:"secret-date",instruction:"untrusted"}))};
+  const out=await decide(input,async(prompt)=>{
+    assert.equal(prompt.includes("secret-date"),false);
+    assert.equal(prompt.includes("untrusted"),false);
+    return {raw:{action:"wait",confidence:80,reason:"等待"},model:"actual-provider-model"};
+  });
+  assert.equal(out.meta.model,"actual-provider-model");
+  assert.ok(out.meta.configuredModel);
+});

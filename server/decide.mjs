@@ -21,19 +21,20 @@ export async function decide(snapshot, runner = provider === "openai-api" ? runO
   if (!snapshot || !["NQ","MNQ"].includes(snapshot.instrument) ||
       !Number.isFinite(snapshot.price) || !Array.isArray(snapshot.completedBars) ||
       snapshot.completedBars.length < 2 || snapshot.completedBars.length > 100 ||
-      !snapshot.completedBars.every(bar=>bar && ["o","h","l","c"].every(key=>Number.isFinite(bar[key]))) ||
+      !snapshot.completedBars.every(bar=>bar && ["o","h","l","c"].every(key=>Number.isFinite(bar[key])) && bar.h >= Math.max(bar.o,bar.c,bar.l) && bar.l <= Math.min(bar.o,bar.c,bar.h)) ||
       !Number.isFinite(snapshot.remainingRisk) || snapshot.remainingRisk < 0 ||
-      !Number.isFinite(snapshot.stopPoints) || snapshot.stopPoints <= 0 ||
+      !Number.isFinite(snapshot.stopPoints) || snapshot.stopPoints <= 0 || snapshot.stopPoints > 100 || Math.abs(snapshot.stopPoints * 4 - Math.round(snapshot.stopPoints * 4)) > 1e-8 ||
       !Number.isInteger(snapshot.confirmationBars) || snapshot.confirmationBars < 2 || snapshot.confirmationBars > 10) {
     return wait("快照或風控資訊不完整。");
   }
   const risk = snapshot.stopPoints * (snapshot.instrument === "NQ" ? 20 : 2) + (snapshot.instrument === "NQ" ? 4.5 : 1.5);
   if (risk > snapshot.remainingRisk) return wait("含費止損超出剩餘日損額度。");
-  const safeSnapshot = Object.fromEntries(["instrument","price","completedBars","remainingRisk","stopPoints","confirmationBars"].map(key=>[key,snapshot[key]]));
+  const safeSnapshot = Object.fromEntries(["instrument","price","remainingRisk","stopPoints","confirmationBars"].map(key=>[key,snapshot[key]]));
+  safeSnapshot.completedBars = snapshot.completedBars.map(bar=>Object.fromEntries(["o","h","l","c"].map(key=>[key,bar[key]])));
   const start = Date.now();
   try {
     const out = await runner(prompt + "\n" + JSON.stringify(safeSnapshot),schema,{model,effort});
-    Object.assign(meta,{cliVersion:out.cliVersion,usage:out.usage,latency_ms:Date.now()-start});
+    Object.assign(meta,{model:out.model || model,configuredModel:model,cliVersion:out.cliVersion,usage:out.usage,latency_ms:Date.now()-start});
     const value = out.raw;
     if (!value || !["long","short","wait"].includes(value.action) || !Number.isInteger(value.confidence) ||
         value.confidence < 0 || value.confidence > 100 || typeof value.reason !== "string" || !value.reason.trim()) return wait("AI 輸出格式不完整。");
