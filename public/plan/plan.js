@@ -63,3 +63,63 @@ if (new URLSearchParams(location.search).get("from") === "review") {
     document.querySelector("#error").textContent = "反思無法讀取，請在第四步填寫。";
   }
 }
+const transfer = document.createElement("section");
+const exportPlan = document.createElement("button");
+exportPlan.textContent = "匯出計畫 JSON";
+const importLabel = document.createElement("label");
+importLabel.textContent = "匯入交易計畫 JSON";
+const importPlan = document.createElement("input");
+importPlan.type = "file";
+importPlan.accept = ".json,application/json";
+importLabel.append(importPlan);
+const transferStatus = document.createElement("p");
+transferStatus.setAttribute("role", "status");
+transfer.append(exportPlan, importLabel, transferStatus);
+document.querySelector("main").append(transfer);
+const textFields = ["purpose","symbol","strategy","conditions","improvement"];
+const numericFields = ["tradeRisk","dailyRisk","quantity"];
+function validatePlan(value) {
+  if (!value || value.version !== 1 || value.type !== "good-trader-plan") throw Error("不支援的計畫格式或版本。");
+  const data = value.settings;
+  if (!data || textFields.some(key => typeof data[key] !== "string" || data[key].length > 5000)) throw Error("文字欄位缺漏或過長。");
+  if (!data.symbol.trim() || !data.conditions.trim()) throw Error("商品與確認條件必須填寫。");
+  for (const key of ["purpose","strategy"]) {
+    const choices = [...form.elements[key].options].map(option => option.value);
+    if (!choices.includes(data[key])) throw Error("不支援的" + key + "設定。");
+  }
+  if (numericFields.some(key => !Number.isFinite(Number(data[key])) || Number(data[key]) <= 0)) throw Error("風控數值無效。");
+  if (!Number.isInteger(Number(data.quantity)) || Number(data.quantity) > 50 || Number(data.tradeRisk) > Number(data.dailyRisk)) throw Error("口數或風控範圍無效。");
+  return data;
+}
+exportPlan.onclick = () => {
+  try {
+    const settings = Object.fromEntries(new FormData(form));
+    const value = { type: "good-trader-plan", version: 1, settings };
+    validatePlan(value);
+    const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], {type:"application/json"}));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "good-trader-plan.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    transferStatus.textContent = "已匯出目前計畫。";
+  } catch (error) {
+    transferStatus.textContent = error.message;
+  }
+};
+importPlan.onchange = async () => {
+  const file = importPlan.files[0];
+  if (!file) return;
+  try {
+    if (file.size > 100000) throw Error("計畫檔案需小於 100 KB。");
+    const data = validatePlan(JSON.parse(await file.text()));
+    for (const key of [...textFields,...numericFields]) form.elements[key].value = data[key];
+    step = 0;
+    form.hidden = false;
+    document.querySelector("#result").hidden = true;
+    render();
+    transferStatus.textContent = "計畫已帶入，請逐步核對後產生 Prompt。";
+  } catch (error) {
+    transferStatus.textContent = "匯入失敗：" + error.message;
+  }
+};
