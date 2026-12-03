@@ -5,6 +5,8 @@ let selectedText = "";
 document.querySelector("#file").addEventListener("change", async event => {
   const current = ++revision;
   selectedData = null;
+  selectedText = "";
+  document.querySelector("#mapping").hidden = true;
   document.querySelector("#preview").hidden = true;
   const file = event.target.files[0];
   if (!file) return;
@@ -43,11 +45,14 @@ function previewData(data) {
 
 document.querySelector("#useData").onclick = async () => {
   if (!selectedData) return;
+  const data = selectedData;
+  const current = revision;
   try {
-    const content = JSON.stringify(selectedData);
+    const content = JSON.stringify(data);
     const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(content));
+    if (current !== revision || selectedData !== data) return;
     const id = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
-    sessionStorage.setItem("goodTrader.import", JSON.stringify({ ...selectedData, id }));
+    sessionStorage.setItem("goodTrader.import", JSON.stringify({ ...data, id }));
     location.href = "/replay/?scenario=import";
   } catch {
     document.querySelector("#status").textContent = "無法保存本機資料，請減少資料範圍後重試。";
