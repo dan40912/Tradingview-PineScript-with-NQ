@@ -31,8 +31,10 @@ try {
     await page.locator("#next").click();
     assert.match(await page.locator("#prompt").inputValue(),/風控主管/);
     await page.goto(origin+"/replay/");
+    assert.equal(await page.locator("#visibleBars tr").count(),0);
     await page.locator("#buy").click();
     await page.locator("#advance").click();
+    assert.equal(await page.locator("#visibleBars tr").count(),1);
     const before=await page.locator("#state").innerText();
     await page.reload();
     assert.equal(await page.locator("#state").innerText(),before);

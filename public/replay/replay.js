@@ -85,6 +85,17 @@ function draw() {
   const canvas = document.querySelector("#chart"), ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const visible = bars.slice(0, cursor);
+  const table = document.querySelector("#visibleBars");
+  table.replaceChildren();
+  for (const [index, bar] of visible.slice(-10).entries()) {
+    const row = document.createElement("tr");
+    for (const value of [Math.max(0,cursor-10)+index+1,bar.o,bar.h,bar.l,bar.c]) {
+      const cell = document.createElement("td");cell.textContent=String(value);row.append(cell);
+    }
+    table.append(row);
+  }
+  document.querySelector("#currentOpen").textContent = "第 " + (cursor+1) + " 根開盤 " + bars[cursor].o;
+
   const values = visible.flatMap(b => [b.h, b.l]).concat(bars[cursor].o);
   const low = Math.min(...values) - 3, high = Math.max(...values) + 3;
   const y = price => 325 - (price - low) / (high - low) * 300;
