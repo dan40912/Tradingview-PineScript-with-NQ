@@ -3,6 +3,19 @@ import assert from "node:assert/strict";
 import { parseMarketCSV } from "../public/data/market-csv.js";
 import { decide } from "../server/decide.mjs";
 import { runOpenAI } from "../server/openai-api.mjs";
+import "../public/replay/timeframe.js";
+
+test("five-minute aggregation excludes partial buckets, gaps and future changes",()=>{
+  const bars=Array.from({length:16},(_,i)=>({m:570+i,o:i,h:i+2,l:i-1,c:i+1}));
+  const aggregate=globalThis.GoodTraderTimeframe.completedFiveMinuteBars;
+  assert.deepEqual(aggregate(bars,4),[]);
+  assert.deepEqual(aggregate(bars,5),[{m:570,o:0,h:6,l:-1,c:5}]);
+  const before=aggregate(bars,10);
+  bars[10]={...bars[10],h:99999};
+  assert.deepEqual(aggregate(bars,10),before);
+  assert.equal(aggregate(bars.filter(b=>b.m!==572),14).some(b=>b.m===570),false);
+  assert.equal(aggregate(bars.slice(1),8).some(b=>b.m===570),false);
+});
 
 const header="timestamp,open,high,low,close,symbol";
 const rows=["2026-01-02T14:30:00Z,20000,20001,19999,20000,MNQ","2026-01-02T14:31:00Z,20000,20001,19999,20000,MNQ"];

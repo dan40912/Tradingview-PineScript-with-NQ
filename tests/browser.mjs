@@ -47,7 +47,8 @@ try {
     assert.equal(await page.locator('[name="improvement"]').inputValue(),"先確認失效點");
     await page.goto(origin+"/replay/?mode=ai");
     await page.locator("#aiConsent").check();
-    await page.locator("#advance").click();
+    for (let i=0;i<9;i++) await page.locator("#advance").click();
+    assert.equal(await page.locator("#aiReview li").count(),0);
     await page.locator("#advance").click();
     await page.getByText(/mock · mock · 模擬連線/).waitFor();
     await page.locator("#finish").click();

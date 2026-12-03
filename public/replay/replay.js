@@ -388,14 +388,19 @@ retryAI.hidden = !aiMode;
 retryAI.onclick = () => requestAI();
 async function requestAI() {
   if (!aiMode || aiPending || aiAbandoned || ended || sim.S.locked || sim.S.pos.qty || sim.S.orders.length) return;
-  if (cursor < 2) { coachMessage = "等待至少兩根完成 K 棒。"; draw(); return; }
+  const completedFive = GoodTraderTimeframe.completedFiveMinuteBars(bars, cursor);
+  if (cursor < 1 || bars[cursor].m % 5 !== 0 || bars[cursor - 1].m !== bars[cursor].m - 1 || completedFive.at(-1)?.m !== bars[cursor].m - 5) {
+    coachMessage = "AI 每根完整 5 分 K 收盤判斷；尚未到判斷時點，或最新區段有缺棒。"; draw(); return;
+  }
+  if (completedFive.length < 2) { coachMessage = "等待至少兩根完整 5 分 K。"; draw(); return; }
   if (!document.querySelector("#aiConsent").checked) { coachMessage = "請先同意將快照送到模型服務。"; draw(); return; }
   if (aiDecisions.some(item => item.cursor === cursor && !item.retryable)) return;
   const at = cursor;
   const basePrice = bars[0].o;
   const snapshot = {
     instrument, price:bars[cursor].o-basePrice,
-    completedBars:bars.slice(Math.max(0,cursor-30),cursor).map(bar=>({o:bar.o-basePrice,h:bar.h-basePrice,l:bar.l-basePrice,c:bar.c-basePrice})),
+    intervalMinutes:5,
+    completedBars:completedFive.slice(-30).map(bar=>({o:bar.o-basePrice,h:bar.h-basePrice,l:bar.l-basePrice,c:bar.c-basePrice})),
     remainingRisk:Math.max(0,dailyLimit+Math.min(0,sim.dayPnl())),
     stopPoints:rule.sl,confirmationBars:rule.count
   };
@@ -418,6 +423,7 @@ async function requestAI() {
   }
 }
 document.querySelector("#aiConsentLabel").hidden = !aiMode;
+if (aiMode) retryAI.textContent = "5 分 K 收盤判斷／重試";
 
 const exportSession = document.createElement("button");
 exportSession.textContent = "匯出本局紀錄";
