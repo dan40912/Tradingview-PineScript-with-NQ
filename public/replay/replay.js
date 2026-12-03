@@ -43,7 +43,29 @@ document.querySelector("#advance").onclick = () => {
   if (cursor < bars.length - 1) { cursor++; sim.tick(bars[cursor].o, bars[cursor].m, true); } else finish();
   draw();
 };
-for (const [id, side] of [["buy", 1], ["sell", -1]]) document.getElementById(id).onclick = () => { sim.place(side, "MKT", 1, null, 10, 10); draw(); };
+function placePracticeOrder(side) {
+  const notice = document.querySelector("#orderNotice");
+  if (ended || sim.S.locked) {
+    notice.textContent = "這一場已停止新增交易。";
+    return;
+  }
+  if (sim.S.pos.qty || sim.S.orders.length) {
+    notice.textContent = "每次最多持有 1 口，請先平倉並取消委託。";
+    return;
+  }
+  const plannedRisk = 10 * 2 + 0.75 * 2;
+  const remainingRisk = Math.max(0, 100 + Math.min(0, sim.dayPnl()));
+  if (plannedRisk > remainingRisk) {
+    notice.textContent = "止損含手續費需要 $" + plannedRisk.toFixed(2) + "，剩餘日損額度 $" + remainingRisk.toFixed(2) + "，本次觀望。";
+    return;
+  }
+  const result = sim.place(side, "MKT", 1, null, 10, 10);
+  notice.textContent = result.ok ? "已建立 1 口 MNQ 模擬部位，附帶 TP／SL。" : result.why;
+  draw();
+}
+for (const [id, side] of [["buy", 1], ["sell", -1]]) {
+  document.getElementById(id).onclick = () => placePracticeOrder(side);
+}
 document.querySelector("#flat").onclick = () => { sim.flatten("手動平倉"); draw(); };
 function finish() {
   if (ended) return;
