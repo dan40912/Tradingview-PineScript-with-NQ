@@ -5,6 +5,10 @@
   "scripts": {
     "start": "node scripts/serve.mjs",
     "check": "node scripts/check-public.mjs",
-    "test": "node --test"
+    "test": "node --test tests/core.test.mjs",
+    "test:browser": "node tests/browser.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.58.2"
   }
 }

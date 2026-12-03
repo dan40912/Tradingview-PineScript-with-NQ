@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { chromium } from "playwright";
+
+const server = spawn(process.execPath,["scripts/serve.mjs","--mock-ai"],{
+  cwd:process.cwd(),env:{...process.env,PORT:"0"},stdio:["ignore","pipe","inherit"]
+});
+let browser;
+try {
+  const ready = await Promise.race([
+    once(server.stdout,"data"),
+    once(server,"exit").then(()=>{throw Error("Test server exited");}),
+    new Promise((_,reject)=>setTimeout(()=>reject(Error("Server startup timeout")),10000).unref())
+  ]);
+  const origin = String(ready[0]).trim().split(" ").at(-1);
+  assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
+  browser=await chromium.launch();
+  for (const width of [1440,390]) {
+    const context=await browser.newContext({viewport:{width,height:900}});
+    const page=await context.newPage();
+    const errors=[];
+    page.on("pageerror",error=>errors.push(error.message));
+    await page.goto(origin);
+    assert.equal(await page.locator(".portrait").count(),9);
+    await page.getByRole("link",{name:"建立我的交易計畫"}).click();
+    await page.locator("#next").click();
+    await page.locator("#next").click();
+    await page.locator('[name="conditions"]').fill("等待兩根確認後再進場");
+    await page.locator("#next").click();
+    await page.locator("#next").click();
+    assert.match(await page.locator("#prompt").inputValue(),/風控主管/);
+    await page.goto(origin+"/replay/");
+    await page.locator("#buy").click();
+    await page.locator("#advance").click();
+    const before=await page.locator("#state").innerText();
+    await page.reload();
+    assert.equal(await page.locator("#state").innerText(),before);
+    await page.locator("#finish").click();
+    assert.equal(await page.locator("#assessment li").count(),4);
+    await page.getByRole("button",{name:"回看進場"}).first().click();
+    assert.match(await page.locator("#review").innerText(),/結算後回看/);
+    await page.locator("#reflection").fill("先確認失效點");
+    await page.locator("#planFromReview").click();
+    assert.equal(await page.locator('[name="improvement"]').inputValue(),"先確認失效點");
+    await page.goto(origin+"/replay/?mode=ai");
+    await page.locator("#aiConsent").check();
+    await page.locator("#advance").click();
+    await page.locator("#advance").click();
+    await page.getByText(/mock · mock · 模擬連線/).waitFor();
+    await page.locator("#finish").click();
+    assert.match(await page.locator("#aiReview").innerText(),/mock／mock/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    assert.deepEqual(errors,[]);
+    console.log(width+"px homepage, plan, replay, restore, review and AI passed");
+    await context.close();
+  }
+} finally {
+  await browser?.close();
+  server.kill();
+}

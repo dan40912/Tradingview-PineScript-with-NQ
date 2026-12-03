@@ -30,3 +30,9 @@ GOOD_TRADER_AI_MODEL 為可用且支援結構化輸出的模型，並設定 OPEN
 金鑰由本機程序讀取，請勿貼入公開檔案。重新啟動後到 /settings/ 核對 provider 與模型。
 
 npm test 可執行資料與 AI 回歸。npm run check 驗證公開檔案與內容。
+## 瀏覽器驗收
+
+執行 npm install 後，以 npx playwright install chromium 安裝測試瀏覽器。
+npm run test:browser 會自行啟動隨機本機埠的 mock AI 服務，測試桌機 1440 px 與手機 390 px。
+目前涵蓋首頁角色、四步計畫、回放、持倉重載、逐項評量、複盤反思帶入計畫及 mock AI 來源。
+測試結束會關閉瀏覽器與測試服務。
