@@ -4,6 +4,16 @@ import { parseMarketCSV } from "../public/data/market-csv.js";
 import { decide } from "../server/decide.mjs";
 import { runOpenAI } from "../server/openai-api.mjs";
 import "../public/replay/timeframe.js";
+import "../public/replay/strategy.js";
+
+test("strategy metadata survives validation; unknown executable fields are rejected",()=>{
+  const rule={version:1,model:"consecutive-candles",name:"自訂",count:2,tp:10,sl:10};
+  const validate=globalThis.GoodTraderStrategy.validate;
+  assert.equal(validate(rule).author,"未提供");
+  assert.equal(validate({...rule,author:"使用者",revision:"r2"}).revision,"r2");
+  assert.throws(()=>validate({...rule,script:"buy()"}),/不支援/);
+  assert.throws(()=>validate({...rule,instruments:["ES"]}),/商品/);
+});
 
 test("five-minute aggregation excludes partial buckets, gaps and future changes",()=>{
   const bars=Array.from({length:16},(_,i)=>({m:570+i,o:i,h:i+2,l:i-1,c:i+1}));

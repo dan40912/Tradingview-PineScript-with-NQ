@@ -31,6 +31,13 @@ try {
     await page.locator("#next").click();
     assert.match(await page.locator("#prompt").inputValue(),/風控主管/);
     await page.goto(origin+"/replay/");
+    await page.locator("details").first().locator("summary").click();
+    const importedRule={version:1,model:"consecutive-candles",name:"來源測試",count:2,tp:10,sl:10,author:"使用者",source:"自建",license:"自用",revision:"r2",instruments:["MNQ"]};
+    await page.locator("#importRule").setInputFiles({name:"rule.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(importedRule))});
+    await page.locator("#confirmRule").waitFor();
+    assert.equal(await page.locator("#rule_author").inputValue(),"Good Trader");
+    await page.locator("#confirmRule").click();
+    assert.equal(await page.locator("#rule_author").inputValue(),"使用者");
     assert.equal(await page.locator("#visibleBars tr").count(),0);
     await page.locator("#buy").click();
     await page.locator("#advance").click();

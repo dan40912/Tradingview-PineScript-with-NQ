@@ -41,12 +41,11 @@ document.querySelector("#mode").onchange = event => {
 };
 const teaching = mode === "teach";
 const strategyKey = "goodTrader.rule.v1";
-const defaultRule = { version: 1, model: "consecutive-candles", name: "同方向 K 棒", count: 2, tp: 10, sl: 10 };
+const defaultRule = { version: 1, model: "consecutive-candles", name: "同方向 K 棒", count: 2, tp: 10, sl: 10, author:"Good Trader",source:"內建合成教學範本",license:"待持有人設定",revision:"1",instruments:["NQ","MNQ"] };
 function validateRule(rule) {
-  if (!rule || rule.version !== 1 || rule.model !== "consecutive-candles" || typeof rule.name !== "string" || !rule.name.trim() || rule.name.length > 80) throw Error("策略格式無效。");
-  if (!Number.isInteger(rule.count) || rule.count < 2 || rule.count > 10) throw Error("確認根數需為 2 至 10。");
-  if ([rule.tp, rule.sl].some(value => !Number.isFinite(value) || value <= 0 || value > 100 || Math.abs(value * 4 - Math.round(value * 4)) > 1e-8)) throw Error("TP／SL 需為 0.25 至 100 點且符合 tick。");
-  return { version:1, model:rule.model, name:rule.name, count:rule.count, tp:rule.tp, sl:rule.sl };
+  const result = GoodTraderStrategy.validate(rule);
+  if (!result.instruments.includes(instrument)) throw Error("策略不適用目前商品。");
+  return result;
 }
 let rule = { ...defaultRule };
 try { const value = localStorage.getItem(strategyKey); if (value) rule = validateRule(JSON.parse(value)); } catch {}
@@ -354,22 +353,37 @@ document.querySelector("#exportRule").onclick = () => {
   const link = document.createElement("a"); link.href=url; link.download="good-trader-rule.json"; link.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
+let pendingRule = null;
 document.querySelector("#importRule").onchange = async event => {
   const status = document.querySelector("#ruleStatus");
   const file = event.target.files[0];
+  pendingRule = null;
+  document.querySelector("#confirmRule").hidden = true;
+  document.querySelector("#rulePreview").textContent = "";
   if (!file) return;
   if (started || ended || aiPending) { status.textContent = "本局已開始，請重新練習後再設定策略。"; return; }
   try {
     if (file.size > 10000) throw Error("策略檔案過大。");
     const nextRule = validateRule(JSON.parse(await file.text()));
+    if (event.target.files[0] !== file) return;
     if (started || ended) throw Error("本局已開始，請重新練習後再設定策略。");
-    localStorage.setItem(strategyKey, JSON.stringify(nextRule));
-    rule = nextRule; fillRuleEditor(); persistPractice(); draw();
-    status.textContent = "策略已載入，開始後將固定本局參數。";
+    pendingRule = nextRule;
+    document.querySelector("#rulePreview").textContent = JSON.stringify(nextRule,null,2);
+    document.querySelector("#confirmRule").hidden = false;
+    status.textContent = "請核對預覽。來源與授權為檔案提供者自述，尚未驗證。確認後才套用。";
   } catch(error) { status.textContent = error.message; }
+};
+document.querySelector("#confirmRule").onclick = () => {
+  if (!pendingRule || started || ended || aiPending) return;
+  localStorage.setItem(strategyKey,JSON.stringify(pendingRule));
+  rule = pendingRule; pendingRule = null;
+  document.querySelector("#confirmRule").hidden = true;
+  fillRuleEditor(); persistPractice(); draw();
+  document.querySelector("#ruleStatus").textContent = "已套用匯入策略。";
 };
 
 function fillRuleEditor() {
+  for (const key of ["author","source","license","revision"]) document.querySelector("#rule_"+key).value = rule[key] || "未提供";
   document.querySelector("#ruleCount").value = rule.count;
   document.querySelector("#ruleTp").value = rule.tp;
   document.querySelector("#ruleSl").value = rule.sl;
@@ -379,7 +393,8 @@ document.querySelector("#applyRule").onclick = () => {
   const status = document.querySelector("#ruleStatus");
   if (started || ended || aiPending) { status.textContent = "本局已開始，請重新練習後再設定策略。"; return; }
   try {
-    const nextRule = validateRule({ ...rule, count:Number(document.querySelector("#ruleCount").value), tp:Number(document.querySelector("#ruleTp").value), sl:Number(document.querySelector("#ruleSl").value) });
+    const metadata = Object.fromEntries(["author","source","license","revision"].map(key=>[key,document.querySelector("#rule_"+key).value]));
+    const nextRule = validateRule({ ...rule,...metadata, count:Number(document.querySelector("#ruleCount").value), tp:Number(document.querySelector("#ruleTp").value), sl:Number(document.querySelector("#ruleSl").value) });
     localStorage.setItem(strategyKey, JSON.stringify(nextRule));
     rule = nextRule;
     persistPractice(); draw();
