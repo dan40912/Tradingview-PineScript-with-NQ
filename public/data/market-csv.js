@@ -1,7 +1,16 @@
-export function parseMarketCSV(text) {
+export function parseMarketCSV(text, mapping = {}) {
   const lines = text.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
   if (lines.length < 3) throw Error("至少需要標題與兩根 K 棒。");
   const headers = lines.shift().split(",").map(value => value.trim().toLowerCase());
+  const sourceHeaders = [...headers];
+  const used = Object.values(mapping).filter(Boolean);
+  if (new Set(used).size !== used.length) throw Error("同一來源欄位不能重複映射。");
+  for (const [target, source] of Object.entries(mapping)) {
+    if (!["timestamp","open","high","low","close","symbol","volume"].includes(target)) throw Error("不支援的映射欄位。");
+    if (source && !sourceHeaders.includes(source)) throw Error("來源欄位不存在。");
+  }
+  const renamed = headers.map(header => Object.keys(mapping).find(target => mapping[target] === header) || header);
+  headers.splice(0, headers.length, ...renamed);
   const required = ["timestamp", "open", "high", "low", "close", "symbol"];
   for (const key of required) if (!headers.includes(key)) throw Error("缺少欄位 " + key);
   if (new Set(headers).size !== headers.length) throw Error("欄位名稱重複。");
