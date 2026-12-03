@@ -46,3 +46,36 @@ document.querySelector("#save").onclick = () => {
   catch { document.querySelector("#saved").textContent = "儲存失敗，請先複製反思內容"; }
 };
 draw();
+const archive = "goodTrader.practice.v1";
+function persistPractice() {
+  try {
+    localStorage.setItem(archive, JSON.stringify({version:1,cursor,ended,state:sim.S,reflection:document.querySelector("#reflection").value}));
+  } catch {
+    document.querySelector("#saved").textContent = "無法保存進度，請先複製反思內容。";
+  }
+}
+try {
+  const saved = JSON.parse(localStorage.getItem(archive));
+  if (saved?.version === 1 && Number.isInteger(saved.cursor) && saved.cursor >= 0 && saved.cursor < bars.length && saved.state?.inst === "MNQ") {
+    cursor = saved.cursor;
+    Object.assign(sim.S, saved.state);
+    ended = false;
+    document.querySelector("#reflection").value = saved.reflection || "";
+    if (saved.ended) finish();
+    else draw();
+  }
+} catch {
+  document.querySelector("#saved").textContent = "舊進度無法讀取，已開始新練習。";
+}
+for (const id of ["advance","buy","sell","flat","finish","save"]) {
+  document.getElementById(id).addEventListener("click", persistPractice);
+}
+document.querySelector("#reflection").addEventListener("input", persistPractice);
+const restart = document.createElement("button");
+restart.textContent = "重新練習";
+restart.onclick = () => {
+  if (!confirm("重新練習會重設本局進度。繼續？")) return;
+  localStorage.removeItem(archive);
+  location.reload();
+};
+document.querySelector("#review").append(restart);
