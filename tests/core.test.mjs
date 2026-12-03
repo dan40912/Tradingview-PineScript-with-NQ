@@ -8,9 +8,20 @@ import "../public/replay/strategy.js";
 import "../public/replay/contracts.js";
 import { compareScenario } from "../research/compare.mjs";
 import { createRequire } from "node:module";
+import { validateStrategyContext, strategyAvailability } from "../public/data/strategy-context.js";
 const require=createRequire(import.meta.url);
 const legacyValue=require("../research/vendor/value-coach.cjs");
 const legacyRR=require("../research/vendor/rr-coach.cjs");
+
+test("strategy background requires past dated source, matching session and explicit ATR basis",()=>{
+  const bars=[{timestamp:Date.parse("2026-01-02T14:30:00Z")}];
+  const input={version:1,sessionDate:"2026-01-02",asOf:"2026-01-01",contract:"MNQH26",previousContract:"MNQH26",source:"使用者自有資料",VAL:20000,VAH:20100,PDC:20050,atr:400,atrLookback:10};
+  assert.deepEqual(strategyAvailability(validateStrategyContext(input,bars)),{i2:true,hf:true,rr:true});
+  assert.equal(strategyAvailability(validateStrategyContext({...input,previousContract:"MNQZ25"},bars)).i2,false);
+  assert.throws(()=>validateStrategyContext({...input,asOf:"2026-01-02"},bars),/之前|日前/);
+  assert.throws(()=>validateStrategyContext({...input,sessionDate:"2026-01-03"},bars),/相符/);
+  assert.throws(()=>validateStrategyContext({...input,atrLookback:9},bars),/十個/);
+});
 
 test("original coaches require verified metadata and I2 confirms only completed five-minute bars",()=>{
   assert.equal(legacyValue.evaluate({},[],579).phase,"unavailable");

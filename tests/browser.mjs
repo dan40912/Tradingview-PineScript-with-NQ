@@ -77,6 +77,16 @@ try {
     assert.equal(record.dataset.barCount,60);
     assert.equal(record.dataset.instrument.contract,null);
     assert.equal(record.dataset.source.type,"synthetic");
+    await page.goto(origin+"/data/");
+    const csv="timestamp,open,high,low,close,symbol\n2026-01-02T14:30:00Z,20000,20001,19999,20000,MNQ\n2026-01-02T14:31:00Z,20000,20001,19999,20000,MNQ";
+    await page.locator("#file").setInputFiles({name:"own.csv",mimeType:"text/csv",buffer:Buffer.from(csv)});
+    await page.locator("#preview").waitFor();
+    const background={version:1,sessionDate:"2026-01-02",asOf:"2026-01-01",contract:"MNQH26",previousContract:"MNQH26",source:"自有",VAL:19900,VAH:20050};
+    await page.locator("#strategyContext").setInputFiles({name:"context.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(background))});
+    await page.getByText(/格式通過；使用者自述/).waitFor();
+    await page.locator("#useData").click();
+    await page.waitForURL("**/replay/?scenario=import");
+    assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem("goodTrader.import")).strategyContext.sameContract),true);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     assert.deepEqual(errors,[]);
     console.log(width+"px homepage, plan, replay, restore, review and AI passed");

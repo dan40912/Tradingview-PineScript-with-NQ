@@ -1,4 +1,5 @@
 import { parseMarketCSV } from "./market-csv.js";
+import { validateStrategyContext, strategyAvailability } from "./strategy-context.js";
 let revision = 0;
 let selectedData = null;
 let selectedText = "";
@@ -6,6 +7,8 @@ document.querySelector("#file").addEventListener("change", async event => {
   const current = ++revision;
   selectedData = null;
   selectedText = "";
+  document.querySelector("#strategyContext").value = "";
+  document.querySelector("#contextStatus").textContent = "";
   document.querySelector("#mapping").hidden = true;
   document.querySelector("#preview").hidden = true;
   const file = event.target.files[0];
@@ -48,15 +51,35 @@ document.querySelector("#useData").onclick = async () => {
   const data = selectedData;
   const current = revision;
   try {
-    const content = JSON.stringify(data);
+    const metadataFile=document.querySelector("#strategyContext").files[0];
+    if (metadataFile?.size>10000) throw Error("教學背景檔案過大。");
+    const context=metadataFile?validateStrategyContext(JSON.parse(await metadataFile.text()),data.bars):null;
+    if (document.querySelector("#strategyContext").files[0]!==metadataFile) return;
+    const enriched={...data,strategyContext:context};
+    const content = JSON.stringify(enriched);
     const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(content));
     if (current !== revision || selectedData !== data) return;
     const id = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
-    sessionStorage.setItem("goodTrader.import", JSON.stringify({ ...data, id }));
+    sessionStorage.setItem("goodTrader.import", JSON.stringify({ ...enriched, id }));
     location.href = "/replay/?scenario=import";
-  } catch {
-    document.querySelector("#status").textContent = "無法保存本機資料，請減少資料範圍後重試。";
+  } catch (error) {
+    document.querySelector("#status").textContent = error.message || "無法保存本機資料。";
   }
+};
+
+document.querySelector("#strategyContext").onchange = async event => {
+  const file=event.target.files[0], data=selectedData;
+  const status=document.querySelector("#contextStatus");
+  status.textContent="";
+  if (!file) return;
+  try {
+    if (!data) throw Error("請先完成 CSV 預覽。");
+    if (file.size>10000) throw Error("背景檔案過大。");
+    const context=validateStrategyContext(JSON.parse(await file.text()),data.bars);
+    if (event.target.files[0]!==file || selectedData!==data) return;
+    const available=strategyAvailability(context);
+    status.textContent="格式通過；使用者自述，未驗證授權或計算。資料條件：穩健／高頻 "+(available.i2?"具備":"不足")+"，高 RR "+(available.rr?"具備":"不足")+"。原型策略介面接線仍在開發。";
+  } catch(error) { status.textContent=error.message; }
 };
 
 function showMapping(text) {

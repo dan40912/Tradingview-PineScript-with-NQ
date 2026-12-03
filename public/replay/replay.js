@@ -452,6 +452,7 @@ exportSession.onclick = async () => {
     type:"good-trader-session",version:1,sessionId,parentSessionId,scenario:scenarioId,attempt,repeat:attempt > 1,
     instrument,simulation:{version:1,quantity:1,dailyLimit,commissionPerSide:sim.S.comm[instrument]},
     dataset,
+    strategyContext:imported?.strategyContext || null,
     fills:sim.S.fills.map(fill=>({...fill,id:sessionId+":fill:"+fill.id,sessionId})),
     events:sim.S.events,
     source:imported ? {type:"user-file",datasetId:imported.id} : {type:"synthetic",version:1},
