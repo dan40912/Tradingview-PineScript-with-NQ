@@ -79,3 +79,44 @@ restart.onclick = () => {
   location.reload();
 };
 document.querySelector("#review").append(restart);
+const reviewCanvas = document.createElement("canvas");
+reviewCanvas.width = 1000;
+reviewCanvas.height = 280;
+reviewCanvas.style.width = "100%";
+reviewCanvas.setAttribute("aria-label", "結算後交易時點回看");
+const reviewStatus = document.createElement("p");
+reviewStatus.setAttribute("role", "status");
+document.querySelector("#trades").after(reviewStatus, reviewCanvas);
+function showReviewMinute(minute) {
+  const index = Math.max(0, Math.min(cursor, Math.floor(minute) - bars[0].m));
+  const context = reviewCanvas.getContext("2d");
+  const visible = bars.slice(0, index + 1);
+  const low = Math.min(...visible.map(bar => bar.l)) - 2;
+  const high = Math.max(...visible.map(bar => bar.h)) + 2;
+  const y = price => 255 - (price - low) / (high - low) * 230;
+  context.clearRect(0, 0, 1000, 280);
+  context.strokeStyle = "#297453";
+  context.beginPath();
+  visible.forEach((bar, i) => {
+    const x = 20 + i * 15;
+    if (i === 0) context.moveTo(x, y(bar.c));
+    else context.lineTo(x, y(bar.c));
+  });
+  context.stroke();
+  reviewStatus.textContent = "結算後回看 · 第 " + (index + 1) + " 根 · 收盤 " + bars[index].c;
+}
+function addReviewLinks() {
+  document.querySelectorAll("#trades li").forEach((item, index) => {
+    const trade = sim.S.closed[index];
+    for (const [label, minute] of [["回看進場", trade.tIn], ["回看出場", trade.tOut]]) {
+      const button = document.createElement("button");
+      button.textContent = label;
+      button.onclick = () => showReviewMinute(minute);
+      item.append(button);
+    }
+  });
+  if (ended) showReviewMinute(bars[cursor].m);
+}
+document.querySelector("#finish").addEventListener("click", addReviewLinks);
+document.querySelector("#advance").addEventListener("click", () => { if (ended) addReviewLinks(); });
+if (ended) addReviewLinks();
