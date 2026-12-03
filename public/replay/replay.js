@@ -28,6 +28,17 @@ document.querySelector("#mode").onchange = event => {
   location.href = "/replay/?scenario=" + scenarioId + "&mode=" + event.target.value;
 };
 const teaching = mode === "teach";
+const strategyKey = "goodTrader.rule.v1";
+const defaultRule = { version: 1, model: "consecutive-candles", name: "同方向 K 棒", count: 2, tp: 10, sl: 10 };
+function validateRule(rule) {
+  if (!rule || rule.version !== 1 || rule.model !== "consecutive-candles" || typeof rule.name !== "string" || !rule.name.trim() || rule.name.length > 80) throw Error("策略格式無效。");
+  if (!Number.isInteger(rule.count) || rule.count < 2 || rule.count > 10) throw Error("確認根數需為 2 至 10。");
+  if ([rule.tp, rule.sl].some(value => !Number.isFinite(value) || value <= 0 || value > 100 || Math.abs(value * 4 - Math.round(value * 4)) > 1e-8)) throw Error("TP／SL 需為 0.25 至 100 點且符合 tick。");
+  return { version:1, model:rule.model, name:rule.name, count:rule.count, tp:rule.tp, sl:rule.sl };
+}
+let rule = { ...defaultRule };
+try { const value = localStorage.getItem(strategyKey); if (value) rule = validateRule(JSON.parse(value)); } catch {}
+
 
 document.querySelector("#scenarioTitle").textContent = scenario.title;
 if (imported) document.querySelector("#instrumentInfo").textContent = "固定 1 口 " + instrument + "，TP／SL 10 點。日損上限 $" + (instrument === "NQ" ? 1000 : 100) + "。單邊手續費 $" + (instrument === "NQ" ? 2.25 : 0.75) + "。";
@@ -45,9 +56,12 @@ const dailyLimit = instrument === "NQ" ? 1000 : 100;
 const sim = ExamSim.create({ inst: instrument, maxLoss: dailyLimit, comm: { NQ: 2.25, MNQ: 0.75 } });
 let cursor = 0;
 let ended = false;
+let started = false;
 let coachMessage = "等候兩根已完成 K 棒，觀察是否同方向收盤。";
 sim.tick(bars[0].o, bars[0].m, true);
 function draw() {
+  document.querySelector("#instrumentInfo").textContent = "固定 1 口 " + instrument + "，TP " + rule.tp + "／SL " + rule.sl + " 點。日損上限 $" + dailyLimit + "。";
+  document.querySelector("#ruleSummary").textContent = rule.name + " · 連續 " + rule.count + " 根確認 · TP " + rule.tp + "／SL " + rule.sl + " 點";
   document.querySelector("#ticket").hidden = teaching;
   document.querySelector("#workingOrders").textContent = sim.S.orders.length ? sim.S.orders.map(order => (order.side > 0 ? "買進 " : "賣出 ") + order.type + " @ " + order.price).join(" · ") : "目前沒有掛單。";
   document.querySelector("#cancelOrders").disabled = ended || !sim.S.orders.length;
@@ -74,6 +88,7 @@ function draw() {
   for (const id of ["advance", "buy", "sell", "flat", "finish"]) document.getElementById(id).disabled = ended || (sim.S.locked && id !== "finish");
 }
 document.querySelector("#advance").onclick = () => {
+  started = true;
   for (const point of ExamSim.barPath(bars[cursor], 30).slice(1)) sim.tick(point.p, bars[cursor].m + point.f * 0.999, false);
   if (cursor < bars.length - 1) { cursor++; sim.tick(bars[cursor].o, bars[cursor].m, true); } else finish();
   if (teaching && !ended) coachStep();
@@ -89,7 +104,7 @@ function placePracticeOrder(side) {
     notice.textContent = "每次最多持有 1 口，請先平倉並取消委託。";
     return;
   }
-  const plannedRisk = 10 * (instrument === "NQ" ? 20 : 2) + (instrument === "NQ" ? 2.25 : 0.75) * 2;
+  const plannedRisk = rule.sl * (instrument === "NQ" ? 20 : 2) + (instrument === "NQ" ? 2.25 : 0.75) * 2;
   const remainingRisk = Math.max(0, dailyLimit + Math.min(0, sim.dayPnl()));
   if (plannedRisk > remainingRisk) {
     notice.textContent = "止損含手續費需要 $" + plannedRisk.toFixed(2) + "，剩餘日損額度 $" + remainingRisk.toFixed(2) + "，本次觀望。";
@@ -101,7 +116,8 @@ function placePracticeOrder(side) {
     notice.textContent = "委託價格必須為正數且符合 0.25 tick。";
     return;
   }
-  const result = sim.place(side, type, 1, price, 10, 10);
+  started = true;
+  const result = sim.place(side, type, 1, price, rule.tp, rule.sl);
   notice.textContent = result.ok ? (result.filled ? "已成交 1 口 " : "已掛出 1 口 ") + instrument + "，附帶 TP／SL。" : result.why;
   draw();
 }
@@ -113,16 +129,16 @@ function finish() {
   if (ended) return;
   sim.flatten("練習結算"); sim.cancelAll(); ended = true;
   document.querySelector("#review").hidden = false;
-  document.querySelector("#summary").textContent = (teaching ? "規則教學示範 · " : "手動練習 · ") + sim.S.closed.length + " 筆平倉 · 淨損益 $" + sim.dayPnl().toFixed(2) + " · 初始停損為 10 點";
+  document.querySelector("#summary").textContent = (teaching ? "規則教學示範 · " : "手動練習 · ") + sim.S.closed.length + " 筆平倉 · 淨損益 $" + sim.dayPnl().toFixed(2) + " · 初始停損依本局策略設定";
   const assessment = document.querySelector("#assessment");
   assessment.replaceChildren();
   const fills = sim.S.fills;
   const hasTrades = fills.length > 0;
   const outcomes = [
-    ["初始停損", hasTrades ? "符合：本局每次進場附帶固定 10 點止損。" : "不適用：本局沒有成交。"],
+    ["初始停損", hasTrades ? "符合：本局每次進場附帶策略指定的止損。" : "不適用：本局沒有成交。"],
     ["最大口數", hasTrades ? "符合：新增交易前限制為 1 口。" : "不適用：本局沒有成交。"],
     ["日損控管", sim.S.locked ? "已觸發：引擎平倉並停止新增交易。跳價可能使實際損失超過上限。" : "未觸發：本局未達每日虧損上限。"],
-    ["策略確認", teaching ? "示範規則：兩根已完成 K 棒同方向才進場。" : "無法評估：本局尚未綁定可執行的個人策略。請在反思寫下當時的確認條件。"]
+    ["策略確認", teaching ? "示範規則依本局策略確認根數與方向執行。" : "無法評估：本局尚未綁定可執行的個人策略。請在反思寫下當時的確認條件。"]
   ];
   for (const [label, outcome] of outcomes) {
     const item = document.createElement("li");
@@ -143,7 +159,7 @@ const baseArchive = imported ? "goodTrader.importPractice." + imported.id : scen
 const archive = baseArchive + (teaching ? ".teach" : "");
 function persistPractice() {
   try {
-    localStorage.setItem(archive, JSON.stringify({version:1,cursor,ended,state:sim.S,reflection:document.querySelector("#reflection").value}));
+    localStorage.setItem(archive, JSON.stringify({version:1,cursor,ended,rule,started,state:sim.S,reflection:document.querySelector("#reflection").value}));
   } catch {
     document.querySelector("#saved").textContent = "無法保存進度，請先複製反思內容。";
   }
@@ -151,6 +167,8 @@ function persistPractice() {
 try {
   const saved = JSON.parse(localStorage.getItem(archive));
   if (saved?.version === 1 && Number.isInteger(saved.cursor) && saved.cursor >= 0 && saved.cursor < bars.length && saved.state?.inst === instrument) {
+    if (saved.rule) rule = validateRule(saved.rule);
+    started = saved.started ?? true;
     cursor = saved.cursor;
     Object.assign(sim.S, saved.state);
     ended = false;
@@ -219,15 +237,16 @@ if (ended) addReviewLinks();
 function coachStep() {
   if (sim.S.locked) { coachMessage = "日損已觸發，停止新增部位。"; return; }
   if (sim.S.pos.qty) { coachMessage = "已有部位，依固定 TP／SL 等待出場。"; return; }
-  if (cursor < 2) return;
+  if (cursor < rule.count) return;
   if (bars[cursor - 1].m - bars[cursor - 2].m !== 1 || bars[cursor].m - bars[cursor - 1].m !== 1) { coachMessage = "資料有缺棒，等待連續完成的 K 棒。"; return; }
-  const previous = bars[cursor - 2], latest = bars[cursor - 1];
-  const up = previous.c > previous.o && latest.c > latest.o;
-  const down = previous.c < previous.o && latest.c < latest.o;
+  const completed = bars.slice(cursor - rule.count, cursor);
+  if (completed.some((bar, index) => index > 0 && bar.m - completed[index - 1].m !== 1)) { coachMessage = "確認區段有缺棒，觀望。"; return; }
+  const up = completed.every(bar => bar.c > bar.o);
+  const down = completed.every(bar => bar.c < bar.o);
   if (!up && !down) { coachMessage = "兩根完成 K 棒方向不一致，觀望。"; return; }
   placePracticeOrder(up ? 1 : -1);
   coachMessage = sim.S.pos.qty
-    ? "兩根已完成 K 棒同方向，在當根開盤模擬進場，固定 10 點止損與止盈。此為合成情境教學規則。"
+    ? "已完成 K 棒符合本局確認根數，在當根開盤模擬進場，使用本局 TP／SL。"
     : document.querySelector("#orderNotice").textContent;
 }
 
@@ -250,4 +269,24 @@ document.querySelector("#cancelOrders").onclick = () => {
   document.querySelector("#orderNotice").textContent = "已取消全部委託。";
   draw();
   persistPractice();
+};
+
+document.querySelector("#exportRule").onclick = () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(rule, null, 2)], {type:"application/json"}));
+  const link = document.createElement("a"); link.href=url; link.download="good-trader-rule.json"; link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+document.querySelector("#importRule").onchange = async event => {
+  const status = document.querySelector("#ruleStatus");
+  const file = event.target.files[0];
+  if (!file) return;
+  if (started || ended) { status.textContent = "本局已開始，請重新練習後再設定策略。"; return; }
+  try {
+    if (file.size > 10000) throw Error("策略檔案過大。");
+    const nextRule = validateRule(JSON.parse(await file.text()));
+    if (started || ended) throw Error("本局已開始，請重新練習後再設定策略。");
+    localStorage.setItem(strategyKey, JSON.stringify(nextRule));
+    rule = nextRule; persistPractice(); draw();
+    status.textContent = "策略已載入，開始後將固定本局參數。";
+  } catch(error) { status.textContent = error.message; }
 };
