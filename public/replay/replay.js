@@ -33,9 +33,17 @@ window.addEventListener("pagehide", () => { aiAbandoned = true; });
 window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
 document.querySelector("#mode").value = mode;
 document.querySelector("#mode").onchange = event => {
-  location.href = "/replay/?scenario=" + scenarioId + "&mode=" + event.target.value;
+  const url=new URL(location.href);url.searchParams.set("mode",event.target.value);location.href=url.href;
 };
 const teaching = mode === "teach";
+const legacyAvailable = GoodTraderLegacy.available(imported?.strategyContext);
+const requestedLegacy = new URLSearchParams(location.search).get("coach");
+const legacyKey = teaching && legacyAvailable[requestedLegacy] ? requestedLegacy : null;
+const coachSelector = document.querySelector("#coachStrategy");
+coachSelector.parentElement.hidden = !teaching;
+for (const key of ["hf","i2","rr"]) coachSelector.querySelector('[value="'+key+'"]').disabled = !legacyAvailable[key];
+coachSelector.value = legacyKey || "demo";
+coachSelector.onchange = () => {const url=new URL(location.href);url.searchParams.set("coach",coachSelector.value);location.href=url.href;};
 const strategyKey = "goodTrader.rule.v1";
 const defaultRule = { version: 1, model: "consecutive-candles", name: "同方向 K 棒", count: 2, tp: 10, sl: 10, author:"Good Trader",source:"內建合成教學範本",license:"待持有人設定",revision:"1",instruments:["NQ","MNQ"] };
 function validateRule(rule) {
@@ -55,7 +63,15 @@ document.querySelector("#scenario").onchange = event => {
   location.href = "/replay/?scenario=" + encodeURIComponent(event.target.value) + "&mode=" + mode;
 };
 const bars = imported ? imported.bars.map(bar => ({ m: bar.timestamp / 60000, o: bar.open, h: bar.high, l: bar.low, c: bar.close })) : GoodTraderSyntheticBars(scenarioId);
-const dailyLimit = instrument === "NQ" ? 1000 : 100;
+const defaultDailyLimit = instrument === "NQ" ? 1000 : 100;
+const requestedRisk = Number(new URLSearchParams(location.search).get("risk"));
+const dailyLimit = Number.isFinite(requestedRisk) && requestedRisk>=1 && requestedRisk<=10000 ? requestedRisk : defaultDailyLimit;
+document.querySelector("#dailyRisk").value=dailyLimit;
+document.querySelector("#applyRisk").onclick=()=>{
+  const value=Number(document.querySelector("#dailyRisk").value);
+  if (!Number.isFinite(value)||value<1||value>10000) {document.querySelector("#orderNotice").textContent="日損額度需為 1 至 10000 美元。";return;}
+  const url=new URL(location.href);url.searchParams.set("risk",String(value));location.href=url.href;
+};
 const sim = ExamSim.create({ inst: instrument, maxLoss: dailyLimit, comm: { NQ: 2.25, MNQ: 0.75 } });
 let cursor = 0;
 let ended = false;
@@ -63,10 +79,19 @@ let started = false;
 let decisionPoints = [];
 let coachMessage = "等候兩根已完成 K 棒，觀察是否同方向收盤。";
 sim.tick(bars[0].o, bars[0].m, true);
+const legacyCoach = legacyKey ? GoodTraderLegacy.create({key:legacyKey,sim,bars,instrument,context:imported.strategyContext,dailyLimit,
+  beforeEntry(legacyState) {decisionPoints.push({cursor,time:sim.S.t,state:JSON.parse(JSON.stringify(sim.S)),rule:{...rule},legacyState});}
+}) : null;
+if (legacyCoach) coachMessage = legacyCoach.message;
+document.querySelector("#legacyAvailability").hidden = !teaching;
+document.querySelector("#legacyAvailability").textContent = legacyKey ? "原型規則 · 背景由使用者提供，尚未驗證來源計算。" : "目前為同方向示範。原型高頻／穩健需前日價值區與同合約背景；高 RR 另需前日收盤與 ATR。資料不足的選項停用。";
 function draw() {
   document.querySelector("#instrumentInfo").textContent = "固定 1 口 " + instrument + "，TP " + rule.tp + "／SL " + rule.sl + " 點。日損上限 $" + dailyLimit + "。";
   document.querySelector("#ruleSummary").textContent = rule.name + " · 連續 " + rule.count + " 根確認 · TP " + rule.tp + "／SL " + rule.sl + " 點";
+  document.querySelector("#ruleSummary").closest("details").hidden = !!legacyCoach;
+  if (legacyCoach) document.querySelector("#instrumentInfo").textContent = "原型教學—"+legacyCoach.rule.name+" · 固定 1 口 "+instrument+" · 日損上限 $"+dailyLimit+" · TP／SL 依原規則，進場前另檢查含費風險。";
   for (const id of ["scenario","mode","applyRule","importRule"]) document.getElementById(id).disabled = aiPending;
+  for (const id of ["coachStrategy","dailyRisk","applyRisk"]) document.getElementById(id).disabled = started || ended || aiPending;
   document.querySelector("#ticket").hidden = teaching || aiMode;
   document.querySelector("#workingOrders").textContent = sim.S.orders.length ? sim.S.orders.map(order => (order.side > 0 ? "買進 " : "賣出 ") + order.type + " @ " + order.price).join(" · ") : "目前沒有掛單。";
   document.querySelector("#cancelOrders").disabled = ended || !sim.S.orders.length;
@@ -106,9 +131,13 @@ function draw() {
 document.querySelector("#advance").onclick = () => {
   if (aiPending || ended || aiAbandoned) return;
   started = true;
-  for (const point of ExamSim.barPath(bars[cursor], 30).slice(1)) sim.tick(point.p, bars[cursor].m + point.f * 0.999, false);
+  for (const point of ExamSim.barPath(bars[cursor], 30).slice(1)) {sim.tick(point.p, bars[cursor].m + point.f * 0.999, false);legacyCoach?.sync();}
+  legacyCoach?.close(cursor);
   if (cursor < bars.length - 1) { cursor++; sim.tick(bars[cursor].o, bars[cursor].m, true); } else finish();
-  if (teaching && !ended) coachStep();
+  if (teaching && !ended) {
+    if (legacyCoach) {legacyCoach.open(cursor);coachMessage=legacyCoach.message;}
+    else coachStep();
+  }
   if (aiMode && !ended) requestAI();
   draw();
 };
@@ -147,6 +176,7 @@ document.querySelector("#flat").onclick = () => { sim.flatten("手動平倉"); d
 function finish() {
   if (ended) return;
   sim.flatten("練習結算"); sim.cancelAll(); ended = true;
+  legacyCoach?.sync();
   document.querySelector("#review").hidden = false;
   document.querySelector("#summary").textContent = (aiMode ? "全 AI 示範 · " : teaching ? "規則教學示範 · " : "手動練習 · ") + sim.S.closed.length + " 筆平倉 · 淨損益 $" + sim.dayPnl().toFixed(2) + " · 初始停損依本局策略設定";
   const stats = GoodTraderStats.summarize(sim.S.closed);
@@ -187,7 +217,7 @@ document.querySelector("#save").onclick = () => {
 };
 draw();
 const baseArchive = imported ? "goodTrader.importPractice." + imported.id : scenarioId === "opening" ? "goodTrader.practice.v1" : "goodTrader.practice.v1." + scenarioId;
-const archive = baseArchive + (aiMode ? ".ai" : teaching ? ".teach" : "");
+const archive = baseArchive + (aiMode ? ".ai" : teaching ? ".teach" : "") + (legacyKey ? "."+legacyKey : "") + (dailyLimit!==defaultDailyLimit ? ".risk"+dailyLimit : "");
 const attemptsKey = archive + ".attempt";
 let attempt = 1;
 try { attempt = Math.max(1, Number(localStorage.getItem(attemptsKey)) || 1); } catch {}
@@ -196,7 +226,7 @@ attemptNotice.textContent = attempt > 1 ? "重練第 " + attempt + " 次 · 已�
 document.querySelector("#scenarioTitle").after(attemptNotice);
 function persistPractice() {
   try {
-    localStorage.setItem(archive, JSON.stringify({version:1,sessionId,parentSessionId,cursor,ended,rule,started,aiDecisions,decisionPoints,state:sim.S,reflection:document.querySelector("#reflection").value}));
+    localStorage.setItem(archive, JSON.stringify({version:1,sessionId,parentSessionId,cursor,ended,rule,legacyKey,legacyState:legacyCoach?.state,started,aiDecisions,decisionPoints,state:sim.S,reflection:document.querySelector("#reflection").value}));
   } catch {
     document.querySelector("#saved").textContent = "無法保存進度，請先複製反思內容。";
   }
@@ -212,6 +242,7 @@ try {
 
   if (saved?.version === 1 && Number.isInteger(saved.cursor) && saved.cursor >= 0 && saved.cursor < bars.length && saved.state?.inst === instrument) {
     const state = saved.state;
+    if (legacyCoach && saved.started && !saved.legacyState) throw Error("教練續玩資料缺漏。");
     if (!state.pos || !Number.isInteger(state.pos.qty) || Math.abs(state.pos.qty) > 1 ||
         !["orders","fills","closed","events"].every(key => Array.isArray(state[key])) ||
         !["realized","commPaid","seq","peak","maxDD","last","t"].every(key => Number.isFinite(state[key])) ||
@@ -226,6 +257,7 @@ try {
     decisionPoints = Array.isArray(saved.decisionPoints) ? saved.decisionPoints : [];
     cursor = saved.cursor;
     Object.assign(sim.S, saved.state);
+    if (legacyCoach && saved.legacyState) {legacyCoach.restore(saved.legacyState);coachMessage=legacyCoach.message;}
     ended = false;
     document.querySelector("#reflection").value = saved.reflection || "";
     if (saved.ended) finish();
@@ -233,6 +265,7 @@ try {
   }
 } catch {
   Object.assign(sim.S, initialState);
+  legacyCoach?.reset();
   rule = initialRule; cursor = 0; ended = false; started = false; aiDecisions = [];
   draw();
   document.querySelector("#saved").textContent = "舊進度無法讀取，已開始新練習。可先匯出原始紀錄。";
@@ -457,6 +490,7 @@ exportSession.onclick = async () => {
     events:sim.S.events,
     source:imported ? {type:"user-file",datasetId:imported.id} : {type:"synthetic",version:1},
     mode,rule,cursor,ended,aiDecisions,
+    legacyStrategy:legacyKey ? {key:legacyKey,sourceCommit:"44d55182a5d2500c0bd758c0ba0b010a1e58f6f3",rule:legacyCoach.rule,state:legacyCoach.state} : null,
     closed:sim.S.closed,statistics:GoodTraderStats.summarize(sim.S.closed),reflection:document.querySelector("#reflection").value
   };
   const url=URL.createObjectURL(new Blob([JSON.stringify(record,null,2)],{type:"application/json"}));
@@ -480,7 +514,7 @@ function addDecisionRetries() {
         version:1,sessionId:crypto.randomUUID(),parentSessionId:sessionId,cursor:point.cursor,ended:false,rule:point.rule,started:true,
         aiDecisions:aiDecisions.filter(item=>item.cursor < point.cursor),
         decisionPoints:decisionPoints.slice(0,index),
-        state:point.state,reflection:document.querySelector("#reflection").value
+        state:point.state,legacyKey,legacyState:point.legacyState,reflection:document.querySelector("#reflection").value
       };
       try {
         localStorage.setItem(archive,JSON.stringify(next));

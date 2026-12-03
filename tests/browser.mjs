@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { chromium } from "playwright";
-import { readFile } from "node:fs/promises";
+import { readFile, mkdir } from "node:fs/promises";
 
 const server = spawn(process.execPath,["scripts/serve.mjs","--mock-ai"],{
   cwd:process.cwd(),env:{...process.env,PORT:"0"},stdio:["ignore","pipe","inherit"]
@@ -78,15 +78,26 @@ try {
     assert.equal(record.dataset.instrument.contract,null);
     assert.equal(record.dataset.source.type,"synthetic");
     await page.goto(origin+"/data/");
-    const csv="timestamp,open,high,low,close,symbol\n2026-01-02T14:30:00Z,20000,20001,19999,20000,MNQ\n2026-01-02T14:31:00Z,20000,20001,19999,20000,MNQ";
+    const csv="timestamp,open,high,low,close,symbol\n"+Array.from({length:16},(_,i)=>new Date(Date.parse("2026-01-02T14:30:00Z")+i*60000).toISOString()+","+(i?19990:20000)+",20001,19989,19990,MNQ").join("\n");
     await page.locator("#file").setInputFiles({name:"own.csv",mimeType:"text/csv",buffer:Buffer.from(csv)});
     await page.locator("#preview").waitFor();
-    const background={version:1,sessionDate:"2026-01-02",asOf:"2026-01-01",contract:"MNQH26",previousContract:"MNQH26",source:"自有",VAL:19900,VAH:20050};
+    const background={version:1,sessionDate:"2026-01-02",asOf:"2026-01-01",contract:"MNQH26",previousContract:"MNQH26",source:"自有",VAL:19900,VAH:19995};
     await page.locator("#strategyContext").setInputFiles({name:"context.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(background))});
     await page.getByText(/格式通過；使用者自述/).waitFor();
     await page.locator("#useData").click();
     await page.waitForURL("**/replay/?scenario=import");
     assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem("goodTrader.import")).strategyContext.sameContract),true);
+    await page.goto(origin+"/replay/?scenario=import&mode=teach&coach=i2&risk=300");
+    for(let i=0;i<10;i++) await page.locator("#advance").click();
+    assert.match(await page.locator("#state").innerText(),/部位 -1/);
+    assert.equal(await page.locator("#coachStrategy").isDisabled(),true);
+    const legacyState=await page.locator("#state").innerText();
+    await page.reload();
+    assert.equal(await page.locator("#state").innerText(),legacyState);
+    await mkdir("artifacts",{recursive:true});
+    await page.screenshot({path:"artifacts/legacy-teaching-"+width+".png",fullPage:true});
+    await page.locator("#finish").click();
+    assert.equal(await page.locator("#trades li").count(),1);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     assert.deepEqual(errors,[]);
     console.log(width+"px homepage, plan, replay, restore, review and AI passed");

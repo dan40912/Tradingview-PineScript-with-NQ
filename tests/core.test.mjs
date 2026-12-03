@@ -12,6 +12,35 @@ import { validateStrategyContext, strategyAvailability } from "../public/data/st
 const require=createRequire(import.meta.url);
 const legacyValue=require("../research/vendor/value-coach.cjs");
 const legacyRR=require("../research/vendor/rr-coach.cjs");
+globalThis.ValueCoach=legacyValue;
+globalThis.RRCoach=legacyRR;
+globalThis.AutoCoach=require("../research/vendor/auto-coach.cjs");
+await import("../public/replay/legacy-adapter.js");
+
+test("legacy bridge retains I2 exits and enforces actual remaining risk",()=>{
+  const start=Date.parse("2026-01-02T14:30:00Z")/60000;
+  const bars=Array.from({length:16},(_,i)=>({m:start+i,o:i?105:120,h:i?106:121,l:104,c:105}));
+  const context={sameContract:true,contract:"MNQH26",previousContract:"MNQH26",VAL:100,VAH:110};
+  for (const dailyLimit of [100,300]) {
+    const sim=ExamSim.create({inst:"MNQ",maxLoss:dailyLimit,comm:{NQ:2.25,MNQ:0.75}});
+    const coach=GoodTraderLegacy.create({key:"i2",sim,bars,instrument:"MNQ",context,dailyLimit});
+    for(let i=0;i<=10;i++){sim.tick(bars[i].o,bars[i].m,true);coach.open(i);}
+    assert.equal(sim.S.pos.qty,dailyLimit===300?-1:0);
+    if(dailyLimit===300){assert.equal(sim.S.pos.sl,250);assert.equal(sim.S.pos.tp,50);}
+  }
+});
+
+test("legacy C1 bridge derives 2R exits from ATR after opening range confirmation",()=>{
+  const start=Date.parse("2026-01-02T14:30:00Z")/60000;
+  const bars=Array.from({length:36},(_,i)=>({m:start+i,o:i<30?20000:20004,h:i<30?20001:20005,l:19999,c:i<30?20000:20004}));
+  const sim=ExamSim.create({inst:"MNQ",maxLoss:100,comm:{NQ:2.25,MNQ:0.75}});
+  const context={sameContract:true,contract:"MNQH26",previousContract:"MNQH26",PDC:19900,atr:200,atrLookback:10};
+  const coach=GoodTraderLegacy.create({key:"rr",sim,bars,instrument:"MNQ",context,dailyLimit:100});
+  for(let i=0;i<=35;i++){sim.tick(bars[i].o,bars[i].m,true);coach.open(i);}
+  assert.equal(sim.S.pos.qty,1);
+  assert.equal(sim.S.pos.tp-sim.S.pos.avg,40);
+  assert.equal(sim.S.pos.avg-sim.S.pos.sl,20);
+});
 
 test("strategy background requires past dated source, matching session and explicit ATR basis",()=>{
   const bars=[{timestamp:Date.parse("2026-01-02T14:30:00Z")}];

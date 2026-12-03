@@ -13,6 +13,8 @@ for (const name of ["value-coach","rr-coach","auto-coach"]) {
   const source=fs.readFileSync(path.join(original,name+".js"));
   const local=fs.readFileSync(new URL("../research/vendor/"+name+".cjs",import.meta.url));
   if (!source.equals(local)) throw Error("原型規則不一致："+name);
+  const browserCopy=fs.readFileSync(new URL("../public/replay/legacy/"+name+".js",import.meta.url));
+  if (!source.equals(browserCopy)) throw Error("瀏覽器原型規則不一致："+name);
   console.log(name+" sha256 "+createHash("sha256").update(local).digest("hex"));
   vendored.set("./"+name+".js",requireHere("../research/vendor/"+name+".cjs"));
 }

@@ -78,7 +78,7 @@ document.querySelector("#strategyContext").onchange = async event => {
     const context=validateStrategyContext(JSON.parse(await file.text()),data.bars);
     if (event.target.files[0]!==file || selectedData!==data) return;
     const available=strategyAvailability(context);
-    status.textContent="格式通過；使用者自述，未驗證授權或計算。資料條件：穩健／高頻 "+(available.i2?"具備":"不足")+"，高 RR "+(available.rr?"具備":"不足")+"。原型策略介面接線仍在開發。";
+    status.textContent="格式通過；使用者自述，未驗證授權或計算。資料條件：穩健／高頻 "+(available.i2?"具備":"不足")+"，高 RR "+(available.rr?"具備":"不足")+"。匯入後可在規則教學選擇適用策略。";
   } catch(error) { status.textContent=error.message; }
 };
 
