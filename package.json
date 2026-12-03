@@ -1,1 +1,10 @@
-{"name":"good-trader","private":true,"type":"module","scripts":{"start":"node scripts/serve.mjs","check":"node scripts/check-public.mjs"}}
+{
+  "name": "good-trader",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "check": "node scripts/check-public.mjs",
+    "test": "node --test"
+  }
+}
