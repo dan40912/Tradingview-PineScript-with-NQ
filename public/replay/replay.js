@@ -190,9 +190,23 @@ function persistPractice() {
     document.querySelector("#saved").textContent = "無法保存進度，請先複製反思內容。";
   }
 }
+const initialState = JSON.parse(JSON.stringify(sim.S));
+const initialRule = { ...rule };
+let recoveryData = null;
 try {
-  const saved = JSON.parse(localStorage.getItem(archive));
+  const rawSaved = localStorage.getItem(archive);
+  recoveryData = rawSaved;
+  const saved = JSON.parse(rawSaved);
+  if (saved && (saved.version !== 1 || !Number.isInteger(saved.cursor) || saved.cursor < 0 || saved.cursor >= bars.length || saved.state?.inst !== instrument)) throw Error("續玩版本或游標不符。");
+
   if (saved?.version === 1 && Number.isInteger(saved.cursor) && saved.cursor >= 0 && saved.cursor < bars.length && saved.state?.inst === instrument) {
+    const state = saved.state;
+    if (!state.pos || !Number.isInteger(state.pos.qty) || Math.abs(state.pos.qty) > 1 ||
+        !["orders","fills","closed","events"].every(key => Array.isArray(state[key])) ||
+        !["realized","commPaid","seq","peak","maxDD","last","t"].every(key => Number.isFinite(state[key])) ||
+        !state.comm || !Number.isFinite(state.comm[instrument]) ||
+        !Number.isFinite(state.pos.avg) || (state.pos.qty && ![state.pos.tp,state.pos.sl,state.pos.t].every(Number.isFinite)) ||
+        state.maxLoss !== dailyLimit) throw Error("帳本資料不完整。");
     if (saved.rule) rule = validateRule(saved.rule);
     started = saved.started ?? true;
     aiDecisions = Array.isArray(saved.aiDecisions) ? saved.aiDecisions : [];
@@ -204,7 +218,20 @@ try {
     else draw();
   }
 } catch {
-  document.querySelector("#saved").textContent = "舊進度無法讀取，已開始新練習。";
+  Object.assign(sim.S, initialState);
+  rule = initialRule; cursor = 0; ended = false; started = false; aiDecisions = [];
+  draw();
+  document.querySelector("#saved").textContent = "舊進度無法讀取，已開始新練習。可先匯出原始紀錄。";
+  if (recoveryData) {
+    const recover = document.createElement("button");
+    recover.textContent = "下載無法恢復的原始紀錄";
+    recover.onclick = () => {
+      const url = URL.createObjectURL(new Blob([recoveryData],{type:"application/json"}));
+      const link=document.createElement("a");link.href=url;link.download="good-trader-recovery.json";link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    };
+    document.querySelector("#state").after(recover);
+  }
 }
 for (const id of ["advance","buy","sell","flat","finish","save"]) {
   document.getElementById(id).addEventListener("click", persistPractice);
