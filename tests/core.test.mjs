@@ -38,6 +38,16 @@ test("AI validates risk before calling the provider",async()=>{
   assert.equal(result.decision.action,"wait");
   assert.match(result.decision.reason,/超出/);
 });
+
+test("AI input fingerprint uses only the normalized visible snapshot",async()=>{
+  const runner=async()=>({raw:{action:"wait",confidence:80,reason:"觀望"}});
+  const a=await decide(snapshot,runner);
+  const b=await decide({...snapshot,hiddenFuture:[9999],date:"private"},runner);
+  const c=await decide({...snapshot,price:1},runner);
+  assert.match(a.meta.snapshotHash,/^[a-f0-9]{64}$/);
+  assert.equal(a.meta.snapshotHash,b.meta.snapshotHash);
+  assert.notEqual(a.meta.snapshotHash,c.meta.snapshotHash);
+});
 test("AI malformed output and transport failure remain wait",async()=>{
   const invalid=await decide(snapshot,async()=>({raw:{action:"buy"}}));
   assert.equal(invalid.decision.action,"wait");

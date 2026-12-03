@@ -35,6 +35,7 @@ export async function decide(snapshot, runner = provider === "openai-api" ? runO
   if (snapshot.intervalMinutes === 5) safeSnapshot.intervalMinutes = 5;
   safeSnapshot.simulationOnly = true;
   safeSnapshot.completedBars = snapshot.completedBars.map(bar=>Object.fromEntries(["o","h","l","c"].map(key=>[key,bar[key]])));
+  meta.snapshotHash = createHash("sha256").update(JSON.stringify(safeSnapshot)).digest("hex");
   const start = Date.now();
   try {
     const out = await runner(prompt + "\n" + JSON.stringify(safeSnapshot),schema,{model,effort});

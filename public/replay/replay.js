@@ -30,6 +30,8 @@ const mode = ["teach","ai"].includes(requestedMode) ? requestedMode : "exam";
 const aiMode = mode === "ai";
 let aiPending = false;
 let aiDecisions = [];
+let sessionId = crypto.randomUUID();
+let parentSessionId = null;
 let aiAbandoned = false;
 window.addEventListener("pagehide", () => { aiAbandoned = true; });
 window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
@@ -203,7 +205,7 @@ attemptNotice.textContent = attempt > 1 ? "重練第 " + attempt + " 次 · 已�
 document.querySelector("#scenarioTitle").after(attemptNotice);
 function persistPractice() {
   try {
-    localStorage.setItem(archive, JSON.stringify({version:1,cursor,ended,rule,started,aiDecisions,decisionPoints,state:sim.S,reflection:document.querySelector("#reflection").value}));
+    localStorage.setItem(archive, JSON.stringify({version:1,sessionId,parentSessionId,cursor,ended,rule,started,aiDecisions,decisionPoints,state:sim.S,reflection:document.querySelector("#reflection").value}));
   } catch {
     document.querySelector("#saved").textContent = "無法保存進度，請先複製反思內容。";
   }
@@ -228,6 +230,8 @@ try {
     if (saved.rule) rule = validateRule(saved.rule);
     started = saved.started ?? true;
     aiDecisions = Array.isArray(saved.aiDecisions) ? saved.aiDecisions : [];
+    if (typeof saved.sessionId === "string" && /^[a-f0-9-]{36}$/i.test(saved.sessionId)) sessionId = saved.sessionId;
+    parentSessionId = typeof saved.parentSessionId === "string" ? saved.parentSessionId : null;
     decisionPoints = Array.isArray(saved.decisionPoints) ? saved.decisionPoints : [];
     cursor = saved.cursor;
     Object.assign(sim.S, saved.state);
@@ -396,6 +400,7 @@ async function requestAI() {
   if (!document.querySelector("#aiConsent").checked) { coachMessage = "請先同意將快照送到模型服務。"; draw(); return; }
   if (aiDecisions.some(item => item.cursor === cursor && !item.retryable)) return;
   const at = cursor;
+  const decisionId = crypto.randomUUID();
   const basePrice = bars[0].o;
   const snapshot = {
     instrument, price:bars[cursor].o-basePrice,
@@ -413,10 +418,11 @@ async function requestAI() {
     if (ended || aiAbandoned || at !== cursor) return;
     const decision = result.decision;
     if (!decision || !["wait","long","short"].includes(decision.action) || !Number.isInteger(decision.confidence) || decision.confidence < 0 || decision.confidence > 100 || typeof decision.reason !== "string") throw Error("AI 回應無效。");
-    aiDecisions.push({cursor:at,decision,meta:result.meta,retryable:!!result.retryable});
+    aiDecisions.push({id:decisionId,sessionId,cursor:at,intervalMinutes:5,strategy:{...rule},decision,meta:result.meta,retryable:!!result.retryable});
     coachMessage = result.meta.provider + " · " + result.meta.model + " · " + decision.reason;
     if (!result.retryable && decision.action !== "wait") placePracticeOrder(decision.action === "long" ? 1 : -1);
   } catch(error) {
+    aiDecisions.push({id:decisionId,sessionId,cursor:at,intervalMinutes:5,strategy:{...rule},decision:{action:"wait",confidence:0,reason:"連線未完成。"},meta:{provider:"unavailable",model:"unavailable"},retryable:true});
     coachMessage = "AI 未完成，可在本根重試：" + error.message;
   } finally {
     aiPending = false; retryAI.disabled = false; draw(); persistPractice();
@@ -429,7 +435,8 @@ const exportSession = document.createElement("button");
 exportSession.textContent = "匯出本局紀錄";
 exportSession.onclick = () => {
   const record = {
-    type:"good-trader-session",version:1,scenario:scenarioId,attempt,repeat:attempt > 1,
+    type:"good-trader-session",version:1,sessionId,parentSessionId,scenario:scenarioId,attempt,repeat:attempt > 1,
+    instrument,simulation:{version:1,quantity:1,dailyLimit,commissionPerSide:sim.S.comm[instrument]},
     source:imported ? {type:"user-file",datasetId:imported.id} : {type:"synthetic",version:1},
     mode,rule,cursor,ended,aiDecisions,
     closed:sim.S.closed,statistics:GoodTraderStats.summarize(sim.S.closed),reflection:document.querySelector("#reflection").value
@@ -449,7 +456,7 @@ function addDecisionRetries() {
     button.onclick = () => {
       if (!confirm("這會建立已看過結果的重練，恢復此決策前的帳本。繼續？")) return;
       const next = {
-        version:1,cursor:point.cursor,ended:false,rule:point.rule,started:true,
+        version:1,sessionId:crypto.randomUUID(),parentSessionId:sessionId,cursor:point.cursor,ended:false,rule:point.rule,started:true,
         aiDecisions:aiDecisions.filter(item=>item.cursor < point.cursor),
         decisionPoints:decisionPoints.slice(0,index),
         state:point.state,reflection:document.querySelector("#reflection").value

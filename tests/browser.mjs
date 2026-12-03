@@ -51,6 +51,13 @@ try {
     assert.equal(await page.locator("#aiReview li").count(),0);
     await page.locator("#advance").click();
     await page.getByText(/mock · mock · 模擬連線/).waitFor();
+    const evidence=await page.evaluate(()=>JSON.parse(localStorage.getItem("goodTrader.practice.v1.ai")));
+    assert.match(evidence.sessionId,/^[a-f0-9-]{36}$/);
+    assert.equal(evidence.aiDecisions[0].sessionId,evidence.sessionId);
+    assert.match(evidence.aiDecisions[0].id,/^[a-f0-9-]{36}$/);
+    assert.match(evidence.aiDecisions[0].meta.snapshotHash,/^[a-f0-9]{64}$/);
+    await page.reload();
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("goodTrader.practice.v1.ai")).sessionId),evidence.sessionId);
     await page.locator("#finish").click();
     assert.match(await page.locator("#aiReview").innerText(),/mock／mock/);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
