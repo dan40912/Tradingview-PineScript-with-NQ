@@ -1,0 +1,48 @@
+const bars = Array.from({ length: 60 }, (_, i) => {
+  const open = 20000 + Math.round((Math.sin(i * 0.35) * 8 + i * 0.15) * 4) / 4;
+  const close = 20000 + Math.round((Math.sin((i + 1) * 0.35) * 8 + (i + 1) * 0.15) * 4) / 4;
+  return { m: 570 + i, o: open, h: Math.max(open, close) + 1.5, l: Math.min(open, close) - 1.5, c: close };
+});
+const sim = ExamSim.create({ inst: "MNQ", maxLoss: 100, comm: { NQ: 2.25, MNQ: 0.75 } });
+let cursor = 0;
+let ended = false;
+sim.tick(bars[0].o, bars[0].m, true);
+function draw() {
+  const canvas = document.querySelector("#chart"), ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const visible = bars.slice(0, cursor);
+  const values = visible.flatMap(b => [b.h, b.l]).concat(bars[cursor].o);
+  const low = Math.min(...values) - 3, high = Math.max(...values) + 3;
+  const y = price => 325 - (price - low) / (high - low) * 300;
+  const width = canvas.width / 65;
+  for (const [i, bar] of visible.entries()) {
+    ctx.strokeStyle = ctx.fillStyle = bar.c >= bar.o ? "#297453" : "#bd4b3f";
+    ctx.beginPath(); ctx.moveTo((i + 1) * width, y(bar.h)); ctx.lineTo((i + 1) * width, y(bar.l)); ctx.stroke();
+    ctx.fillRect((i + 1) * width - 4, Math.min(y(bar.o), y(bar.c)), 8, Math.max(2, Math.abs(y(bar.c) - y(bar.o))));
+  }
+  ctx.fillStyle = "#182e45"; ctx.fillText("當根開盤 " + bars[cursor].o.toFixed(2), 15, 20);
+  document.querySelector("#state").textContent = "第 " + (cursor + 1) + " 根 · 部位 " + sim.S.pos.qty + " · 淨損益 $" + sim.dayPnl().toFixed(2) + (sim.S.locked ? " · 已觸及日損上限" : "");
+  for (const id of ["advance", "buy", "sell", "flat", "finish"]) document.getElementById(id).disabled = ended || (sim.S.locked && id !== "finish");
+}
+document.querySelector("#advance").onclick = () => {
+  for (const point of ExamSim.barPath(bars[cursor], 30).slice(1)) sim.tick(point.p, bars[cursor].m + point.f * 0.999, false);
+  if (cursor < bars.length - 1) { cursor++; sim.tick(bars[cursor].o, bars[cursor].m, true); } else finish();
+  draw();
+};
+for (const [id, side] of [["buy", 1], ["sell", -1]]) document.getElementById(id).onclick = () => { sim.place(side, "MKT", 1, null, 10, 10); draw(); };
+document.querySelector("#flat").onclick = () => { sim.flatten("手動平倉"); draw(); };
+function finish() {
+  if (ended) return;
+  sim.flatten("練習結算"); sim.cancelAll(); ended = true;
+  document.querySelector("#review").hidden = false;
+  document.querySelector("#summary").textContent = sim.S.closed.length + " 筆平倉 · 淨損益 $" + sim.dayPnl().toFixed(2) + " · 初始停損為 10 點";
+  const list = document.querySelector("#trades"); list.replaceChildren();
+  for (const trade of sim.S.closed) { const item = document.createElement("li"); item.textContent = "進場 " + trade.entry + " → 出場 " + trade.exit + " · " + trade.why + " · 淨損益 $" + (trade.pnl - trade.comm).toFixed(2); list.append(item); }
+  draw();
+}
+document.querySelector("#finish").onclick = finish;
+document.querySelector("#save").onclick = () => {
+  try { localStorage.setItem("goodTrader.reflection", document.querySelector("#reflection").value); document.querySelector("#saved").textContent = "已儲存在這個瀏覽器"; }
+  catch { document.querySelector("#saved").textContent = "儲存失敗，請先複製反思內容"; }
+};
+draw();
