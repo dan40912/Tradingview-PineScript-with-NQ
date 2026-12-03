@@ -9,6 +9,18 @@ import "../public/replay/contracts.js";
 import { compareScenario } from "../research/compare.mjs";
 import { createRequire } from "node:module";
 import { validateStrategyContext, strategyAvailability } from "../public/data/strategy-context.js";
+import { compareRecords } from "../public/results/records.js";
+
+test("mode comparison recomputes statistics and separates cost, model and repeated runs",()=>{
+  const record={type:"good-trader-session",version:1,ended:true,sessionId:"00000000-0000-0000-0000-000000000001",mode:"teach",instrument:"MNQ",dataset:{barCount:60,firstBar:570,lastBar:629,timeBasis:"scenario-minute",hash:"a".repeat(64),source:{type:"synthetic"},instrument:{symbol:"MNQ"}},simulation:{version:1,quantity:1,dailyLimit:100,commissionPerSide:0.75},rule:{name:"fixture"},closed:[{pnl:20,comm:1.5,inst:"MNQ",qty:1},{pnl:-10,comm:1.5,inst:"MNQ",qty:1}],aiDecisions:[],statistics:{winRate:1}};
+  const result=compareRecords([record,record]);
+  assert.equal(result[0].rows[0].statistics.winRate,0.5);
+  assert.equal(result[0].rows[0].sessions,1);
+  const alternate={...record,sessionId:"00000000-0000-0000-0000-000000000002",simulation:{...record.simulation,dailyLimit:300}};
+  assert.equal(compareRecords([record,alternate]).length,2);
+  assert.equal(compareRecords([record,{...alternate,simulation:record.simulation,repeat:true}])[0].rows.length,2);
+  assert.throws(()=>compareRecords([record,{...record,closed:[]}]),/衝突/);
+});
 const require=createRequire(import.meta.url);
 const legacyValue=require("../research/vendor/value-coach.cjs");
 const legacyRR=require("../research/vendor/rr-coach.cjs");

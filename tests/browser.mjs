@@ -17,12 +17,14 @@ try {
   const origin = String(ready[0]).trim().split(" ").at(-1);
   assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
   browser=await chromium.launch();
+  await mkdir("artifacts",{recursive:true});
   for (const width of [1440,390]) {
     const context=await browser.newContext({viewport:{width,height:900}});
     const page=await context.newPage();
     const errors=[];
     page.on("pageerror",error=>errors.push(error.message));
     await page.goto(origin);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     assert.equal(await page.locator(".portrait").count(),9);
     await page.getByRole("link",{name:"建立我的交易計畫"}).click();
     await page.locator("#next").click();
@@ -77,6 +79,16 @@ try {
     assert.equal(record.dataset.barCount,60);
     assert.equal(record.dataset.instrument.contract,null);
     assert.equal(record.dataset.source.type,"synthetic");
+    await page.goto(origin+"/results/");
+    await page.locator("#records").setInputFiles({name:"ai-session.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(record))});
+    await page.getByText(/已載入 1 個場次/).waitFor();
+    assert.match(await page.locator("#results").innerText(),/mock／mock/);
+    assert.match(await page.locator("#results").innerText(),/資料不足/);
+    await page.locator("#records").setInputFiles({name:"duplicate.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(record))});
+    await page.getByText(/重複場次只計一次/).waitFor();
+    assert.equal(await page.locator("tbody tr").count(),1);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await page.screenshot({path:"artifacts/results-"+width+".png",fullPage:true});
     await page.goto(origin+"/data/");
     const csv="timestamp,open,high,low,close,symbol\n"+Array.from({length:16},(_,i)=>new Date(Date.parse("2026-01-02T14:30:00Z")+i*60000).toISOString()+","+(i?19990:20000)+",20001,19989,19990,MNQ").join("\n");
     await page.locator("#file").setInputFiles({name:"own.csv",mimeType:"text/csv",buffer:Buffer.from(csv)});

@@ -501,6 +501,8 @@ exportSession.onclick = async () => {
   } finally { exportSession.disabled = false; }
 };
 document.querySelector("#review").append(exportSession);
+const compareLink=document.createElement("a");compareLink.href="/results/";compareLink.textContent="匯入紀錄比較各模式 →";
+document.querySelector("#review").append(compareLink);
 
 function addDecisionRetries() {
   const list = document.querySelector("#decisionRetries");
