@@ -6,6 +6,24 @@ import { runOpenAI } from "../server/openai-api.mjs";
 import "../public/replay/timeframe.js";
 import "../public/replay/strategy.js";
 import "../public/replay/contracts.js";
+import { compareScenario } from "../research/compare.mjs";
+
+test("paired comparison uses fixed inputs and explicit test runner without model calls",async()=>{
+  let calls=0;
+  const runner=async(prompt)=>{
+    calls++;
+    const input=JSON.parse(prompt.split("\n").at(-1));
+    assert.equal(input.intervalMinutes,5);
+    assert.equal(input.completedBars.length,calls+1);
+    return {raw:{action:"wait",confidence:50,reason:"mock"},model:"mock"};
+  };
+  const result=await compareScenario("opening",runner);
+  assert.equal(calls,10);
+  assert.equal(result.groups[1].statistics.winRate,null);
+  assert.equal(result.groups[0].statistics.trades,4);
+  assert.equal(result.groups[1].decisions[0].meta.provider,"injected-test-runner");
+  await assert.rejects(()=>compareScenario("opening"),/明確/);
+});
 
 test("dataset contract fingerprints OHLC and keeps unknown contract information explicit",async()=>{
   const input={id:"fixture",bars:[{m:570,o:1,h:2,l:1,c:2}],instrument:"MNQ",source:{type:"synthetic"}};

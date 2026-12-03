@@ -42,3 +42,9 @@ CLI、API adapter、模型來源紀錄與本機資料清除已實作。仍待完
 匯出新增 Dataset version 1：正規化一分鐘 OHLC SHA-256、hashScope、來源分類、時間基準、首末棒、筆數、商品規格及原匯入品質提示。合成分鐘與 UTC 分鐘明確區分。未知合約與交易時段為 null，不推測。指紋範圍不含成交量，不能用它聲稱成交量資料一致。匯出保留撮合 fills 與 events，fill ID 加上 session 前綴；尚未建立完整 order／decision／fill 關聯契約。
 
 驗證：核心測試 14/14、27 個公開檔案檢查通過；1440／390 px 瀏覽器實際下載 JSON，核對 session ID、Dataset 雜湊、來源、筆數與未知合約欄位。匯出來源契約已提供，進行中保存仍依現有 scenario／import id 隔離。
+
+### 教學／AI 配對比較工具
+
+新增 research/compare.mjs 與流程登記 research/README.md。網站與工具共用三個合成情境生成器、撮合引擎、統計及五分鐘聚合。固定相同成本、風控及 TP／SL，分別執行同方向規則與 mock AI。輸出含 Dataset 指紋、設定、成交、判斷與統計，逐次新增至 .private/research，不覆寫既有結果。正式模型批次尚未開放。
+
+驗證：三情境 mock 流程通過，各 10 次 AI 觀望、零成交與 null 勝率；核心測試 15/15、桌機／手機主流程通過、28 個公開檔案檢查通過。這是合成行情功能驗證，不是市場績效，也不代表原型高頻／穩健／高 RR 規則已移植。
