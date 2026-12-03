@@ -60,13 +60,14 @@ function draw() {
   const low = Math.min(...values) - 3, high = Math.max(...values) + 3;
   const y = price => 325 - (price - low) / (high - low) * 300;
   const width = canvas.width / Math.max(65, cursor + 5);
+  ctx.font = "14px system-ui";
   for (const [i, bar] of visible.entries()) {
     ctx.strokeStyle = ctx.fillStyle = bar.c >= bar.o ? "#297453" : "#bd4b3f";
     ctx.beginPath(); ctx.moveTo((i + 1) * width, y(bar.h)); ctx.lineTo((i + 1) * width, y(bar.l)); ctx.stroke();
     ctx.fillRect((i + 1) * width - 4, Math.min(y(bar.o), y(bar.c)), 8, Math.max(2, Math.abs(y(bar.c) - y(bar.o))));
   }
   ctx.fillStyle = "#182e45"; ctx.fillText("當根開盤 " + bars[cursor].o.toFixed(2), 15, 20);
-  document.querySelector("#state").textContent = "第 " + (cursor + 1) + " 根 · 部位 " + sim.S.pos.qty + " · 淨損益 $" + sim.dayPnl().toFixed(2) + (sim.S.locked ? " · 已觸及日損上限" : "");
+  document.querySelector("#state").textContent = (imported ? new Date(bars[cursor].m * 60000).toISOString() + " · " : "") + "第 " + (cursor + 1) + " 根 · 部位 " + sim.S.pos.qty + " · 淨損益 $" + sim.dayPnl().toFixed(2) + (sim.S.locked ? " · 已觸及日損上限" : "");
   for (const id of ["advance", "buy", "sell", "flat", "finish"]) document.getElementById(id).disabled = ended || (sim.S.locked && id !== "finish");
 }
 document.querySelector("#advance").onclick = () => {
@@ -172,7 +173,8 @@ const reviewStatus = document.createElement("p");
 reviewStatus.setAttribute("role", "status");
 document.querySelector("#trades").after(reviewStatus, reviewCanvas);
 function showReviewMinute(minute) {
-  const index = Math.max(0, Math.min(cursor, Math.floor(minute) - bars[0].m));
+  const found = bars.findIndex(bar => bar.m > minute);
+  const index = Math.max(0, Math.min(cursor, found < 0 ? bars.length - 1 : found - 1));
   const context = reviewCanvas.getContext("2d");
   const visible = bars.slice(0, index + 1);
   const low = Math.min(...visible.map(bar => bar.l)) - 2;
@@ -187,7 +189,7 @@ function showReviewMinute(minute) {
     else context.lineTo(x, y(bar.c));
   });
   context.stroke();
-  reviewStatus.textContent = "結算後回看 · 第 " + (index + 1) + " 根 · 收盤 " + bars[index].c;
+  reviewStatus.textContent = "結算後回看 · 第 " + (index + 1) + " 根 · " + (imported ? new Date(bars[index].m * 60000).toISOString() + " · " : "") + "收盤 " + bars[index].c;
 }
 function addReviewLinks() {
   document.querySelectorAll("#trades li").forEach((item, index) => {
