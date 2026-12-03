@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { chromium } from "playwright";
+import { readFile } from "node:fs/promises";
 
 const server = spawn(process.execPath,["scripts/serve.mjs","--mock-ai"],{
   cwd:process.cwd(),env:{...process.env,PORT:"0"},stdio:["ignore","pipe","inherit"]
@@ -67,6 +68,15 @@ try {
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("goodTrader.practice.v1.ai")).sessionId),evidence.sessionId);
     await page.locator("#finish").click();
     assert.match(await page.locator("#aiReview").innerText(),/mock／mock/);
+    const exported=page.waitForEvent("download");
+    await page.getByRole("button",{name:"匯出本局紀錄"}).click();
+    const download=await exported;
+    const record=JSON.parse(await readFile(await download.path(),"utf8"));
+    assert.equal(record.sessionId,evidence.sessionId);
+    assert.match(record.dataset.hash,/^[a-f0-9]{64}$/);
+    assert.equal(record.dataset.barCount,60);
+    assert.equal(record.dataset.instrument.contract,null);
+    assert.equal(record.dataset.source.type,"synthetic");
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     assert.deepEqual(errors,[]);
     console.log(width+"px homepage, plan, replay, restore, review and AI passed");

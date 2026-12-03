@@ -448,10 +448,20 @@ if (aiMode) retryAI.textContent = "5 分 K 收盤判斷／重試";
 
 const exportSession = document.createElement("button");
 exportSession.textContent = "匯出本局紀錄";
-exportSession.onclick = () => {
+exportSession.onclick = async () => {
+  exportSession.disabled = true;
+  try {
+  const dataset = await GoodTraderContracts.dataset({
+    id:imported?.id || "synthetic-"+scenarioId+"-v1",bars,instrument,
+    source:imported ? {type:"user-file",license:"user-supplied-unverified"} : {type:"synthetic",generator:scenarioId,version:1},
+    warnings:imported?.warnings || []
+  });
   const record = {
     type:"good-trader-session",version:1,sessionId,parentSessionId,scenario:scenarioId,attempt,repeat:attempt > 1,
     instrument,simulation:{version:1,quantity:1,dailyLimit,commissionPerSide:sim.S.comm[instrument]},
+    dataset,
+    fills:sim.S.fills.map(fill=>({...fill,id:sessionId+":fill:"+fill.id,sessionId})),
+    events:sim.S.events,
     source:imported ? {type:"user-file",datasetId:imported.id} : {type:"synthetic",version:1},
     mode,rule,cursor,ended,aiDecisions,
     closed:sim.S.closed,statistics:GoodTraderStats.summarize(sim.S.closed),reflection:document.querySelector("#reflection").value
@@ -459,6 +469,9 @@ exportSession.onclick = () => {
   const url=URL.createObjectURL(new Blob([JSON.stringify(record,null,2)],{type:"application/json"}));
   const link=document.createElement("a"); link.href=url;link.download="good-trader-session.json";link.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
+  } catch {
+    document.querySelector("#saved").textContent = "紀錄匯出失敗，請重試。";
+  } finally { exportSession.disabled = false; }
 };
 document.querySelector("#review").append(exportSession);
 

@@ -5,6 +5,21 @@ import { decide } from "../server/decide.mjs";
 import { runOpenAI } from "../server/openai-api.mjs";
 import "../public/replay/timeframe.js";
 import "../public/replay/strategy.js";
+import "../public/replay/contracts.js";
+
+test("dataset contract fingerprints OHLC and keeps unknown contract information explicit",async()=>{
+  const input={id:"fixture",bars:[{m:570,o:1,h:2,l:1,c:2}],instrument:"MNQ",source:{type:"synthetic"}};
+  const contract=globalThis.GoodTraderContracts;
+  const a=await contract.dataset(input);
+  const b=await contract.dataset({...input,bars:[{...input.bars[0],note:"ignored"}]});
+  const c=await contract.dataset({...input,bars:[{...input.bars[0],c:1}]});
+  assert.equal(a.hash,b.hash);
+  assert.notEqual(a.hash,c.hash);
+  assert.equal(a.instrument.contract,null);
+  assert.equal(a.instrument.pointValue,2);
+  assert.equal(a.timeBasis,"scenario-minute");
+  assert.throws(()=>contract.instrument("ES"),/未知/);
+});
 
 test("strategy metadata survives validation; unknown executable fields are rejected",()=>{
   const rule={version:1,model:"consecutive-candles",name:"自訂",count:2,tp:10,sl:10};
