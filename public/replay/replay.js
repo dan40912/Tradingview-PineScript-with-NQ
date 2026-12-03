@@ -48,6 +48,9 @@ let ended = false;
 let coachMessage = "等候兩根已完成 K 棒，觀察是否同方向收盤。";
 sim.tick(bars[0].o, bars[0].m, true);
 function draw() {
+  document.querySelector("#ticket").hidden = teaching;
+  document.querySelector("#workingOrders").textContent = sim.S.orders.length ? sim.S.orders.map(order => (order.side > 0 ? "買進 " : "賣出 ") + order.type + " @ " + order.price).join(" · ") : "目前沒有掛單。";
+  document.querySelector("#cancelOrders").disabled = ended || !sim.S.orders.length;
   document.querySelector("#coach").hidden = !teaching;
   document.querySelector("#coach").textContent = coachMessage;
   document.querySelector("#buy").hidden = teaching;
@@ -92,8 +95,14 @@ function placePracticeOrder(side) {
     notice.textContent = "止損含手續費需要 $" + plannedRisk.toFixed(2) + "，剩餘日損額度 $" + remainingRisk.toFixed(2) + "，本次觀望。";
     return;
   }
-  const result = sim.place(side, "MKT", 1, null, 10, 10);
-  notice.textContent = result.ok ? "已建立 1 口 " + instrument + " 模擬部位，附帶 TP／SL。" : result.why;
+  const type = teaching ? "MKT" : document.querySelector("#orderType").value;
+  const price = type === "MKT" ? null : Number(document.querySelector("#orderPrice").value);
+  if (type !== "MKT" && (!Number.isFinite(price) || price <= 0 || Math.abs(price * 4 - Math.round(price * 4)) > 1e-8)) {
+    notice.textContent = "委託價格必須為正數且符合 0.25 tick。";
+    return;
+  }
+  const result = sim.place(side, type, 1, price, 10, 10);
+  notice.textContent = result.ok ? (result.filled ? "已成交 1 口 " : "已掛出 1 口 ") + instrument + "，附帶 TP／SL。" : result.why;
   draw();
 }
 for (const [id, side] of [["buy", 1], ["sell", -1]]) {
@@ -230,4 +239,15 @@ document.querySelector("#planFromReview").onclick = event => {
     event.preventDefault();
     document.querySelector("#saved").textContent = "無法帶入計畫，請先複製反思內容。";
   }
+};
+
+document.querySelector("#orderType").onchange = event => {
+  document.querySelector("#priceLabel").hidden = event.target.value === "MKT";
+};
+document.querySelector("#cancelOrders").onclick = () => {
+  if (ended) return;
+  sim.cancelAll();
+  document.querySelector("#orderNotice").textContent = "已取消全部委託。";
+  draw();
+  persistPractice();
 };
