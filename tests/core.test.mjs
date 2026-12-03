@@ -73,3 +73,16 @@ test("CSV rejects calendar rollover and accepts valid leap dates",()=>{
   assert.throws(()=>parseMarketCSV(make("2025-02-29")),/日期無效/);
   assert.equal(parseMarketCSV(make("2024-02-29")).bars.length,2);
 });
+
+test("Ollama requests local structured output and rejects unfinished responses",async()=>{
+  const {runOllama}=await import("../server/ollama.mjs");
+  const result=await runOllama("test",{type:"object"},{model:"local-fixture"},async(url,options)=>{
+    assert.equal(url,"http://127.0.0.1:11434/api/chat");
+    const request=JSON.parse(options.body);
+    assert.equal(request.stream,false);
+    assert.deepEqual(request.format,{type:"object"});
+    return {ok:true,json:async()=>({done:true,model:"local-fixture",message:{content:'{"action":"wait"}'}})};
+  });
+  assert.equal(result.raw.action,"wait");
+  await assert.rejects(()=>runOllama("test",{}, {model:"local"},async()=>({ok:true,json:async()=>({done:false})})),/未完成/);
+});
