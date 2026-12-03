@@ -1,3 +1,27 @@
+const roleDefinitions = {
+  "master-policy": ["策略教練", "核對交易計畫與進場條件"],
+  safety: ["安全守門員", "檢查資訊缺漏與不確定狀態"],
+  authorization: ["授權確認員", "確認觀察與人類操作邊界"],
+  "market-scan": ["市場觀察員", "整理當時可見的盤面證據"],
+  "risk-manager": ["風控主管", "核對單筆與每日風險，阻擋超出額度的計畫"],
+  "tp-sl": ["停利停損教練", "核對失效點與出場計畫"],
+  "position-manager": ["部位管理員", "核對既有部位與新增曝險"],
+  execution: ["執行審查員", "檢查行動卡的完整性與必要確認"],
+  "heartbeat-reporter": ["複盤教練", "記錄理由、結果與下次改善"]
+};
+for (const [id, [name, duty]] of Object.entries(roleDefinitions)) {
+  const label=document.createElement("label");
+  const input=document.createElement("input");
+  input.type="checkbox";input.name="roles";input.value=id;
+  input.style.width="auto";input.style.display="inline";
+  input.checked=["market-scan","risk-manager","heartbeat-reporter"].includes(id);
+  input.disabled=id==="risk-manager";
+  label.append(input,document.createTextNode(" "+name+" · "+duty));
+  document.querySelector("#roles").append(label);
+}
+function selectedRoles() {
+  return [...document.querySelectorAll('[name="roles"]:checked')].map(input=>input.value);
+}
 const form = document.querySelector("#plan");
 const fields = [...form.querySelectorAll("fieldset")];
 let step = 0;
@@ -28,6 +52,7 @@ form.addEventListener("submit", event => {
     "策略框架：" + data.strategy,
     "進場確認條件：" + data.conditions.trim(),
     "本次改善：" + (data.improvement.trim() || "記錄每次決策與當時證據。"),
+    "審查團隊："+selectedRoles().map(id=>roleDefinitions[id].join("：")).join("；"),
     "順序：核對資料與商品、市場觀察、風控審查、提出行動卡、複盤。",
     "資訊或條件不足時觀望。帳戶、商品、口數、持倉、損益、掛單、停損、成交或授權不明時輸出 MANUAL，說明需要確認的資訊。",
     "外部平台的實際下單由使用者執行。Live Auto 停用。",
@@ -80,6 +105,7 @@ const textFields = ["purpose","symbol","strategy","conditions","improvement"];
 const numericFields = ["tradeRisk","dailyRisk","quantity"];
 function validatePlan(value) {
   if (!value || value.version !== 1 || value.type !== "good-trader-plan") throw Error("不支援的計畫格式或版本。");
+  if (value.roles !== undefined && (!Array.isArray(value.roles) || value.roles.some(id=>!Object.hasOwn(roleDefinitions,id)) || !value.roles.includes("risk-manager"))) throw Error("角色設定無效。");
   const data = value.settings;
   if (!data || textFields.some(key => typeof data[key] !== "string" || data[key].length > 5000)) throw Error("文字欄位缺漏或過長。");
   if (!data.symbol.trim() || !data.conditions.trim()) throw Error("商品與確認條件必須填寫。");
@@ -94,7 +120,7 @@ function validatePlan(value) {
 exportPlan.onclick = () => {
   try {
     const settings = Object.fromEntries(new FormData(form));
-    const value = { type: "good-trader-plan", version: 1, settings };
+    const value = { type: "good-trader-plan", version: 1, settings, roles:selectedRoles() };
     validatePlan(value);
     const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], {type:"application/json"}));
     const link = document.createElement("a");
@@ -112,7 +138,10 @@ importPlan.onchange = async () => {
   if (!file) return;
   try {
     if (file.size > 100000) throw Error("計畫檔案需小於 100 KB。");
-    const data = validatePlan(JSON.parse(await file.text()));
+    const imported = JSON.parse(await file.text());
+    const data = validatePlan(imported);
+    const roles = imported.roles || ["market-scan","risk-manager","heartbeat-reporter"];
+    for (const input of document.querySelectorAll('[name="roles"]')) input.checked=roles.includes(input.value);
     for (const key of [...textFields,...numericFields]) form.elements[key].value = data[key];
     step = 0;
     form.hidden = false;
