@@ -4,6 +4,22 @@ const scenarios = {
   daily: { title: "日損停手練習", question: "哪一次新增曝險超出了你的計畫？", price: i => 20000 - i * 0.8 + Math.sin(i * 0.8) * 3 }
 };
 const requestedScenario = new URLSearchParams(location.search).get("scenario");
+let imported = null;
+if (requestedScenario === "import") {
+  try {
+    imported = JSON.parse(sessionStorage.getItem("goodTrader.import"));
+    if (!imported?.id || !Array.isArray(imported.bars) || imported.bars.length < 2) throw Error("missing data");
+  } catch {
+    location.replace("/data/");
+    throw Error("請先匯入有效行情。");
+  }
+  scenarios.import = { title: imported.symbol + " 自帶行情", question: "核對資料品質與交易計畫後再進場。" };
+  const option = document.createElement("option");
+  option.value = "import"; option.textContent = "自帶行情";
+  document.querySelector("#scenario").append(option);
+  document.querySelector(".eyebrow").textContent = "使用者自帶行情 · 虛擬資金";
+}
+const instrument = imported?.symbol || "MNQ";
 const scenarioId = Object.hasOwn(scenarios, requestedScenario) ? requestedScenario : "opening";
 const scenario = scenarios[scenarioId];
 const mode = new URLSearchParams(location.search).get("mode") === "teach" ? "teach" : "exam";
@@ -14,17 +30,19 @@ document.querySelector("#mode").onchange = event => {
 const teaching = mode === "teach";
 
 document.querySelector("#scenarioTitle").textContent = scenario.title;
+if (imported) document.querySelector("#instrumentInfo").textContent = "固定 1 口 " + instrument + "，TP／SL 10 點。日損上限 $" + (instrument === "NQ" ? 1000 : 100) + "。單邊手續費 $" + (instrument === "NQ" ? 2.25 : 0.75) + "。";
 document.querySelector("#scenarioQuestion").textContent = scenario.question;
 document.querySelector("#scenario").value = scenarioId;
 document.querySelector("#scenario").onchange = event => {
   location.href = "/replay/?scenario=" + encodeURIComponent(event.target.value) + "&mode=" + mode;
 };
-const bars = Array.from({ length: 60 }, (_, i) => {
+const bars = imported ? imported.bars.map(bar => ({ m: bar.timestamp / 60000, o: bar.open, h: bar.high, l: bar.low, c: bar.close })) : Array.from({ length: 60 }, (_, i) => {
   const open = Math.round(scenario.price(i) * 4) / 4;
   const close = Math.round(scenario.price(i + 1) * 4) / 4;
   return { m: 570 + i, o: open, h: Math.max(open, close) + 1.5, l: Math.min(open, close) - 1.5, c: close };
 });
-const sim = ExamSim.create({ inst: "MNQ", maxLoss: 100, comm: { NQ: 2.25, MNQ: 0.75 } });
+const dailyLimit = instrument === "NQ" ? 1000 : 100;
+const sim = ExamSim.create({ inst: instrument, maxLoss: dailyLimit, comm: { NQ: 2.25, MNQ: 0.75 } });
 let cursor = 0;
 let ended = false;
 let coachMessage = "等候兩根已完成 K 棒，觀察是否同方向收盤。";
@@ -41,7 +59,7 @@ function draw() {
   const values = visible.flatMap(b => [b.h, b.l]).concat(bars[cursor].o);
   const low = Math.min(...values) - 3, high = Math.max(...values) + 3;
   const y = price => 325 - (price - low) / (high - low) * 300;
-  const width = canvas.width / 65;
+  const width = canvas.width / Math.max(65, cursor + 5);
   for (const [i, bar] of visible.entries()) {
     ctx.strokeStyle = ctx.fillStyle = bar.c >= bar.o ? "#297453" : "#bd4b3f";
     ctx.beginPath(); ctx.moveTo((i + 1) * width, y(bar.h)); ctx.lineTo((i + 1) * width, y(bar.l)); ctx.stroke();
@@ -67,14 +85,14 @@ function placePracticeOrder(side) {
     notice.textContent = "每次最多持有 1 口，請先平倉並取消委託。";
     return;
   }
-  const plannedRisk = 10 * 2 + 0.75 * 2;
-  const remainingRisk = Math.max(0, 100 + Math.min(0, sim.dayPnl()));
+  const plannedRisk = 10 * (instrument === "NQ" ? 20 : 2) + (instrument === "NQ" ? 2.25 : 0.75) * 2;
+  const remainingRisk = Math.max(0, dailyLimit + Math.min(0, sim.dayPnl()));
   if (plannedRisk > remainingRisk) {
     notice.textContent = "止損含手續費需要 $" + plannedRisk.toFixed(2) + "，剩餘日損額度 $" + remainingRisk.toFixed(2) + "，本次觀望。";
     return;
   }
   const result = sim.place(side, "MKT", 1, null, 10, 10);
-  notice.textContent = result.ok ? "已建立 1 口 MNQ 模擬部位，附帶 TP／SL。" : result.why;
+  notice.textContent = result.ok ? "已建立 1 口 " + instrument + " 模擬部位，附帶 TP／SL。" : result.why;
   draw();
 }
 for (const [id, side] of [["buy", 1], ["sell", -1]]) {
@@ -111,7 +129,7 @@ document.querySelector("#save").onclick = () => {
   catch { document.querySelector("#saved").textContent = "儲存失敗，請先複製反思內容"; }
 };
 draw();
-const baseArchive = scenarioId === "opening" ? "goodTrader.practice.v1" : "goodTrader.practice.v1." + scenarioId;
+const baseArchive = imported ? "goodTrader.importPractice." + imported.id : scenarioId === "opening" ? "goodTrader.practice.v1" : "goodTrader.practice.v1." + scenarioId;
 const archive = baseArchive + (teaching ? ".teach" : "");
 function persistPractice() {
   try {
@@ -122,7 +140,7 @@ function persistPractice() {
 }
 try {
   const saved = JSON.parse(localStorage.getItem(archive));
-  if (saved?.version === 1 && Number.isInteger(saved.cursor) && saved.cursor >= 0 && saved.cursor < bars.length && saved.state?.inst === "MNQ") {
+  if (saved?.version === 1 && Number.isInteger(saved.cursor) && saved.cursor >= 0 && saved.cursor < bars.length && saved.state?.inst === instrument) {
     cursor = saved.cursor;
     Object.assign(sim.S, saved.state);
     ended = false;
@@ -191,6 +209,7 @@ function coachStep() {
   if (sim.S.locked) { coachMessage = "日損已觸發，停止新增部位。"; return; }
   if (sim.S.pos.qty) { coachMessage = "已有部位，依固定 TP／SL 等待出場。"; return; }
   if (cursor < 2) return;
+  if (bars[cursor - 1].m - bars[cursor - 2].m !== 1 || bars[cursor].m - bars[cursor - 1].m !== 1) { coachMessage = "資料有缺棒，等待連續完成的 K 棒。"; return; }
   const previous = bars[cursor - 2], latest = bars[cursor - 1];
   const up = previous.c > previous.o && latest.c > latest.o;
   const down = previous.c < previous.o && latest.c < latest.o;
