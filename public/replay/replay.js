@@ -67,6 +67,7 @@ const sim = ExamSim.create({ inst: instrument, maxLoss: dailyLimit, comm: { NQ: 
 let cursor = 0;
 let ended = false;
 let started = false;
+let decisionPoints = [];
 let coachMessage = "等候兩根已完成 K 棒，觀察是否同方向收盤。";
 sim.tick(bars[0].o, bars[0].m, true);
 function draw() {
@@ -129,6 +130,7 @@ function placePracticeOrder(side) {
     notice.textContent = "委託價格必須為正數且符合 0.25 tick。";
     return;
   }
+  decisionPoints.push({cursor,time:sim.S.t,state:JSON.parse(JSON.stringify(sim.S)),rule:{...rule}});
   started = true;
   const result = sim.place(side, type, 1, price, rule.tp, rule.sl);
   notice.textContent = result.ok ? (result.filled ? "已成交 1 口 " : "已掛出 1 口 ") + instrument + "，附帶 TP／SL。" : result.why;
@@ -165,6 +167,7 @@ function finish() {
     entry.textContent = "第 " + (item.cursor + 1) + " 根 · " + item.meta.provider + "／" + item.meta.model + " · " + item.decision.action + " · " + item.decision.reason;
     aiReview.append(entry);
   }
+  addDecisionRetries();
   const list = document.querySelector("#trades"); list.replaceChildren();
   for (const trade of sim.S.closed) { const item = document.createElement("li"); item.textContent = "進場 " + trade.entry + " → 出場 " + trade.exit + " · " + trade.why + " · 淨損益 $" + (trade.pnl - trade.comm).toFixed(2); list.append(item); }
   draw();
@@ -185,7 +188,7 @@ attemptNotice.textContent = attempt > 1 ? "重練第 " + attempt + " 次 · 已�
 document.querySelector("#scenarioTitle").after(attemptNotice);
 function persistPractice() {
   try {
-    localStorage.setItem(archive, JSON.stringify({version:1,cursor,ended,rule,started,aiDecisions,state:sim.S,reflection:document.querySelector("#reflection").value}));
+    localStorage.setItem(archive, JSON.stringify({version:1,cursor,ended,rule,started,aiDecisions,decisionPoints,state:sim.S,reflection:document.querySelector("#reflection").value}));
   } catch {
     document.querySelector("#saved").textContent = "無法保存進度，請先複製反思內容。";
   }
@@ -210,6 +213,7 @@ try {
     if (saved.rule) rule = validateRule(saved.rule);
     started = saved.started ?? true;
     aiDecisions = Array.isArray(saved.aiDecisions) ? saved.aiDecisions : [];
+    decisionPoints = Array.isArray(saved.decisionPoints) ? saved.decisionPoints : [];
     cursor = saved.cursor;
     Object.assign(sim.S, saved.state);
     ended = false;
@@ -414,3 +418,30 @@ exportSession.onclick = () => {
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 document.querySelector("#review").append(exportSession);
+
+function addDecisionRetries() {
+  const list = document.querySelector("#decisionRetries");
+  list.replaceChildren();
+  for (const [index, point] of decisionPoints.entries()) {
+    const button = document.createElement("button");
+    button.textContent = "從第 " + (point.cursor + 1) + " 根進場前重練";
+    button.onclick = () => {
+      if (!confirm("這會建立已看過結果的重練，恢復此決策前的帳本。繼續？")) return;
+      const next = {
+        version:1,cursor:point.cursor,ended:false,rule:point.rule,started:true,
+        aiDecisions:aiDecisions.filter(item=>item.cursor < point.cursor),
+        decisionPoints:decisionPoints.slice(0,index),
+        state:point.state,reflection:document.querySelector("#reflection").value
+      };
+      try {
+        localStorage.setItem(archive,JSON.stringify(next));
+        localStorage.setItem(attemptsKey,String(attempt+1));
+        location.reload();
+      } catch {
+        document.querySelector("#saved").textContent = "無法保存重練進度，請先匯出本局紀錄。";
+      }
+    };
+    list.append(button);
+  }
+}
+
