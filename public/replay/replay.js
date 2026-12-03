@@ -1,6 +1,20 @@
+const scenarios = {
+  opening: { title: "開盤追價練習", question: "進場當下還能接受原定止損嗎？", price: i => 20000 + Math.sin(i * 0.35) * 8 + i * 0.15 },
+  range: { title: "區間假突破練習", question: "進場前少了哪一項確認條件？", price: i => 20000 + Math.sin(i * 0.4) * 5 + (i >= 20 && i < 25 ? (i - 19) * 2 : 0) },
+  daily: { title: "日損停手練習", question: "哪一次新增曝險超出了你的計畫？", price: i => 20000 - i * 0.8 + Math.sin(i * 0.8) * 3 }
+};
+const requestedScenario = new URLSearchParams(location.search).get("scenario");
+const scenarioId = Object.hasOwn(scenarios, requestedScenario) ? requestedScenario : "opening";
+const scenario = scenarios[scenarioId];
+document.querySelector("#scenarioTitle").textContent = scenario.title;
+document.querySelector("#scenarioQuestion").textContent = scenario.question;
+document.querySelector("#scenario").value = scenarioId;
+document.querySelector("#scenario").onchange = event => {
+  location.href = "/replay/?scenario=" + encodeURIComponent(event.target.value);
+};
 const bars = Array.from({ length: 60 }, (_, i) => {
-  const open = 20000 + Math.round((Math.sin(i * 0.35) * 8 + i * 0.15) * 4) / 4;
-  const close = 20000 + Math.round((Math.sin((i + 1) * 0.35) * 8 + (i + 1) * 0.15) * 4) / 4;
+  const open = Math.round(scenario.price(i) * 4) / 4;
+  const close = Math.round(scenario.price(i + 1) * 4) / 4;
   return { m: 570 + i, o: open, h: Math.max(open, close) + 1.5, l: Math.min(open, close) - 1.5, c: close };
 });
 const sim = ExamSim.create({ inst: "MNQ", maxLoss: 100, comm: { NQ: 2.25, MNQ: 0.75 } });
@@ -46,7 +60,7 @@ document.querySelector("#save").onclick = () => {
   catch { document.querySelector("#saved").textContent = "儲存失敗，請先複製反思內容"; }
 };
 draw();
-const archive = "goodTrader.practice.v1";
+const archive = scenarioId === "opening" ? "goodTrader.practice.v1" : "goodTrader.practice.v1." + scenarioId;
 function persistPractice() {
   try {
     localStorage.setItem(archive, JSON.stringify({version:1,cursor,ended,state:sim.S,reflection:document.querySelector("#reflection").value}));
