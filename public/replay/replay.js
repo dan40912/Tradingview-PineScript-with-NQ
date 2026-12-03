@@ -20,6 +20,9 @@ if (requestedScenario === "import") {
   document.querySelector(".eyebrow").textContent = "使用者自帶行情 · 虛擬資金";
 }
 const instrument = imported?.symbol || "MNQ";
+const exchangeTime = new Intl.DateTimeFormat("zh-TW",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZoneName:"short"});
+const marketTime = minute => exchangeTime.format(new Date(minute * 60000)) + " / " + new Date(minute * 60000).toISOString();
+
 const scenarioId = Object.hasOwn(scenarios, requestedScenario) ? requestedScenario : "opening";
 const scenario = scenarios[scenarioId];
 const requestedMode = new URLSearchParams(location.search).get("mode");
@@ -92,7 +95,7 @@ function draw() {
     ctx.fillRect((i + 1) * width - 4, Math.min(y(bar.o), y(bar.c)), 8, Math.max(2, Math.abs(y(bar.c) - y(bar.o))));
   }
   ctx.fillStyle = "#182e45"; ctx.fillText("當根開盤 " + bars[cursor].o.toFixed(2), 15, 20);
-  document.querySelector("#state").textContent = (imported ? new Date(bars[cursor].m * 60000).toISOString() + " · " : "") + "第 " + (cursor + 1) + " 根 · 部位 " + sim.S.pos.qty + " · 淨損益 $" + sim.dayPnl().toFixed(2) + (sim.S.locked ? " · 已觸及日損上限" : "");
+  document.querySelector("#state").textContent = (imported ? marketTime(bars[cursor].m) + " · " : "") + "第 " + (cursor + 1) + " 根 · 部位 " + sim.S.pos.qty + " · 淨損益 $" + sim.dayPnl().toFixed(2) + (sim.S.locked ? " · 已觸及日損上限" : "");
   for (const id of ["advance", "buy", "sell", "flat", "finish"]) document.getElementById(id).disabled = ended || aiPending || (sim.S.locked && id !== "finish");
 }
 document.querySelector("#advance").onclick = () => {
@@ -241,7 +244,7 @@ function showReviewMinute(minute) {
     else context.lineTo(x, y(bar.c));
   });
   context.stroke();
-  reviewStatus.textContent = "結算後回看 · 第 " + (index + 1) + " 根 · " + (imported ? new Date(bars[index].m * 60000).toISOString() + " · " : "") + "收盤 " + bars[index].c;
+  reviewStatus.textContent = "結算後回看 · 第 " + (index + 1) + " 根 · " + (imported ? marketTime(bars[index].m) + " · " : "") + "收盤 " + bars[index].c;
 }
 function addReviewLinks() {
   document.querySelectorAll("#trades li").forEach((item, index) => {

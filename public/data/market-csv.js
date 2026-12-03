@@ -21,6 +21,13 @@ export function parseMarketCSV(text, mapping = {}) {
     if (values.length !== headers.length) throw Error("第 " + (index + 2) + " 列欄位數量不符。");
     const row = Object.fromEntries(headers.map((key, i) => [key, values[i]]));
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00(?:\.000)?(?:Z|[+-]\d{2}:\d{2})$/.test(row.timestamp)) throw Error("第 " + (index + 2) + " 列時間必須含時區，並對齊分鐘。");
+    const dateParts = row.timestamp.slice(0, 19).split(/[-T:]/).map(Number);
+    const [year,month,day,hour,minute,second] = dateParts;
+    const normalized = new Date(0);
+    normalized.setUTCFullYear(year,month-1,day);
+    normalized.setUTCHours(hour,minute,second,0);
+    if (normalized.getUTCFullYear() !== year || normalized.getUTCMonth() !== month-1 ||
+        normalized.getUTCDate() !== day || hour > 23 || minute > 59) throw Error("第 " + (index + 2) + " 列日期無效。");
     const timestamp = Date.parse(row.timestamp);
     if (!Number.isFinite(timestamp)) throw Error("時間無效。");
     const bar = { timestamp, symbol: row.symbol };

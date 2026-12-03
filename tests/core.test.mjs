@@ -66,3 +66,10 @@ test("AI strips unknown bar metadata and records actual provider model",async()=
   assert.equal(out.meta.model,"actual-provider-model");
   assert.ok(out.meta.configuredModel);
 });
+
+test("CSV rejects calendar rollover and accepts valid leap dates",()=>{
+  const make=date=>[header,...rows.map(row=>row.replace("2026-01-02",date))].join(String.fromCharCode(10));
+  assert.throws(()=>parseMarketCSV(make("2026-02-30")),/日期無效/);
+  assert.throws(()=>parseMarketCSV(make("2025-02-29")),/日期無效/);
+  assert.equal(parseMarketCSV(make("2024-02-29")).bars.length,2);
+});
