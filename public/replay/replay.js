@@ -6,11 +6,18 @@ const scenarios = {
 const requestedScenario = new URLSearchParams(location.search).get("scenario");
 const scenarioId = Object.hasOwn(scenarios, requestedScenario) ? requestedScenario : "opening";
 const scenario = scenarios[scenarioId];
+const mode = new URLSearchParams(location.search).get("mode") === "teach" ? "teach" : "exam";
+document.querySelector("#mode").value = mode;
+document.querySelector("#mode").onchange = event => {
+  location.href = "/replay/?scenario=" + scenarioId + "&mode=" + event.target.value;
+};
+const teaching = mode === "teach";
+
 document.querySelector("#scenarioTitle").textContent = scenario.title;
 document.querySelector("#scenarioQuestion").textContent = scenario.question;
 document.querySelector("#scenario").value = scenarioId;
 document.querySelector("#scenario").onchange = event => {
-  location.href = "/replay/?scenario=" + encodeURIComponent(event.target.value);
+  location.href = "/replay/?scenario=" + encodeURIComponent(event.target.value) + "&mode=" + mode;
 };
 const bars = Array.from({ length: 60 }, (_, i) => {
   const open = Math.round(scenario.price(i) * 4) / 4;
@@ -20,8 +27,14 @@ const bars = Array.from({ length: 60 }, (_, i) => {
 const sim = ExamSim.create({ inst: "MNQ", maxLoss: 100, comm: { NQ: 2.25, MNQ: 0.75 } });
 let cursor = 0;
 let ended = false;
+let coachMessage = "等候兩根已完成 K 棒，觀察是否同方向收盤。";
 sim.tick(bars[0].o, bars[0].m, true);
 function draw() {
+  document.querySelector("#coach").hidden = !teaching;
+  document.querySelector("#coach").textContent = coachMessage;
+  document.querySelector("#buy").hidden = teaching;
+  document.querySelector("#sell").hidden = teaching;
+  document.querySelector("#flat").hidden = teaching;
   const canvas = document.querySelector("#chart"), ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const visible = bars.slice(0, cursor);
@@ -41,6 +54,7 @@ function draw() {
 document.querySelector("#advance").onclick = () => {
   for (const point of ExamSim.barPath(bars[cursor], 30).slice(1)) sim.tick(point.p, bars[cursor].m + point.f * 0.999, false);
   if (cursor < bars.length - 1) { cursor++; sim.tick(bars[cursor].o, bars[cursor].m, true); } else finish();
+  if (teaching && !ended) coachStep();
   draw();
 };
 function placePracticeOrder(side) {
@@ -71,7 +85,7 @@ function finish() {
   if (ended) return;
   sim.flatten("練習結算"); sim.cancelAll(); ended = true;
   document.querySelector("#review").hidden = false;
-  document.querySelector("#summary").textContent = sim.S.closed.length + " 筆平倉 · 淨損益 $" + sim.dayPnl().toFixed(2) + " · 初始停損為 10 點";
+  document.querySelector("#summary").textContent = (teaching ? "規則教學示範 · " : "手動練習 · ") + sim.S.closed.length + " 筆平倉 · 淨損益 $" + sim.dayPnl().toFixed(2) + " · 初始停損為 10 點";
   const list = document.querySelector("#trades"); list.replaceChildren();
   for (const trade of sim.S.closed) { const item = document.createElement("li"); item.textContent = "進場 " + trade.entry + " → 出場 " + trade.exit + " · " + trade.why + " · 淨損益 $" + (trade.pnl - trade.comm).toFixed(2); list.append(item); }
   draw();
@@ -82,7 +96,8 @@ document.querySelector("#save").onclick = () => {
   catch { document.querySelector("#saved").textContent = "儲存失敗，請先複製反思內容"; }
 };
 draw();
-const archive = scenarioId === "opening" ? "goodTrader.practice.v1" : "goodTrader.practice.v1." + scenarioId;
+const baseArchive = scenarioId === "opening" ? "goodTrader.practice.v1" : "goodTrader.practice.v1." + scenarioId;
+const archive = baseArchive + (teaching ? ".teach" : "");
 function persistPractice() {
   try {
     localStorage.setItem(archive, JSON.stringify({version:1,cursor,ended,state:sim.S,reflection:document.querySelector("#reflection").value}));
@@ -156,3 +171,17 @@ function addReviewLinks() {
 document.querySelector("#finish").addEventListener("click", addReviewLinks);
 document.querySelector("#advance").addEventListener("click", () => { if (ended) addReviewLinks(); });
 if (ended) addReviewLinks();
+
+function coachStep() {
+  if (sim.S.locked) { coachMessage = "日損已觸發，停止新增部位。"; return; }
+  if (sim.S.pos.qty) { coachMessage = "已有部位，依固定 TP／SL 等待出場。"; return; }
+  if (cursor < 2) return;
+  const previous = bars[cursor - 2], latest = bars[cursor - 1];
+  const up = previous.c > previous.o && latest.c > latest.o;
+  const down = previous.c < previous.o && latest.c < latest.o;
+  if (!up && !down) { coachMessage = "兩根完成 K 棒方向不一致，觀望。"; return; }
+  placePracticeOrder(up ? 1 : -1);
+  coachMessage = sim.S.pos.qty
+    ? "兩根已完成 K 棒同方向，在當根開盤模擬進場，固定 10 點止損與止盈。此為合成情境教學規則。"
+    : document.querySelector("#orderNotice").textContent;
+}
