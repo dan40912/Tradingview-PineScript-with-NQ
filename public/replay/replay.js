@@ -290,3 +290,26 @@ document.querySelector("#importRule").onchange = async event => {
     status.textContent = "策略已載入，開始後將固定本局參數。";
   } catch(error) { status.textContent = error.message; }
 };
+
+function fillRuleEditor() {
+  document.querySelector("#ruleCount").value = rule.count;
+  document.querySelector("#ruleTp").value = rule.tp;
+  document.querySelector("#ruleSl").value = rule.sl;
+}
+fillRuleEditor();
+document.querySelector("#applyRule").onclick = () => {
+  const status = document.querySelector("#ruleStatus");
+  if (started || ended) { status.textContent = "本局已開始，請重新練習後再設定策略。"; return; }
+  try {
+    const nextRule = validateRule({ ...rule, count:Number(document.querySelector("#ruleCount").value), tp:Number(document.querySelector("#ruleTp").value), sl:Number(document.querySelector("#ruleSl").value) });
+    localStorage.setItem(strategyKey, JSON.stringify(nextRule));
+    rule = nextRule;
+    persistPractice(); draw();
+    status.textContent = "已套用本局策略。";
+  } catch(error) { status.textContent = error.message; }
+};
+document.querySelector("#importRule").addEventListener("change", () => {
+  // 匯入為非同步，成功後以摘要所屬的 rule 更新表單。
+  const observer = new MutationObserver(() => { fillRuleEditor(); observer.disconnect(); });
+  observer.observe(document.querySelector("#ruleStatus"), { childList:true });
+});
