@@ -1,7 +1,7 @@
 import http from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { decide, model, effort, promptVersion } from "../server/decide.mjs";
+import { decide, model, effort, promptVersion, provider } from "../server/decide.mjs";
 
 const root = path.resolve(import.meta.dirname, "../public");
 const port = Number(process.env.PORT || 8770);
@@ -19,7 +19,7 @@ const server = http.createServer(async (req, res) => {
     if (!["127.0.0.1:" + actualPort, "localhost:" + actualPort].includes(host)) return json(res,403,{error:"只接受本機連線。"});
     const url = new URL(req.url, "http://" + host);
     if (url.pathname === "/api/ai/health") {
-      return json(res,200,{provider:mock?"mock":"codex-cli",model:mock?"mock":model,effort,promptVersion,ready:true,busy:pending});
+      return json(res,200,{provider:mock?"mock":provider,model:mock?"mock":model,effort,promptVersion,ready:true,busy:pending});
     }
     if (url.pathname === "/api/ai/decide" && req.method === "POST") {
       if ((req.headers.origin && req.headers.origin !== "http://" + host) || req.headers["content-type"]?.split(";")[0] !== "application/json") return json(res,403,{error:"請從本機工作台送出 JSON。"});
