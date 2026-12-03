@@ -86,3 +86,14 @@ test("Ollama requests local structured output and rejects unfinished responses",
   assert.equal(result.raw.action,"wait");
   await assert.rejects(()=>runOllama("test",{}, {model:"local"},async()=>({ok:true,json:async()=>({done:false})})),/未完成/);
 });
+
+test("Trade statistics use net profit and all closed trades as denominator",async()=>{
+  await import("../public/replay/stats.js");
+  const {summarize}=globalThis.GoodTraderStats;
+  const stats=summarize([{pnl:10,comm:1},{pnl:1,comm:2},{pnl:2,comm:2}]);
+  assert.deepEqual([stats.wins,stats.losses,stats.breakeven],[1,1,1]);
+  assert.equal(stats.winRate,1/3);
+  assert.equal(stats.total,8);
+  assert.equal(summarize([]).winRate,null);
+  assert.throws(()=>summarize([{pnl:1,comm:-1}]),/無效/);
+});

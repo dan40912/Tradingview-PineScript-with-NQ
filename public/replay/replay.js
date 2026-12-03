@@ -145,6 +145,10 @@ function finish() {
   sim.flatten("練習結算"); sim.cancelAll(); ended = true;
   document.querySelector("#review").hidden = false;
   document.querySelector("#summary").textContent = (aiMode ? "全 AI 示範 · " : teaching ? "規則教學示範 · " : "手動練習 · ") + sim.S.closed.length + " 筆平倉 · 淨損益 $" + sim.dayPnl().toFixed(2) + " · 初始停損依本局策略設定";
+  const stats = GoodTraderStats.summarize(sim.S.closed);
+  document.querySelector("#statistics").textContent = stats.trades
+    ? stats.wins + " 勝 / " + stats.losses + " 負 / " + stats.breakeven + " 打平 · 勝率 " + (stats.winRate * 100).toFixed(1) + "% · 扣費後每筆 $" + stats.avgNet.toFixed(2)
+    : "資料不足：本局沒有平倉交易。";
   const assessment = document.querySelector("#assessment");
   assessment.replaceChildren();
   const fills = sim.S.fills;
@@ -411,7 +415,7 @@ exportSession.onclick = () => {
     type:"good-trader-session",version:1,scenario:scenarioId,attempt,repeat:attempt > 1,
     source:imported ? {type:"user-file",datasetId:imported.id} : {type:"synthetic",version:1},
     mode,rule,cursor,ended,aiDecisions,
-    closed:sim.S.closed,reflection:document.querySelector("#reflection").value
+    closed:sim.S.closed,statistics:GoodTraderStats.summarize(sim.S.closed),reflection:document.querySelector("#reflection").value
   };
   const url=URL.createObjectURL(new Blob([JSON.stringify(record,null,2)],{type:"application/json"}));
   const link=document.createElement("a"); link.href=url;link.download="good-trader-session.json";link.click();
