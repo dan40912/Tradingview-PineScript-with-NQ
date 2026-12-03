@@ -5,4 +5,14 @@ async function walk(dir){let files=[];for(const item of await fs.readdir(dir,{wi
 const files=(await walk(root)).sort();
 const allowed=['index.html','style.css','home.js','plan/index.html','plan/plan.js','replay/index.html','replay/replay.js','replay/sim.js','data/market-csv.js','data/index.html','data/import.js','settings/index.html','settings/settings.js','help/index.html',...['master-policy','safety','authorization','market-scan','risk-manager','tp-sl','position-manager','execution','heartbeat-reporter'].map(id=>'assets/agents/'+id+'-agent.png')].sort();
 if(JSON.stringify(files)!==JSON.stringify(allowed))throw Error('Public allowlist mismatch');
-console.log('Public allowlist verified: '+files.length+' files');
+for (const name of files) {
+  const full = path.join(root, name);
+  const stat = await fs.stat(full);
+  if (stat.size > 2 * 1024 * 1024) throw Error("Public file exceeds reviewed size: " + name);
+  if (/\.(csv|gz|zip|sqlite|db)$/i.test(name)) throw Error("Unapproved public data: " + name);
+  if (!/\.(html|js|css)$/i.test(name)) continue;
+  const content = await fs.readFile(full, "utf8");
+  if (/sk-[A-Za-z0-9_-]{20,}|BEGIN (?:RSA |EC )?PRIVATE KEY/.test(content)) throw Error("Possible credential: " + name);
+  if (/(?:src|href)=["'][^"']*(?:server\/|\.env|days\.json)/i.test(content)) throw Error("Unapproved resource link: " + name);
+}
+console.log('Public allowlist and content checks verified: '+files.length+' files');
