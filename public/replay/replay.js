@@ -90,6 +90,7 @@ function draw() {
   document.querySelector("#ruleSummary").textContent = rule.name + " · 連續 " + rule.count + " 根確認 · TP " + rule.tp + "／SL " + rule.sl + " 點";
   document.querySelector("#ruleSummary").closest("details").hidden = !!legacyCoach;
   if (legacyCoach) document.querySelector("#instrumentInfo").textContent = "原型教學—"+legacyCoach.rule.name+" · 固定 1 口 "+instrument+" · 日損上限 $"+dailyLimit+" · TP／SL 依原規則，進場前另檢查含費風險。";
+  if (aiMode) document.querySelector("#instrumentInfo").textContent = "AI 提出 TP／SL，程式驗證 · 固定 1 口 · SL ≤160 點、TP ≤320 點、TP／SL ≥0.35 · 日損 $"+dailyLimit+" · 最多兩筆，虧損後停止新增交易。"+(sim.S.pos.qty?" 持倉 TP "+sim.S.pos.tp+"／SL "+sim.S.pos.sl:"");
   for (const id of ["scenario","mode","applyRule","importRule"]) document.getElementById(id).disabled = aiPending;
   for (const id of ["coachStrategy","dailyRisk","applyRisk"]) document.getElementById(id).disabled = started || ended || aiPending;
   document.querySelector("#ticket").hidden = teaching || aiMode;
@@ -141,7 +142,7 @@ document.querySelector("#advance").onclick = () => {
   if (aiMode && !ended) requestAI();
   draw();
 };
-function placePracticeOrder(side) {
+function placePracticeOrder(side, exits = null) {
   const notice = document.querySelector("#orderNotice");
   if (ended || sim.S.locked) {
     notice.textContent = "這一場已停止新增交易。";
@@ -151,8 +152,15 @@ function placePracticeOrder(side) {
     notice.textContent = "每次最多持有 1 口，請先平倉並取消委託。";
     return;
   }
-  const plannedRisk = rule.sl * (instrument === "NQ" ? 20 : 2) + (instrument === "NQ" ? 2.25 : 0.75) * 2;
+  const tp = aiMode ? exits?.tpPoints : rule.tp;
+  const sl = aiMode ? exits?.slPoints : rule.sl;
   const remainingRisk = Math.max(0, dailyLimit + Math.min(0, sim.dayPnl()));
+  if (aiMode) {
+    const check=GoodTraderAIRisk.validate(exits,instrument,remainingRisk);
+    if(!check.ok){notice.textContent=check.reason;return;}
+    if(sim.S.closed.length>=2 || sim.S.closed.some(t=>t.pnl-t.comm<0)){notice.textContent="AI 已達兩筆上限或虧損停手條件。";return;}
+  }
+  const plannedRisk = sl * (instrument === "NQ" ? 20 : 2) + (instrument === "NQ" ? 2.25 : 0.75) * 2;
   if (plannedRisk > remainingRisk) {
     notice.textContent = "止損含手續費需要 $" + plannedRisk.toFixed(2) + "，剩餘日損額度 $" + remainingRisk.toFixed(2) + "，本次觀望。";
     return;
@@ -165,9 +173,10 @@ function placePracticeOrder(side) {
   }
   decisionPoints.push({cursor,time:sim.S.t,state:JSON.parse(JSON.stringify(sim.S)),rule:{...rule}});
   started = true;
-  const result = sim.place(side, type, 1, price, rule.tp, rule.sl);
+  const result = sim.place(side, type, 1, price, tp, sl);
   notice.textContent = result.ok ? (result.filled ? "已成交 1 口 " : "已掛出 1 口 ") + instrument + "，附帶 TP／SL。" : result.why;
   draw();
+  return result;
 }
 for (const [id, side] of [["buy", 1], ["sell", -1]]) {
   document.getElementById(id).onclick = () => placePracticeOrder(side);
@@ -432,6 +441,7 @@ retryAI.hidden = !aiMode;
 retryAI.onclick = () => requestAI();
 async function requestAI() {
   if (!aiMode || aiPending || aiAbandoned || ended || sim.S.locked || sim.S.pos.qty || sim.S.orders.length) return;
+  if(sim.S.closed.length>=2 || sim.S.closed.some(t=>t.pnl-t.comm<0)){coachMessage="AI 已達兩筆上限或虧損停手條件，停止新增交易。";draw();return;}
   const completedFive = GoodTraderTimeframe.completedFiveMinuteBars(bars, cursor);
   if (cursor < 1 || bars[cursor].m % 5 !== 0 || bars[cursor - 1].m !== bars[cursor].m - 1 || completedFive.at(-1)?.m !== bars[cursor].m - 5) {
     coachMessage = "AI 每根完整 5 分 K 收盤判斷；尚未到判斷時點，或最新區段有缺棒。"; draw(); return;
@@ -458,9 +468,14 @@ async function requestAI() {
     if (ended || aiAbandoned || at !== cursor) return;
     const decision = result.decision;
     if (!decision || !["wait","long","short"].includes(decision.action) || !Number.isInteger(decision.confidence) || decision.confidence < 0 || decision.confidence > 100 || typeof decision.reason !== "string") throw Error("AI 回應無效。");
-    aiDecisions.push({id:decisionId,sessionId,cursor:at,intervalMinutes:5,strategy:{...rule},decision,meta:result.meta,retryable:!!result.retryable});
+    const entry={id:decisionId,sessionId,cursor:at,intervalMinutes:5,strategy:{...rule},decision,proposal:result.proposal,meta:result.meta,retryable:!!result.retryable};
+    aiDecisions.push(entry);
     coachMessage = result.meta.provider + " · " + result.meta.model + " · " + decision.reason;
-    if (!result.retryable && decision.action !== "wait") placePracticeOrder(decision.action === "long" ? 1 : -1);
+    if (!result.retryable && decision.action !== "wait") {
+      const order=placePracticeOrder(decision.action === "long" ? 1 : -1,decision);
+      entry.execution={placed:!!order?.ok,reason:document.querySelector("#orderNotice").textContent};
+      coachMessage+=" · TP "+decision.tpPoints+"／SL "+decision.slPoints+" · "+entry.execution.reason;
+    }
   } catch(error) {
     aiDecisions.push({id:decisionId,sessionId,cursor:at,intervalMinutes:5,strategy:{...rule},decision:{action:"wait",confidence:0,reason:"連線未完成。"},meta:{provider:"unavailable",model:"unavailable"},retryable:true});
     coachMessage = "AI 未完成，可在本根重試：" + error.message;

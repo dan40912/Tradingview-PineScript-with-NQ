@@ -20,8 +20,10 @@ export async function compareScenario(id, aiRunner) {
       for (const point of ExamSim.barPath(bars[cursor-1],30).slice(1)) sim.tick(point.p,bars[cursor-1].m+point.f*0.999,false);
       sim.tick(bars[cursor].o,bars[cursor].m,true);
       if (sim.S.locked || sim.S.pos.qty || sim.S.orders.length) continue;
+      if(mode==="ai" && (sim.S.closed.length>=2 || sim.S.closed.some(t=>t.pnl-t.comm<0))) continue;
       const remainingRisk=Math.max(0,100+Math.min(0,sim.dayPnl()));
       let side=0;
+      let tp=10,sl=10;
       if (mode==="teach" && cursor>=2) {
         const prior=bars.slice(cursor-2,cursor);
         side=prior.every(b=>b.c>b.o)?1:prior.every(b=>b.c<b.o)?-1:0;
@@ -33,8 +35,9 @@ export async function compareScenario(id, aiRunner) {
         result.meta.provider="injected-test-runner";
         decisions.push({cursor,...result});
         side=result.decision.action==="long"?1:result.decision.action==="short"?-1:0;
+        if(side){tp=result.decision.tpPoints;sl=result.decision.slPoints;}
       }
-      if (side && remainingRisk>=21.5) sim.place(side,"MKT",1,null,10,10);
+      if (side && remainingRisk>=sl*2+1.5) sim.place(side,"MKT",1,null,tp,sl);
     }
     for (const point of ExamSim.barPath(bars.at(-1),30).slice(1)) sim.tick(point.p,bars.at(-1).m+point.f*0.999,false);
     sim.flatten("練習結算");sim.cancelAll();
