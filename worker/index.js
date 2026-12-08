@@ -1,5 +1,5 @@
 import { initialState, newRound, advance, mutate, view, replay } from './core.js';
-import {historyCatalog,historyDataset} from './history.js';
+import {choosePracticeDay,historyDataset} from './history.js';
 import { assets } from './assets.generated.js';
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers});
@@ -36,8 +36,13 @@ export default {async fetch(request,env){
       if(!env.DB||!env.MARKET_SEED_SECRET)return json({error:'服務尚未設定完成'},503);
       const db=env.DB.withSession?env.DB.withSession('first-primary'):env.DB;
       const id=request.headers.get('oai-authenticated-user-id');
-      if(url.pathname==='/api/history/catalog'&&request.method==='GET')return json(historyCatalog());
-      if(url.pathname==='/api/history/day'&&request.method==='GET'){const day=await historyDataset(url.searchParams.get('date'));return day?json(day):json({error:'找不到歷史交易日'},404);}
+      if(url.pathname==='/api/history/practice'&&request.method==='GET'){
+        const scenario=url.searchParams.get('scenario'),requestedStart=url.searchParams.get('start');
+        const start=['default','early','open'].includes(requestedStart)?requestedStart:'default';
+        const exclusions=(url.searchParams.get('exclude')||'').slice(0,1320).split(',');
+        const date=choosePracticeDay(scenario,exclusions);
+        return json(await historyDataset(date,start));
+      }
       if(url.pathname==='/api/health'){await db.prepare('SELECT 1').first();return json({ok:true,storage:'D1',refreshMs:1000});}
       if(request.method==='POST'){
         if(request.headers.get('Origin')!==url.origin||request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return json({error:'請從本站送出 JSON 操作'},403);

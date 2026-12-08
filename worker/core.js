@@ -1,5 +1,5 @@
 import '../public/replay/sim.js';
-import {historicalDays,decodeDay} from './history.js';
+import {historicalDays,decodeDay,priceLevels} from './history.js';
 import '../public/replay/ai-traders.js';
 import '../public/replay/ai-risk.js';
 import { createEngine, completeBar, order } from '../contest/server/engine.mjs';
@@ -19,9 +19,9 @@ export async function newRound(secret,now){
   const bytes=new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(id)));
   const index=new DataView(bytes.buffer).getUint32(0,true)%historicalDays.length;
   const day=historicalDays[index];
-  const bars=decodeDay(day).slice(0,RULES.bars);
+  const bars=decodeDay(day).slice(day.bars.findIndex(b=>b[0]>=570)).slice(0,RULES.bars);
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(bars))))).map(b=>b.toString(16).padStart(2,'0')).join('');
-  return{id,startsAt:nextStart(now),status:'scheduled',bar:0,bars,marketHash:hash,market:{type:'historical',version:'original-nq-rth-v1',tradingDate:day.td,contract:day.contract,source:day.src,underlyingSymbol:'NQ'},entries:{}};
+  return{id,levels:priceLevels(day),startsAt:nextStart(now),status:'scheduled',bar:0,bars,marketHash:hash,market:{type:'historical',version:'original-nq-rth-v1',tradingDate:day.td,contract:day.contract,source:day.src,underlyingSymbol:'NQ'},entries:{}};
 }
 function restore(entry){const sim=createEngine(entry.instrument);Object.assign(sim.S,entry.sim);entry.sim=sim.S;return sim;}
 export function advance(state,now){
@@ -102,9 +102,12 @@ export function board(state){
 }
 export function view(state,id){
   const r=state.round,user=state.users[id];
-  return{serverTime:Date.now(),rules:RULES,lanes:LANES,me:id?{nickname:user?.nickname||null}:null,leaderboard:board(state),round:r?{id:r.id,status:r.status,startsAt:r.startsAt,market:r.market||{type:'synthetic'},bar:r.bar,total:RULES.bars,bars:r.bars.slice(0,r.bar),open:r.status==='finished'?null:r.bars[r.bar].o}:null,accounts:id?Object.values(state.accounts).filter(a=>a.userId===id).map(a=>{
+  const masked=r?.market?.type==='historical'&&r.status!=='finished';
+  const shift=masked?r.bars[0].m-Date.UTC(2000,0,3,14,30)/60000:0;
+  const completed=r?.bars.slice(0,r.bar).map(bar=>({...bar,m:bar.m-shift}));
+  return{serverTime:Date.now(),rules:RULES,lanes:LANES,me:id?{nickname:user?.nickname||null}:null,leaderboard:board(state),round:r?{id:r.id,status:r.status,startsAt:r.startsAt,market:masked?{type:'historical'}:r.market||{type:'synthetic'},levels:r.levels,bar:r.bar,total:RULES.bars,bars:completed,open:r.status==='live'?r.bars[r.bar].o:null}:null,accounts:id?Object.values(state.accounts).filter(a=>a.userId===id).map(a=>{
     const e=r?.entries[a.id];
-    return{id:a.id,lane:a.lane,blownAt:a.blownAt,profit:a.profit,tradingDays:a.tradingDays,...(e?{instrument:e.instrument,position:e.sim.pos,orders:e.sim.orders,fills:e.sim.fills,dayPnl:restore(e).dayPnl(),decisions:e.decisions}:{} )};
+    return{id:a.id,lane:a.lane,blownAt:a.blownAt,profit:a.profit,tradingDays:a.tradingDays,...(e?{instrument:e.instrument,position:{...e.sim.pos,t:Number.isFinite(e.sim.pos.t)?e.sim.pos.t-shift:e.sim.pos.t},orders:e.sim.orders.map(order=>({...order,t:Number.isFinite(order.t)?order.t-shift:order.t})),fills:e.sim.fills.map(fill=>({...fill,t:fill.t-shift})),dayPnl:restore(e).dayPnl(),decisions:e.decisions}:{} )};
   }):[]};
 }
 export function replay(state){

@@ -8,12 +8,12 @@
 <header><a class="brand" href="/">GOOD TRADER<span>交易練習室</span></a><nav aria-label="主要導覽"><a href="/contest/">線上比賽與即時天梯</a><a href="/replay/" aria-current="page">回放練習</a><a href="/ladder/">全站天梯</a><a href="/plan/">交易計畫</a><a href="/results/">成績比較</a><a href="/data/">匯入行情</a><a href="/settings/">AI 設定</a><a href="/help/">說明</a></nav></header>
 <main class="desk-page">
 <p class="eyebrow">真實歷史行情回放 · 虛擬資金</p>
-<p id="historySource" role="status">正在載入歷史行情…</p>
-<div id="historyControls"><label>歷史交易日<select id="historyDay"></select></label><label>損益計算商品<select id="historyInstrument"><option value="NQ">NQ 原始行情與商品規格</option><option value="MNQ">NQ 歷史行情，依 MNQ 規格模擬</option></select></label></div>
+<p id="historySource" role="status">正在載入歷史行情…</p><p id="historyDetails"><a href="https://github.com/dan40912/Tradingview-PineScript-with-NQ/blob/main/data/README.md">行情來源與品質說明</a></p>
+<div id="historyControls"><label>美東開始時間<select id="historyStart"><option value="default">09:25</option><option value="early">07:00</option><option value="open">09:30</option></select></label><button id="newHistory" type="button">抽新交易日</button><label>損益計算商品<select id="historyInstrument"><option value="NQ">NQ 原始行情與商品規格</option><option value="MNQ">NQ 歷史行情，依 MNQ 規格模擬</option></select></label></div>
 <div class="desk-title">
   <div><h2 id="scenarioTitle">開盤追價練習</h2><p id="scenarioQuestion"></p></div>
   <p class="player-chip">玩家 <b id="playerName">未登記</b> <span id="playerLane"></span> <button id="changePlayer" type="button">更換玩家</button></p>
-  <label class="compact">練習情境<select id="scenario"><option value="history">真實 NQ 歷史回放</option><option value="opening">合成教學：開盤追價</option><option value="range">合成教學：區間假突破</option><option value="daily">合成教學：日損停手</option></select></label>
+  <label class="compact">練習情境<select id="scenario"><option value="history">隨機一天</option><option value="opening">開盤追價</option><option value="range">區間假突破</option><option value="daily">日損停手</option></select></label>
 </div>
 <dialog id="register" aria-labelledby="registerTitle">
   <form id="registerForm" method="dialog">
@@ -124,7 +124,7 @@
 <script src="/replay/timeframe.js"></script>
 <script src="/replay/strategy.js"></script>
 <script src="/replay/contracts.js"></script>
-<script src="/replay/scenarios.js"></script>
+
 <script src="/replay/legacy/value-coach.js"></script>
 <script src="/replay/legacy/rr-coach.js"></script>
 <script src="/replay/legacy/auto-coach.js"></script>

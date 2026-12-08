@@ -1,13 +1,11 @@
-const scenarios = {...GoodTraderScenarios};
+const scenarios = {
+  history:{title:"隨機一天",question:"逐根回放，檢查進場、出場與停手規則。"},
+  opening:{title:"開盤追價",question:"觀察開盤 30 分鐘波動較大的歷史交易日。"},
+  range:{title:"區間假突破",question:"觀察收盤離開盤較近、盤中有明顯振幅的歷史交易日。"},
+  daily:{title:"日損停手",question:"在開盤到收盤跌幅較大的歷史交易日練習停手紀律。"}
+};
 const requestedScenario = new URLSearchParams(location.search).get("scenario") || "history";
-let imported = null;
-if(requestedScenario === "history"){
-  imported=globalThis.GoodTraderHistorical;
-  if(!imported?.bars?.length)throw Error("缺少真實歷史行情，未改用合成資料。");
-  scenarios.history={title:imported.date+" · "+imported.contract+" 歷史回測",question:"使用真實歷史行情，檢查進場、出場與停手規則。"};
-  document.querySelector(".eyebrow").textContent="真實 NQ 歷史行情 · 虛擬資金";
-}
-else if(requestedScenario!=="import"){document.getElementById("historySource").textContent="合成教學情境，非真實歷史回測。";}
+let imported = globalThis.GoodTraderHistorical;
 if (requestedScenario === "import") {
   try {
     imported = JSON.parse(sessionStorage.getItem("goodTrader.import"));
@@ -24,11 +22,14 @@ if (requestedScenario === "import") {
 }
 const instrument = imported?.symbol || "MNQ";
 const exchangeTime = new Intl.DateTimeFormat("zh-TW",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZoneName:"short"});
-const marketTime = minute => exchangeTime.format(new Date(minute * 60000)) + " / " + new Date(minute * 60000).toISOString();
+const exchangeClock = new Intl.DateTimeFormat("en-GB",{timeZone:"America/New_York",hour:"2-digit",minute:"2-digit"});
+const marketTime = minute => datasetSource.type==="historical" && !ended
+  ? exchangeClock.format(new Date(minute*60000))+" ET"
+  : exchangeTime.format(new Date(minute*60000));
 
-const scenarioId = Object.hasOwn(scenarios, requestedScenario) ? requestedScenario : "opening";
+const scenarioId = Object.hasOwn(scenarios, requestedScenario) ? requestedScenario : "history";
 const scenario = scenarios[scenarioId];
-const datasetSource=imported && typeof imported.source==="object" ? imported.source : imported ? {type:"user-file",license:"user-supplied-unverified"} : {type:"synthetic",generator:scenarioId,version:1};
+const datasetSource=typeof imported.source==="object" ? imported.source : {type:"user-file",license:"user-supplied-unverified"};
 const requestedMode = new URLSearchParams(location.search).get("mode");
 const mode = ["teach","ai"].includes(requestedMode) ? requestedMode : "exam";
 const aiMode = mode === "ai";
@@ -92,7 +93,7 @@ document.querySelector("#scenario").value = scenarioId;
 document.querySelector("#scenario").onchange = event => {
   const url=new URL(location.href);url.searchParams.set("scenario",event.target.value);url.searchParams.set("mode",mode);location.href=url.href;
 };
-const bars = imported ? imported.bars.map(bar => ({ m: bar.timestamp / 60000, o: bar.open, h: bar.high, l: bar.low, c: bar.close, v:bar.volume })) : GoodTraderSyntheticBars(scenarioId);
+const bars = imported.bars.map(bar => ({ m: bar.timestamp / 60000, o: bar.open, h: bar.high, l: bar.low, c: bar.close, v:bar.volume }));
 const defaultDailyLimit = instrument === "NQ" ? 1000 : 100;
 const requestedRisk = Number(new URLSearchParams(location.search).get("risk"));
 const dailyLimit = Number.isFinite(requestedRisk) && requestedRisk>=1 && requestedRisk<=10000 ? requestedRisk : defaultDailyLimit;
@@ -157,7 +158,7 @@ function draw() {
   document.querySelector("#coach").hidden = !watchOnly;
   document.querySelector("#coach").textContent = coachMessage;
   drawPanel();
-  const visible = bars.slice(0, cursor);
+  const visible = bars.slice(0, ended ? cursor+1 : cursor);
   const table = document.querySelector("#visibleBars");
   table.replaceChildren();
   for (const [index, bar] of visible.slice(-10).entries()) {
@@ -169,8 +170,8 @@ function draw() {
   }
   document.querySelector("#currentOpen").textContent = "第 " + (cursor+1) + " 根開盤 " + bars[cursor].o;
 
-  replayChart.update({id:sessionId,bars:visible,price:ended ? sim.S.last : bars[cursor].o,
-    position:sim.S.pos,fills:sim.S.fills,levels:imported?.levels,revealDate:ended});
+  replayChart.update({id:sessionId,bars:[...(imported.contextBars||[]),...visible],price:ended ? sim.S.last : bars[cursor].o,
+    position:sim.S.pos,fills:sim.S.fills,levels:imported?.levels,revealDate:ended || datasetSource.type!=="historical"});
   document.querySelector("#state").textContent = (imported ? marketTime(bars[cursor].m) + " · " : "") + "第 " + (cursor + 1) + " 根 · 部位 " + sim.S.pos.qty + " · 淨損益 $" + sim.dayPnl().toFixed(2) + (sim.S.locked ? " · 已觸及日損上限" : "");
   for (const id of ["advance", "buy", "sell", "flat", "finish"]) document.getElementById(id).disabled = !player || ended || aiPending || (sim.S.locked && id !== "finish") || (watchOnly && ["buy","sell","flat"].includes(id));
   document.querySelector("#play").disabled = !player || ended || (sim.S.locked && !playTimer);
@@ -240,6 +241,8 @@ function finish() {
   sim.flatten("練習結算"); sim.cancelAll(); ended = true;
   legacyCoach?.sync();
   document.querySelector("#review").hidden = false;
+  if (datasetSource.type==="historical") document.querySelector("#historySource").textContent =
+    "真實 NQ 歷史行情 · "+imported.date+" · "+imported.contract+" · "+datasetSource.name;
   document.querySelector("#summary").textContent = (aiMode ? "AI 操盤" + (builtinAI ? "（" + AI.STRATEGIES[aiStrategy].name + "）" : "（外部模型）") + " · " : teaching ? "教練示範 · " : "手動交易 · ") + sim.S.closed.length + " 筆平倉 · 淨損益 $" + sim.dayPnl().toFixed(2) + " · 初始停損依本局策略設定";
   const stats = GoodTraderStats.summarize(sim.S.closed);
   document.querySelector("#statistics").textContent = stats.trades
@@ -279,7 +282,7 @@ document.querySelector("#save").onclick = () => {
   catch { document.querySelector("#saved").textContent = "儲存失敗，請先複製反思內容"; }
 };
 draw();
-const baseArchive = imported ? "goodTrader.importPractice." + imported.id : scenarioId === "opening" ? "goodTrader.practice.v1" : "goodTrader.practice.v1." + scenarioId;
+const baseArchive = "goodTrader.importPractice." + imported.id;
 const archive = baseArchive + (aiMode ? ".ai" + (builtinAI ? "." + aiStrategy : "") : teaching ? ".teach" : "") + (legacyKey ? "."+legacyKey : "") + (dailyLimit!==defaultDailyLimit ? ".risk"+dailyLimit : "");
 const attemptsKey = archive + ".attempt";
 let attempt = 1;
@@ -613,7 +616,7 @@ async function recordLadder() {
 var ladderDatasetHash=null;
 function liveSessionRecord() {
   return {type:"good-trader-session",version:1,ended:false,mode,sessionId,parentSessionId,scenario:scenarioId,scenarioTitle:scenario.title,attempt,repeat:attempt>1,
-    instrument,dataset:{hash:ladderDatasetHash,source:{type:datasetSource.type}},
+    instrument,dataset:{hash:ladderDatasetHash,source:{type:datasetSource.type,tradingDate:imported.date}},
     simulation:{version:1,quantity:1,dailyLimit,commissionPerSide:sim.S.comm[instrument]},
     closed:sim.S.closed,maxDrawdown:sim.S.maxDD,dailyLossHit:!!sim.S.locked,equity:sim.dayPnl(),accountId:sessionAccountId,player,lane};
 }
@@ -647,8 +650,8 @@ function updateLiveLadder() {
 }
 var ladderReady=true;
 if (sessionAccountId) GoodTraderContracts.dataset({
-  id:imported?.id || "synthetic-"+scenarioId+"-v1",bars,instrument,
-  source:imported ? datasetSource : {type:"synthetic",generator:scenarioId,version:1},
+  id:imported.id,bars,instrument,
+  source:datasetSource,
   warnings:imported?.warnings || []
 }).then(dataset=>{ladderDatasetHash=dataset.hash;updateLiveLadder();}).catch(()=>{});
 if (ended) recordLadder();

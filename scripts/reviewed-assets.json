@@ -38,7 +38,6 @@
   "replay/legacy/rr-coach.js",
   "replay/legacy/value-coach.js",
   "replay/replay.js",
-  "replay/scenarios.js",
   "replay/sim.js",
   "replay/stats.js",
   "replay/strategy.js",
