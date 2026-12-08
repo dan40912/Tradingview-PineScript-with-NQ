@@ -25,8 +25,8 @@
   const cents = value => Math.round(value * 100) / 100;
   const uuid = () => root.crypto.randomUUID();
   const emptyStore = () => ({type:"good-trader-ladder", version:3, current:{}, accounts:[], entries:[]});
-  // 模式（lane）：同一個玩家每種模式各有一個帳戶。
-  const LANES = {exam:"手動交易", teach:"教練示範", "ai-auto":"AI自動選擇", "ai-trend":"AI趨勢跟隨", "ai-reversion":"AI區間反轉", "ai-breakout":"AI突破追價", "ai-external":"AI外部模型"};
+  // 模式（lane）：同一個玩家每種模式各有一個帳戶。AI 依交易員風格分帳戶（穩健／平衡／積極）；ai-auto 等舊鍵保留給先前的紀錄。
+  const LANES = {exam:"手動交易", teach:"教練示範", "ai-steady":"AI穩健型", "ai-balanced":"AI平衡型", "ai-aggressive":"AI積極型", "ai-auto":"AI自動選擇", "ai-trend":"AI趨勢跟隨", "ai-reversion":"AI區間反轉", "ai-breakout":"AI突破追價", "ai-external":"AI外部模型"};
   const LEGACY_PLAYER = "玩家";
   const PLAYER_MAX = 16;
   // 名字：去頭尾空白，1～16 字，不可含控制字元或 < >。

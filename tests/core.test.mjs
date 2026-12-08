@@ -426,3 +426,35 @@ test("players register a name and every mode has its own labelled account on one
   assert.equal(roundTrip.accounts.length,4);
   assert.throws(()=>L.parseStore(JSON.stringify({...JSON.parse(L.serialize(roundTrip)),accounts:[{...roundTrip.accounts[0],player:""}]})),/帳戶資料無效/);
 });
+
+test("AI trading team: style sets risk, every reviewer speaks, any veto stops the order",async()=>{
+  await import("../public/replay/scenarios.js"); await import("../public/replay/ai-risk.js"); await import("../public/replay/ai-desk.js");
+  const D=globalThis.GoodTraderAIDesk;
+  assert.deepEqual(Object.keys(D.STYLES),["steady","balanced","aggressive"]);
+  const bars=GoodTraderSyntheticBars("daily").slice(0,15);
+  const run=(style,extra={})=>D.deliberate({style,strategy:"auto",bars,instrument:"MNQ",remainingRisk:100,closed:[],...extra});
+  const steady=run("steady"), balanced=run("balanced"), aggressive=run("aggressive");
+  for (const r of [steady,balanced,aggressive]) {
+    assert.equal(r.action,"short");
+    assert.equal(r.discussion.at(-1).role,"交易員");
+    assert.deepEqual(r.discussion.map(x=>x.who),["safety","position","market","policy","authorization","tpsl","risk","execution","trader"]);
+    assert.equal(GoodTraderAIRisk.validate(r,"MNQ",100).ok,true);
+  }
+  assert.ok(steady.slPoints<balanced.slPoints && balanced.slPoints<aggressive.slPoints);
+  assert.ok(aggressive.tpPoints/aggressive.slPoints>balanced.tpPoints/balanced.slPoints);
+  // 部位管理員：穩健型一天一筆就停；積極型虧一筆還能繼續。
+  const lost=[{pnl:-20,comm:1.5,why:"止損"}];
+  assert.equal(run("steady",{closed:lost}).action,"wait");
+  assert.equal(run("balanced",{closed:lost}).discussion.find(x=>x.who==="position").verdict,"veto");
+  assert.equal(run("aggressive",{closed:lost}).action,"short");
+  assert.equal(run("aggressive",{closed:lost}).discussion[0].role,"複盤教練");
+  // 風控主管：今天剩餘額度不夠就否決。
+  const vetoed=run("balanced",{remainingRisk:10});
+  assert.equal(vetoed.action,"wait");
+  assert.equal(vetoed.discussion.find(x=>x.who==="risk").verdict,"veto");
+  // 安全守門員：資料不夠不討論下去。
+  assert.equal(D.deliberate({style:"aggressive",bars:bars.slice(0,5),closed:[]}).discussion[0].verdict,"veto");
+  // 不看未來：只傳已完成 K 棒，結果與後面的行情無關。
+  const all=GoodTraderSyntheticBars("daily");
+  assert.deepEqual(D.deliberate({style:"aggressive",strategy:"auto",bars:all.slice(0,15),remainingRisk:100,closed:[]}),aggressive);
+});

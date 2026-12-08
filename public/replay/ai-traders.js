@@ -105,7 +105,8 @@
       result = {...result, reason:"判斷為" + regime.name + "（效率 " + fmt(x.er) + "），選用「" + used + "」：" + result.reason,
         checks:[check("盤勢判斷：" + regime.name, true, "效率 " + fmt(x.er) + " → 優先 " + regime.order.map(name => STRATEGIES[name].name).join("、")), ...result.checks]};
     } else result = RUN[key](x);
-    if (result.action !== "wait" && result.confidence < THRESHOLD) result = waitResult(result.strategy, result.confidence, "信心不足 " + THRESHOLD + "，觀望。", result.checks);
+    const threshold = Number.isFinite(ctx.threshold) ? ctx.threshold : THRESHOLD;
+    if (result.action !== "wait" && result.confidence < threshold) result = waitResult(result.strategy, result.confidence, "信心 " + result.confidence + " 不足 " + threshold + "，觀望。", result.checks);
     const metrics = {atr:+fmt(x.atr), efficiency:+fmt(x.er), z:+fmt(x.z), emaFast:+fmt(x.fast), emaSlow:+fmt(x.slow)};
     return {...result, selected:key, regime:regime?.name || null, metrics, version:VERSION};
   }

@@ -113,19 +113,25 @@ try {
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await page.screenshot({path:"artifacts/results-"+width+".png",fullPage:true});
     // AI 操盤：內建策略 AI 自己判斷與下單，右側面板完全不能操作。
-    await page.goto(origin+"/replay/?scenario=daily&mode=ai&ai=trend");
+    await page.goto(origin+"/replay/?scenario=daily&mode=ai&style=aggressive&ai=trend");
     assert.equal(await page.locator('.mode-tabs [aria-pressed="true"]').innerText().then(text=>text.split("\n")[0]),"AI 操盤");
     assert.equal(await page.locator("#panel").evaluate(element=>element.inert),true);
-    assert.match(await page.locator("#panelLock").innerText(),/AI 操盤中 · 面板僅供觀看/);
+    assert.match(await page.locator("#panelLock").innerText(),/操盤中 · 面板僅供觀看/);
     for (const id of ["buy","sell","flat"]) assert.equal(await page.locator("#"+id).isDisabled(),true);
     await assert.rejects(page.locator("#buy").click({timeout:400}));
     assert.equal(await page.locator("#aiConsentLabel").isHidden(),true);
     await page.locator("#speed").selectOption("200");
     await page.locator("#play").click();
-    await page.waitForFunction(()=>JSON.parse(localStorage.getItem("goodTrader.practice.v1.daily.ai.trend")||"{}").state?.fills?.length>0,null,{timeout:20000});
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem("goodTrader.practice.v1.daily.ai.aggressive.trend")||"{}").state?.fills?.length>0,null,{timeout:20000});
     await page.locator("#play").click();
     assert.equal(await page.locator("#aiStrategy").isDisabled(),true);
-    assert.equal(await page.locator("#aiChecks li.ok").count(),4);
+    assert.equal(await page.locator("#aiStyle").isDisabled(),true);
+    // AI 交易團隊：九個審查角色＋交易員，下單前逐一討論，交易員最後決定。
+    assert.equal(await page.locator("#team li").count(),9);
+    const talk=await page.locator("#aiTalk").innerText();
+    for (const role of ["安全守門員","部位管理員","市場觀察員","策略教練","授權確認員","停利停損教練","風控主管","執行審查員"]) assert.match(talk,new RegExp(role));
+    assert.match(talk,/交易員 · 下單[\s\S]*決定：做空 1 口 MNQ/);
+    assert.match(talk,/積極型：止損/);
     assert.match(await page.locator("#deskLog").innerText(),/做空 · 信心 \d+/);
     assert.match(await page.locator("#position").innerText(),/空 1 口 MNQ/);
     await page.screenshot({path:"artifacts/desk-ai-"+width+".png",fullPage:true});
@@ -133,9 +139,9 @@ try {
     await page.reload();
     assert.equal(await page.locator("#state").innerText(),aiCursor);
     await page.locator("#finish").click();
-    assert.match(await page.locator("#aiReview").innerText(),/good-trader-builtin／ai-traders-v1\/trend/);
-    assert.match(await page.locator("#summary").innerText(),/AI 操盤（趨勢跟隨）/);
-    assert.match(await page.locator("#ladderStatus").innerText(),/Jay-AI趨勢跟隨 · 帳戶 .*已記入練習天梯/);
+    assert.match(await page.locator("#aiReview").innerText(),/good-trader-builtin／ai-desk-v1\/aggressive\/trend/);
+    assert.match(await page.locator("#summary").innerText(),/AI 操盤（積極型 · 趨勢跟隨）/);
+    assert.match(await page.locator("#ladderStatus").innerText(),/Jay-AI積極型 · 帳戶 .*已記入練習天梯/);
     // 教練示範：同樣唯讀，由教練依規則操作。
     await page.goto(origin+"/replay/?mode=teach");
     assert.equal(await page.locator("#panel").evaluate(element=>element.inert),true);
@@ -158,7 +164,7 @@ try {
     await liveTab.getByText(/3 場已結算、2 場進行中/).waitFor();
     assert.equal(await liveTab.locator("#ladder h2").count(),2);
     const playerBoard=await liveTab.locator("#players").innerText();
-    for (const label of ["Jay-手動交易","Jay-教練示範","Jay-AI趨勢跟隨","Jay-AI外部模型"]) assert.match(playerBoard,new RegExp(label));
+    for (const label of ["Jay-手動交易","Jay-教練示範","Jay-AI積極型","Jay-AI外部模型"]) assert.match(playerBoard,new RegExp(label));
     assert.match(await liveTab.locator("#coachNote").innerText(),/正在進行/);
     await page.locator("#finish").click();
     await page.getByText(/已記入練習天梯：重練（已知結局）第 1 名，共 1 場/).waitFor();

@@ -26,12 +26,13 @@
 <div class="mode-tabs" role="group" aria-label="交易模式">
   <button type="button" data-mode="exam"><b>手動交易</b><span>你自己判斷、下單 · 記為「名字-手動交易」</span></button>
   <button type="button" data-mode="teach"><b>教練示範</b><span>教練照規則操作 · 記為「名字-教練示範」</span></button>
-  <button type="button" data-mode="ai"><b>AI 操盤</b><span>AI 依策略自己交易，面板只能看 · 記為「名字-AI策略」</span></button>
+  <button type="button" data-mode="ai"><b>AI 操盤</b><span>AI 交易團隊討論後自己交易，面板只能看 · 記為「名字-AI風格」</span></button>
 </div>
 <label hidden>練習方式<select id="mode"><option value="exam">手動交易</option><option value="teach">教練示範</option><option value="ai">AI 操盤</option></select></label>
 <div class="setup" aria-label="開局設定">
   <label class="compact" hidden>教練規則<select id="coachStrategy"><option value="demo">同方向 K 棒示範</option><option value="hf">高頻（原型）</option><option value="i2">穩健（原型）</option><option value="rr">高 RR（原型／實驗）</option></select></label>
-  <label class="compact" id="aiStrategyLabel" hidden>AI 策略<select id="aiStrategy"><option value="auto">自動選擇（先判斷盤勢）</option><option value="trend">趨勢跟隨</option><option value="reversion">區間反轉</option><option value="breakout">突破追價</option></select></label>
+  <label class="compact" id="aiStyleLabel" hidden>交易員風格<select id="aiStyle"><option value="steady">穩健型 · 先保住本金</option><option value="balanced">平衡型 · 風險報酬各半</option><option value="aggressive">積極型 · 承擔風險追求利潤</option></select></label>
+  <label class="compact" id="aiStrategyLabel" hidden>分析方法<select id="aiStrategy"><option value="auto">自動選擇（先判斷盤勢）</option><option value="trend">趨勢跟隨</option><option value="reversion">區間反轉</option><option value="breakout">突破追價</option></select></label>
   <label class="compact" id="aiEngineLabel" hidden>AI 引擎<select id="aiEngine"><option value="builtin">內建策略 AI（瀏覽器內執行）</option><option value="external">外部模型服務（需本機伺服器）</option></select></label>
   <label class="compact">本局日損額度（美元）<span class="inline-field"><input id="dailyRisk" type="number" min="1" max="10000" step="0.5"><button id="applyRisk" type="button">套用</button></span></label>
   <p id="legacyAvailability" class="setup-note" hidden></p>
@@ -78,10 +79,14 @@
     <p id="panelLock" class="panel-lock" hidden></p>
     <div class="pilot">
       <img id="pilotImg" src="/assets/agents/heartbeat-reporter-agent.png" alt="">
+      <span id="pilotBadge" class="pilot-badge" hidden aria-hidden="true">交易員</span>
       <div><span id="pilotRole" class="pilot-role">你的交易台</span><strong id="pilotName">手動交易</strong><p id="pilotSummary"></p></div>
     </div>
     <p id="coach" class="coach-says" role="status" hidden></p>
+    <ul id="team" class="team" aria-label="AI 交易團隊" hidden></ul>
     <ul id="aiChecks" class="checks" aria-label="判斷條件" hidden></ul>
+    <h3 id="talkTitle" class="log-title" hidden>團隊討論</h3>
+    <ol id="aiTalk" class="talk" aria-label="團隊討論" hidden></ol>
     <dl id="position" class="position-card"></dl>
     <p id="orderNotice" role="status"></p>
     <div id="ticket">
@@ -129,6 +134,7 @@
 <script src="/replay/legacy-adapter.js"></script>
 <script src="/replay/ai-risk.js"></script>
 <script src="/replay/ai-traders.js"></script>
+<script src="/replay/ai-desk.js"></script>
 <script src="/replay/replay.js"></script>
 </body>
 </html>
