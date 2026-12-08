@@ -8,6 +8,8 @@
   "assets/agents/risk-manager-agent.png",
   "assets/agents/safety-agent.png",
   "assets/agents/tp-sl-agent.png",
+  "chart/chart.css",
+  "chart/chart.js",
   "contest/audit.js",
   "contest/config.js",
   "contest/contest.js",

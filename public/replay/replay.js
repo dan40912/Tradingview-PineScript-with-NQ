@@ -178,8 +178,10 @@ function draw() {
   updateLiveLadder();
 }
 document.querySelector("#advance").onclick = () => advanceStep();
-function advanceStep() {
-  if (aiPending || ended || aiAbandoned) return;
+function advanceStep(redraw = true) {
+  if (!player || aiPending || ended || aiAbandoned || sim.S.locked) return;
+  const fillsBefore = sim.S.fills.length;
+  const ordersBefore = sim.S.seq;
   started = true;
   for (const point of ExamSim.barPath(bars[cursor], 30).slice(1)) {sim.tick(point.p, bars[cursor].m + point.f * 0.999, false);legacyCoach?.sync();}
   legacyCoach?.close(cursor);
@@ -189,7 +191,8 @@ function advanceStep() {
     else coachStep();
   }
   if (aiMode && !ended) { if (builtinAI) builtinAIStep(); else requestAI(); }
-  draw();
+  if (sim.S.fills.length !== fillsBefore || (watchOnly && sim.S.seq !== ordersBefore) || aiPending) setPlaying(false);
+  if (redraw && !ended) draw();
 }
 function placePracticeOrder(side, exits = null) {
   const notice = document.querySelector("#orderNotice");
@@ -224,13 +227,14 @@ function placePracticeOrder(side, exits = null) {
   started = true;
   const result = sim.place(side, type, 1, price, tp, sl);
   notice.textContent = result.ok ? (result.filled ? "已成交 1 口 " : "已掛出 1 口 ") + instrument + "，附帶 TP／SL。" : result.why;
-  draw();
+  if (result.ok && (result.filled || watchOnly)) setPlaying(false);
+  if (!watchOnly || aiPending) draw();
   return result;
 }
 for (const [id, side] of [["buy", 1], ["sell", -1]]) {
   document.getElementById(id).onclick = () => placePracticeOrder(side);
 }
-document.querySelector("#flat").onclick = () => { sim.flatten("手動平倉"); draw(); };
+document.querySelector("#flat").onclick = () => { sim.flatten("手動平倉"); setPlaying(false); draw(); };
 function finish() {
   if (ended) return;
   sim.flatten("練習結算"); sim.cancelAll(); ended = true;
@@ -679,6 +683,15 @@ function addDecisionRetries() {
 
 // ── 交易台：右側面板、圖上標記、自動播放、內建 AI 操盤 ──
 var playTimer = null;
+let lastFrame = null;
+let accumulatedBars = 0;
+const speeds = [1,2,4,10,20,30,60];
+const speedControl = document.querySelector("#speed");
+const speedKey = "goodTrader.replay.speed";
+try {
+  const savedSpeed = Number(localStorage.getItem(speedKey));
+  if (speeds.includes(savedSpeed)) speedControl.value = savedSpeed;
+} catch {}
 function pilotInfo() {
   if (aiMode && builtinAI) {
     const strategy = AI.STRATEGIES[aiStrategy];
@@ -752,19 +765,48 @@ function drawPanel() {
   if (!items.length) { const item = document.createElement("li"); item.textContent = watchOnly ? "還沒有動作。按「自動播放」或「下一根 K 棒」開始。" : "還沒有動作。"; log.append(item); }
   for (const entry of items.slice(0, 14)) { const item = document.createElement("li"); item.className = entry.kind; item.textContent = entry.text; log.append(item); }
 }
+function playbackFrame(now) {
+  if (playTimer === null) return;
+  accumulatedBars += (lastFrame === null ? 0 : now - lastFrame) * Number(speedControl.value) / 1000;
+  lastFrame = now;
+  const due = Math.floor(accumulatedBars);
+  accumulatedBars -= due;
+  let advanced = false;
+  for (let i = 0; i < due && playTimer !== null && !ended && !sim.S.locked && !aiPending; i++) {
+    advanceStep(false);
+    advanced = true;
+  }
+  if (advanced) {
+    if (!ended) draw();
+    persistPractice();
+  }
+  if (playTimer !== null) playTimer = requestAnimationFrame(playbackFrame);
+}
 function setPlaying(on) {
-  if (on && (ended || sim.S.locked)) on = false;
-  if (playTimer) clearInterval(playTimer);
-  playTimer = on ? setInterval(() => {
-    if (aiPending) return;
-    if (ended || sim.S.locked || document.querySelector("#advance").disabled) { setPlaying(false); return; }
-    document.querySelector("#advance").click();
-  }, Number(document.querySelector("#speed").value) || 900) : null;
+  if (on && (!player || ended || sim.S.locked || aiPending)) on = false;
+  if (playTimer != null) cancelAnimationFrame(playTimer);
+  if (on) {
+    lastFrame = performance.now();
+    accumulatedBars = 0;
+  }
+  playTimer = on ? requestAnimationFrame(playbackFrame) : null;
   playButton.textContent = on ? "❚❚ 暫停" : "▶ 自動播放";
   playButton.setAttribute("aria-pressed", String(!!on));
 }
-playButton.onclick = () => setPlaying(!playTimer);
-document.querySelector("#speed").onchange = () => { if (playTimer) setPlaying(true); };
+playButton.onclick = () => setPlaying(playTimer === null);
+speedControl.onchange = () => {
+  if (playTimer !== null) lastFrame = performance.now();
+  try {localStorage.setItem(speedKey,speedControl.value);} catch {}
+};
+window.addEventListener("keydown",event => {
+  if (!["[","]"].includes(event.key) || event.ctrlKey || event.metaKey || event.altKey ||
+      event.target.closest("input,textarea,select,[contenteditable]") || registerDialog.open) return;
+  const index = speeds.indexOf(Number(speedControl.value)) + (event.key === "]" ? 1 : -1);
+  speedControl.value = speeds[Math.max(0,Math.min(speeds.length-1,index))];
+  speedControl.onchange();
+  event.preventDefault();
+});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)setPlaying(false);});
 window.addEventListener("pagehide", () => setPlaying(false));
 // 內建 AI：每根完整 5 分 K 收盤，只用游標之前已完成的 1 分 K 判斷，自己決定進場方向與 TP／SL。
 function builtinAIStep() {
