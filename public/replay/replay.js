@@ -224,7 +224,8 @@ function advanceStep(redraw = true) {
     else coachStep();
   }
   if (aiMode && !ended) { if (builtinAI) builtinAIStep(); else requestAI(); }
-  if (watchOnly && (sim.S.fills.length !== fillsBefore || sim.S.seq !== ordersBefore || aiPending)) setPlaying(false);
+  if (sim.S.fills.length !== fillsBefore) pauseAfterFill();
+  if (watchOnly && (sim.S.seq !== ordersBefore || aiPending)) setPlaying(false);
   if (redraw && !ended) draw();
 }
 function placePracticeOrder(side, exits = null) {
@@ -270,6 +271,7 @@ function placePracticeOrder(side, exits = null) {
   started = true;
   const result = sim.place(side, type, qty, price, tp, sl);
   notice.textContent = result.ok ? (result.filled ? "已成交 " : "已掛出 ") + qty + " 口 " + instrument + "。" : result.why;
+  if (result.filled) pauseAfterFill();
   if (result.ok && watchOnly) setPlaying(false);
   if (!watchOnly || aiPending) draw();
   return result;
@@ -277,7 +279,12 @@ function placePracticeOrder(side, exits = null) {
 for (const [id, side] of [["buy", 1], ["sell", -1]]) {
   document.getElementById(id).onclick = () => placePracticeOrder(side);
 }
-document.querySelector("#flat").onclick = () => { sim.flatten("手動平倉"); draw(); };
+document.querySelector("#flat").onclick = () => {
+  const hadPosition = sim.S.pos.qty !== 0;
+  sim.flatten("手動平倉");
+  if (hadPosition) pauseAfterFill();
+  draw();
+};
 function finish() {
   if (ended) return;
   refreshRepeatStatus(true);
@@ -846,12 +853,18 @@ function playbackFrame(now) {
   }
   if (playTimer !== null) playTimer = requestAnimationFrame(playbackFrame);
 }
+function pauseAfterFill() {
+  if (playTimer == null) return;
+  setPlaying(false);
+  document.querySelector("#playbackNotice").textContent = "成交後暫停。可按「自動播放」繼續。";
+}
 function setPlaying(on) {
   if (on && (!player || ended || sim.S.locked || aiPending)) on = false;
   if (playTimer != null) cancelAnimationFrame(playTimer);
   if (on) {
     lastFrame = performance.now();
     accumulatedBars = 0;
+    document.querySelector("#playbackNotice").textContent = "";
   }
   playTimer = on ? requestAnimationFrame(playbackFrame) : null;
   playButton.textContent = on ? "❚❚ 暫停" : "▶ 自動播放";

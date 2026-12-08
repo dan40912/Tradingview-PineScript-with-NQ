@@ -102,8 +102,12 @@ try{
       await page.locator('#play').click();
       await page.locator('#buy').click();
       assert.match(await readPosition(),/多 2 口/);
-      assert.equal(await page.locator('#play').getAttribute('aria-pressed'),'true');
+      assert.equal(await page.locator('#play').getAttribute('aria-pressed'),'false');
+      assert.match(await page.locator('#playbackNotice').innerText(),/成交後暫停/);
       const before=await page.evaluate(()=>cursor);
+      await page.locator('#play').click();
+      await page.locator('#speed').selectOption('20');
+      assert.equal(await page.locator('#play').getAttribute('aria-pressed'),'true');
       await page.waitForFunction(at=>cursor>at,before);
       await page.locator('#orderQty').fill('1');
       await page.locator('#buy').click();
@@ -149,7 +153,7 @@ try{
   await page.addInitScript(()=>{
     localStorage.setItem('goodTrader.player.v1','Pace QA');
     sessionStorage.setItem('goodTrader.import',JSON.stringify({id:'pace-fixture',symbol:'MNQ',bars:Array.from({length:700},(_,i)=>({
-      timestamp:Date.parse('2024-02-26T14:30:00Z')+60000*i,open:18000,high:18001,low:17999,close:18000,volume:100
+      timestamp:Date.parse('2024-02-26T14:30:00Z')+60000*i,open:18000,high:18004,low:17996,close:18000,volume:100
     }))}));
   });
   await page.goto(url+'/replay/?scenario=import');
@@ -161,5 +165,19 @@ try{
   const advanced=await page.evaluate(()=>cursor);
   assert.ok(advanced>=540&&advanced<=660,'60× progressed '+advanced+' bars in 10 seconds');
   console.log('PASS 60× timing',advanced,'bars in 10 seconds');
+  if(!live){
+    for(const [tp,sl,label] of [['1','','止盈'],['','1','止損']]){
+      await page.locator('#orderTp').fill(tp);
+      await page.locator('#orderSl').fill(sl);
+      await page.locator('#buy').click();
+      const previous=await page.evaluate(()=>cursor);
+      await page.locator('#play').click();
+      await page.waitForFunction(at=>cursor>at&&document.querySelector('#play').getAttribute('aria-pressed')==='false',previous);
+      assert.equal(await page.evaluate(()=>cursor),previous+1);
+      assert.match(await page.locator('#deskLog').innerText(),new RegExp(label+' 1 @'));
+      assert.match(await page.locator('#playbackNotice').innerText(),/成交後暫停/);
+    }
+    console.log('PASS TP and SL pause at 60× after one advancing bar');
+  }
   await pace.close();
 }finally{await browser?.close();await mf?.dispose();}
