@@ -44,8 +44,8 @@ function rungs(title, hint, rows, parent) {
   }
 }
 function adviceFor(group, account) {
-  if (!group) return account && account.todayPnl < 0 && account.todayRoom < account.account.maxDailyLoss / 3 ? "今天已虧 " + money(-account.todayPnl) + "，再虧 " + money(account.todayRoom) + " 帳戶就爆倉。今天先停手。" : "";
-  if (account && account.todayPnl < 0 && account.todayRoom < account.account.maxDailyLoss / 3) return "今天已虧 " + money(-account.todayPnl) + "，再虧 " + money(account.todayRoom) + " 帳戶就爆倉。今天先停手，把停手條件寫進交易計畫。";
+  if (!group) return "";
+  if (account && account.live && account.todayRoom < account.account.maxDailyLoss / 3) return "這一天已虧 " + money(-account.todayPnl) + "，再虧 " + money(account.todayRoom) + " 帳戶就爆倉。先停手，把停手條件寫進交易計畫。";
   const first = group.first.find(entry => !entry.live), best = group.repeat.find(entry => !entry.live), latest = group.latestRepeat;
   if (group.live) return "「" + group.scenarioTitle + "」有一場正在進行，位置會即時更新。守住日損上限，爆倉就會移出天梯。";
   if (!first && !best) return "";
@@ -66,7 +66,7 @@ function render() {
   const latest = [...shown].sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt))[0];
   card("已完成", shown.length + " 場手動練習", "目前帳戶的已結算場次。", overview);
   card("進行中", live.filter(entry => active.some(state => state.account.id === entry.accountId)).length + " 場", "即時列入排名，含未平倉損益。", overview);
-  card("爆倉帳戶", blownAccounts.length + " 個", "當天虧損達 $" + GoodTraderLadder.MAX_DAILY_LOSS.toLocaleString("en-US") + "，帳戶和場次已移除。", overview);
+  card("爆倉帳戶", blownAccounts.length + " 個", "任何一天虧損達 $" + GoodTraderLadder.MAX_DAILY_LOSS.toLocaleString("en-US") + "，帳戶和場次已移除。", overview);
   card("最近一場", latest ? money(latest.net) : "資料不足", latest ? latest.scenarioTitle + " · " + (latest.repeat ? "重練" : "首次") : "完成一場手動練習並結算後出現。", overview);
   coachNote.textContent = adviceFor(groups[0], account) || "完成一場手動練習後，我會在這裡告訴你下一次最值得重練的地方。";
   if (!groups.length) { status.textContent = blownAccounts.length ? "上一個帳戶已爆倉並移除。下一場手動練習會開新帳戶。" : "還沒有紀錄。"; return; }
@@ -95,11 +95,12 @@ function renderAccount(state) {
     card("練習帳戶", "$" + GoodTraderLadder.STARTING_BALANCE.toLocaleString("en-US"), "下一場手動練習會自動開戶。", accountPanel);
     return;
   }
-  card("帳戶餘額", money(state.equity), "起始 $" + state.account.startingBalance.toLocaleString("en-US") + " · 累計 " + money(state.pnl), accountPanel);
-  const today = card("今天損益", money(state.todayPnl), "今天再虧 " + money(state.todayRoom) + " 就爆倉", accountPanel);
+  card("帳戶餘額", money(state.equity), "起始 $" + state.account.startingBalance.toLocaleString("en-US") + " · 天梯第 " + state.rank + " 名", accountPanel);
+  card("累計盈利", money(state.profit), "已交易 " + state.tradingDays + " 天（一場算一天）", accountPanel);
+  const today = card("進行中的一天", state.live ? money(state.todayPnl) : "沒有進行中", "一天內虧損達 $" + limit.toLocaleString("en-US") + " 就爆倉" + (state.live ? "，還剩 " + money(state.todayRoom) : ""), accountPanel);
   const meter = el("meter", undefined, today); meter.min = 0; meter.max = limit; meter.value = Math.max(0, -state.todayPnl); meter.low = limit / 3; meter.high = limit * 2 / 3; meter.optimum = 0;
   meter.setAttribute("aria-label", "今天已用掉的爆倉額度"); meter.className = "loss-meter";
-  card("開戶時間", when(state.account.createdAt), "日期以台北時間計算", accountPanel);
+
 }
 document.querySelector("#export").onclick = () => {
   const {store, error} = current();

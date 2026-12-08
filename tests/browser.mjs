@@ -48,7 +48,7 @@ try {
     await page.locator("#buy").click();
     await page.locator("#advance").click();
     assert.equal(await page.locator("#visibleBars tr").count(),1);
-    await page.getByText(/帳戶 −?\$[0-9,.]+ · 今天 .* · 首次練習暫列第 1 名，共 1 場/).waitFor();
+    await page.getByText(/帳戶 −?\$[0-9,.]+ · 累計盈利 .* · 第 1 天 · 本場 .* · 首次練習暫列第 1 名，共 1 場/).waitFor();
     await ladderTab.getByText(/0 場已結算、1 場進行中/).waitFor();
     assert.match(await ladderTab.locator("#ladder").innerText(),/進行中/);
     const before=await page.locator("#state").innerText();
@@ -138,18 +138,18 @@ try {
     await page.getByText(/已匯入 2 場；重複 0 場/).waitFor();
     await page.locator("#import").setInputFiles({name:"ladder.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(ladderFile))});
     await page.getByText(/已匯入 0 場；重複 2 場/).waitFor();
-    // 帳戶今天已虧到只剩 $10 額度：本局一虧到就爆倉
-    await page.evaluate(()=>{
-      const L=GoodTraderLadder,state=L.currentAccount(localStorage).state,id=state.account.id,lossToday=state.todayRoom-10;
-      L.record(localStorage,{type:"good-trader-session",version:1,ended:true,mode:"exam",sessionId:crypto.randomUUID(),parentSessionId:null,accountId:id,
-        scenario:"range",scenarioTitle:"區間假突破練習",attempt:1,repeat:false,instrument:"MNQ",dataset:{hash:"c".repeat(64),source:{type:"synthetic"}},
-        simulation:{version:1,quantity:1,dailyLimit:100,commissionPerSide:0.75},closed:[{pnl:-lossToday,comm:0,inst:"MNQ",qty:1}],maxDrawdown:lossToday,dailyLossHit:false});
-    });
-    await page.goto(origin+"/replay/?scenario=daily");
-    await page.getByText(/今天再虧 \$10\.00 就爆倉/).waitFor();
+    // 一天（一場）虧損達 $3,000 就爆倉：NQ 自帶行情第 9 根跳空下跌 200 點（$4,000）
+    await page.goto(origin+"/data/");
+    const crash="timestamp,open,high,low,close,symbol\n"+Array.from({length:20},(_,i)=>{const p=i<8?20000:19800;return new Date(Date.parse("2026-01-05T14:30:00Z")+i*60000).toISOString()+","+p+","+(p+1)+","+(p-1)+","+p+",NQ";}).join("\n");
+    await page.locator("#file").setInputFiles({name:"crash.csv",mimeType:"text/csv",buffer:Buffer.from(crash)});
+    await page.locator("#preview").waitFor();
+    await page.locator("#useData").click();
+    await page.waitForURL("**/replay/?scenario=import");
+    await page.goto(origin+"/replay/?scenario=import&risk=3000");
+    await page.getByText(/本場再虧 \$3,000\.00 就爆倉/).waitFor();
     await page.locator("#buy").click();
-    for (let i=0;i<40 && !/已觸及/.test(await page.locator("#state").innerText());i++) await page.locator("#advance").click();
-    await page.getByText(/帳戶已爆倉：今天虧損達 \$3,000/).first().waitFor();
+    for (let i=0;i<12 && await page.locator("#advance").isEnabled();i++) await page.locator("#advance").click();
+    await page.getByText(/帳戶已爆倉：這一天（本場）虧損達 \$3,000/).first().waitFor();
     assert.equal(await page.locator("#review").isHidden(),false);
     assert.equal(await page.locator("#buy").isDisabled(),true);
     await page.getByRole("navigation",{name:"主要導覽"}).getByRole("link",{name:"練習天梯"}).click();

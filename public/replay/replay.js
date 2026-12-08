@@ -72,7 +72,7 @@ document.querySelector("#applyRisk").onclick=()=>{
   if (!Number.isFinite(value)||value<1||value>10000) {document.querySelector("#orderNotice").textContent="日損額度需為 1 至 10000 美元。";return;}
   const url=new URL(location.href);url.searchParams.set("risk",String(value));location.href=url.href;
 };
-// 練習天梯帳戶：$50,000 起始，當天虧損 $3,000 爆倉。手動練習時，本局最多只能虧到帳戶今天剩下的額度。
+// 練習天梯帳戶：$50,000 起始，一場就是一個交易日，任何一天虧損 $3,000 爆倉。
 var ladderAccount = null;
 if (mode === "exam") { try { const result = GoodTraderLadder.currentAccount(localStorage); if (!result.error) ladderAccount = result.state; } catch {} }
 var sessionAccountId = ladderAccount?.account.id || null;
@@ -562,9 +562,9 @@ function liveSessionRecord() {
 }
 // 即時天梯：每次畫面更新時，把進行中的手動練習（含未平倉損益）寫入天梯；爆倉立即移出。
 const money = value => (value < 0 ? "−$" : "$") + Math.abs(value).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
-const blownText = "帳戶已爆倉：今天虧損達 $"+GoodTraderLadder.MAX_DAILY_LOSS.toLocaleString("en-US")+"，這個帳戶已從天梯移除，不能再交易。下一場會開新帳戶（$"+GoodTraderLadder.STARTING_BALANCE.toLocaleString("en-US")+"）。";
+const blownText = "帳戶已爆倉：這一天（本場）虧損達 $"+GoodTraderLadder.MAX_DAILY_LOSS.toLocaleString("en-US")+"，這個帳戶已從天梯移除，不能再交易。下一場會開新帳戶（$"+GoodTraderLadder.STARTING_BALANCE.toLocaleString("en-US")+"）。";
 function accountLine(state) {
-  return "帳戶 "+money(state.equity)+" · 今天 "+money(state.todayPnl)+" · 今天再虧 "+money(state.todayRoom)+" 就爆倉";
+  return "帳戶 "+money(state.equity)+" · 累計盈利 "+money(state.profit)+" · 第 "+Math.max(1,state.tradingDays+(started||ended?0:1))+" 天 · 本場 "+money(state.todayPnl)+" · 本場再虧 "+money(state.todayRoom)+" 就爆倉";
 }
 // 即時天梯：每次畫面更新時，把進行中的手動練習（含未平倉損益）寫入天梯；當天虧損達上限立即爆倉。
 function updateLiveLadder() {

@@ -1,6 +1,8 @@
 // 本機練習天梯。
 // 帳戶：每個帳戶都從 $50,000 開始，手動練習的損益（含進行中場次的未平倉）累計在同一個帳戶。
-// 爆倉：同一天（台北日期）虧損達 $3,000，帳戶立即爆倉、不能再交易，帳戶和它的所有場次從天梯移除；下一場開新帳戶。
+// 一天＝一場：每打一場手動練習就是一個交易日，可以連續交易很多天。
+// 爆倉：任何一天（一場）虧損達 $3,000，帳戶立即爆倉、不能再交易，帳戶和它的所有場次從天梯移除；可以無限次開新帳戶。
+// 帳戶排名看累計盈利（權益 − $50,000）。
 // 這份規則會與雲端競賽伺服器共用，見 docs/ONLINE-LADDER-DESIGN.md。
 // 排名：同一行情、商品、日損額度與手續費為一組，首次練習與已知結局的重練分開排名。
 // 資料只存在這個瀏覽器。
@@ -10,9 +12,6 @@
   const LIVE_TTL_MS = 12 * 60 * 60 * 1000;
   const STARTING_BALANCE = 50000;
   const MAX_DAILY_LOSS = 3000;
-  const DAY_TIME_ZONE = "Asia/Taipei";
-  const dayFormat = new Intl.DateTimeFormat("en-CA", {timeZone:DAY_TIME_ZONE, year:"numeric", month:"2-digit", day:"2-digit"});
-  const dayKey = value => dayFormat.format(new Date(value));
   const MAX_ENTRIES = 2000;
   const MAX_ACCOUNTS = 500;
   const UUID = /^[a-f0-9-]{36}$/i;
@@ -93,22 +92,19 @@
   function save(storage, store) { storage.setItem(KEY, serialize(store)); }
 
   // ---- 帳戶 ----
-  // 依台北日期加總每天的損益；當天合計 ≤ −$3,000 即爆倉。
-  function accountState(store, accountId, live = [], now = new Date().toISOString()) {
+  // 每一場是一個交易日。任何一天虧損 ≤ −$3,000 即爆倉；「今天」是正在進行的那一場。
+  function accountState(store, accountId, live = []) {
     const account = store.accounts.find(item => item.id === accountId);
     if (!account) return null;
     const finished = new Set(store.entries.map(entry => entry.sessionId));
     const settled = store.entries.filter(entry => entry.accountId === accountId);
     const open = live.filter(entry => entry.accountId === accountId && !finished.has(entry.sessionId));
-    const days = new Map();
-    for (const entry of [...settled, ...open]) days.set(dayKey(entry.savedAt), (days.get(dayKey(entry.savedAt)) || 0) + entry.net);
-    const today = dayKey(now);
-    const todaySettled = settled.filter(entry => dayKey(entry.savedAt) === today).reduce((sum, entry) => sum + entry.net, 0);
-    const pnl = [...days.values()].reduce((sum, value) => sum + value, 0);
-    const todayPnl = days.get(today) || 0;
-    const worstDay = Math.min(0, ...days.values());
-    return {account, equity:cents(account.startingBalance + pnl), pnl:cents(pnl), todayPnl:cents(todayPnl), worstDay:cents(worstDay),
-      todayRoom:cents(Math.max(0, account.maxDailyLoss + todayPnl)), todaySettledRoom:cents(Math.max(0, account.maxDailyLoss + todaySettled)),
+    const days = [...settled, ...open].map(entry => entry.net);
+    const pnl = days.reduce((sum, value) => sum + value, 0);
+    const todayPnl = open.reduce((sum, entry) => sum + entry.net, 0);
+    const worstDay = Math.min(0, ...days);
+    return {account, equity:cents(account.startingBalance + pnl), pnl:cents(pnl), profit:cents(pnl), tradingDays:days.length,
+      todayPnl:cents(todayPnl), worstDay:cents(worstDay), todayRoom:cents(Math.max(0, account.maxDailyLoss + todayPnl)), todaySettledRoom:account.maxDailyLoss,
       sessions:settled.length, live:open.length, blown:account.blownAt !== null || worstDay <= -account.maxDailyLoss + EPS};
   }
   // 爆倉時間寫入後不會恢復。
@@ -116,7 +112,7 @@
     const blown = [];
     for (const account of store.accounts) {
       if (account.blownAt !== null) continue;
-      if (accountState(store, account.id, live, now).blown) { account.blownAt = now; blown.push(account.id); }
+      if (accountState(store, account.id, live).blown) { account.blownAt = now; blown.push(account.id); }
     }
     return blown;
   }
@@ -134,7 +130,7 @@
     if (error) return {error};
     const {account, created} = ensureCurrent(store, now);
     if (created) save(storage, store);
-    return {error:null, created, state:accountState(store, account.id, loadLive(storage), now)};
+    return {error:null, created, state:accountState(store, account.id, loadLive(storage))};
   }
   function accountStatus(storage, accountId) {
     const {store, error} = load(storage);
@@ -168,7 +164,9 @@
       return {...group, first:ranked(group.first), repeat:ranked(group.repeat), sessions:group.first.length + group.repeat.length, latestRepeat:chronological.at(-1) || null};
     }).sort((a, b) => Date.parse(b.lastSavedAt) - Date.parse(a.lastSavedAt));
     const accounts = store.accounts.map(account => accountState(store, account.id, live));
-    return {groups:list, accounts, active:accounts.filter(state => !state.blown), blownAccounts:accounts.filter(state => state.blown)};
+    // 帳戶天梯：未爆倉帳戶依累計盈利排名；同分時交易天數多、較早開戶者在前。
+    const ranking = accounts.filter(state => !state.blown).sort((a, b) => b.profit - a.profit || b.tradingDays - a.tradingDays || Date.parse(a.account.createdAt) - Date.parse(b.account.createdAt)).map((state, index) => ({...state, rank:index + 1}));
+    return {groups:list, accounts, active:ranking, blownAccounts:accounts.filter(state => state.blown)};
   }
   function placement(store, sessionId, live = []) {
     const entry = store.entries.find(item => item.sessionId === sessionId) || live.find(item => item.sessionId === sessionId);
@@ -196,7 +194,7 @@
     }
     refreshBlown(store, [], savedAt);
     save(storage, store);
-    const state = accountState(store, accountId, [], savedAt);
+    const state = accountState(store, accountId);
     return {saved:true, added:!existing, blownUp:state.blown, account:state, placement:state.blown ? null : placement(store, entry.sessionId)};
   }
 
@@ -229,7 +227,7 @@
     slots[slot] = entry; writeLive(storage, slots);
     const live = loadLive(storage, Date.parse(savedAt));
     if (refreshBlown(store, live, savedAt).length) save(storage, store);
-    const state = accountState(store, entry.accountId, live, savedAt);
+    const state = accountState(store, entry.accountId, live);
     if (state.blown) { delete slots[slot]; writeLive(storage, slots); return {live:false, blownUp:true, account:state}; }
     return {live:true, blownUp:false, account:state, placement:placement(store, entry.sessionId, live)};
   }
@@ -260,7 +258,7 @@
     return {store, added, duplicates, conflicts, dropped};
   }
 
-  root.GoodTraderLadder = {KEY, LIVE_KEY, LIVE_TTL_MS, STARTING_BALANCE, MAX_DAILY_LOSS, DAY_TIME_ZONE, dayKey, MAX_ENTRIES,
+  root.GoodTraderLadder = {KEY, LIVE_KEY, LIVE_TTL_MS, STARTING_BALANCE, MAX_DAILY_LOSS, MAX_ENTRIES,
     entryFromRecord, validateEntry, parseStore, serialize, load, save, emptyStore,
     accountState, currentAccount, accountStatus, groupKey, board, placement, record, loadLive, setLive, clearLive, merge};
 })(globalThis);

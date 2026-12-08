@@ -299,25 +299,22 @@ test("ladder accounts start at $50,000 and only manual settled sessions count",(
   assert.equal(groups[0].latestRepeat.net,38.5);
 });
 
-test("losing $3,000 in one Taipei day blows up the account and removes it; losses on separate days do not",()=>{
+test("each session is one trading day: losing $3,000 in one day blows up the account; losses across days do not",()=>{
   const storage=memoryStorage();
   const a=openAccount(storage,"2026-12-08T01:00:00.000Z");
-  // 台北 12/8：−2,000；台北 12/9：−2,000 → 累計 −4,000 但單日未達 −3,000
   L.record(storage,ladderRecord({n:1,accountId:a,closed:loss(2000)}),"2026-12-08T01:00:00.000Z");
-  const day2=L.record(storage,ladderRecord({n:2,accountId:a,attempt:2,repeat:true,closed:loss(2000)}),"2026-12-08T17:00:00.000Z");
-  assert.deepEqual([day2.blownUp,day2.account.equity,day2.account.worstDay],[false,46000,-2000]);
-  // 同一天再虧 1,000 → 當天 −3,000，爆倉
-  const blown=L.record(storage,ladderRecord({n:3,accountId:a,attempt:3,repeat:true,closed:loss(1000)}),"2026-12-08T18:00:00.000Z");
+  const day2=L.record(storage,ladderRecord({n:2,accountId:a,attempt:2,repeat:true,closed:loss(2000)}),"2026-12-08T01:10:00.000Z");
+  assert.deepEqual([day2.blownUp,day2.account.equity,day2.account.worstDay,day2.account.tradingDays,day2.account.profit],[false,46000,-2000,2,-4000]);
+  const blown=L.record(storage,ladderRecord({n:3,accountId:a,attempt:3,repeat:true,closed:loss(3000)}),"2026-12-08T01:20:00.000Z");
   assert.deepEqual([blown.blownUp,blown.placement],[true,null]);
   const board=L.board(L.load(storage).store);
   assert.deepEqual([board.groups.length,board.blownAccounts.length,board.active.length],[0,1,0]);
-  // 下一場開新帳戶，重新從 $50,000 起
-  const b=openAccount(storage,"2026-12-08T19:00:00.000Z");
+  const b=openAccount(storage,"2026-12-08T02:00:00.000Z");
   assert.notEqual(a,b);
-  assert.equal(L.accountStatus(storage,b).equity,50000);
-  // 爆倉帳戶的場次即使晚到結算，也不會回到天梯
-  assert.equal(L.record(storage,ladderRecord({n:4,accountId:a,attempt:4,repeat:true}),"2026-12-08T20:00:00.000Z").blownUp,true);
-  assert.equal(L.board(L.load(storage).store).groups.length,0);
+  assert.deepEqual([L.accountStatus(storage,b).equity,L.accountStatus(storage,b).tradingDays],[50000,0]);
+  assert.equal(L.record(storage,ladderRecord({n:4,accountId:a,attempt:4,repeat:true}),"2026-12-08T03:00:00.000Z").blownUp,true);
+  const after=L.board(L.load(storage).store);
+  assert.deepEqual([after.groups.length,after.active.length,after.active[0].rank],[0,1,1]);
 });
 
 test("live sessions rank with open P&L and blow up the account in real time",()=>{
@@ -326,16 +323,14 @@ test("live sessions rank with open P&L and blow up the account in real time",()=
   const a=openAccount(storage,now);
   L.record(storage,ladderRecord({accountId:a,closed:loss(2500)}),"2026-12-08T02:00:00.000Z");
   const live=L.setLive(storage,"slot-a",ladderRecord({n:2,attempt:2,repeat:true,ended:false,closed:[],equity:55,accountId:a}),now);
-  assert.deepEqual([live.live,live.placement.board,live.placement.rank,live.account.todayPnl,live.account.todayRoom],[true,"repeat",1,-2445,555]);
+  assert.deepEqual([live.live,live.placement.board,live.placement.rank,live.account.todayPnl,live.account.todayRoom,live.account.tradingDays],[true,"repeat",1,55,3055,2]);
+  L.setLive(storage,"slot-a",ladderRecord({n:2,attempt:2,repeat:true,ended:false,closed:[],equity:-2999,accountId:a}),now);
   assert.equal(L.loadLive(storage,Date.parse(now)).length,1);
-  L.setLive(storage,"slot-a",ladderRecord({n:2,attempt:2,repeat:true,ended:false,closed:[],equity:-100,accountId:a}),now);
-  assert.equal(L.loadLive(storage,Date.parse(now)).length,1);
-  const blown=L.setLive(storage,"slot-a",ladderRecord({n:2,attempt:2,repeat:true,ended:false,closed:[],equity:-500,accountId:a}),now);
+  const blown=L.setLive(storage,"slot-a",ladderRecord({n:2,attempt:2,repeat:true,ended:false,closed:[],equity:-3000,accountId:a}),now);
   assert.deepEqual([blown.live,blown.blownUp],[false,true]);
   assert.equal(L.loadLive(storage,Date.parse(now)).length,0);
   assert.equal(L.board(L.load(storage).store).groups.length,0);
   assert.notEqual(openAccount(storage,now),a);
-  // 過期的進行中紀錄不顯示
   const b=L.load(storage).store.currentAccountId;
   L.setLive(storage,"slot-b",ladderRecord({n:5,ended:false,closed:[],equity:1,accountId:b}),"2026-12-07T01:00:00.000Z");
   assert.equal(L.loadLive(storage,Date.parse(now)).length,0);
