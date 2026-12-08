@@ -218,6 +218,7 @@ function finish() {
   const list = document.querySelector("#trades"); list.replaceChildren();
   for (const trade of sim.S.closed) { const item = document.createElement("li"); item.textContent = "進場 " + trade.entry + " → 出場 " + trade.exit + " · " + trade.why + " · 淨損益 $" + (trade.pnl - trade.comm).toFixed(2); list.append(item); }
   draw();
+  if (typeof recordLadder === "function" && ladderReady) recordLadder();
 }
 document.querySelector("#finish").onclick = finish;
 document.querySelector("#save").onclick = () => {
@@ -488,9 +489,7 @@ if (aiMode) retryAI.textContent = "5 分 K 收盤判斷／重試";
 
 const exportSession = document.createElement("button");
 exportSession.textContent = "匯出本局紀錄";
-exportSession.onclick = async () => {
-  exportSession.disabled = true;
-  try {
+async function buildSessionRecord() {
   const dataset = await GoodTraderContracts.dataset({
     id:imported?.id || "synthetic-"+scenarioId+"-v1",bars,instrument,
     source:imported ? {type:"user-file",license:"user-supplied-unverified"} : {type:"synthetic",generator:scenarioId,version:1},
@@ -506,8 +505,15 @@ exportSession.onclick = async () => {
     source:imported ? {type:"user-file",datasetId:imported.id} : {type:"synthetic",version:1},
     mode,rule,cursor,ended,aiDecisions,
     legacyStrategy:legacyKey ? {key:legacyKey,sourceCommit:"44d55182a5d2500c0bd758c0ba0b010a1e58f6f3",rule:legacyCoach.rule,state:legacyCoach.state} : null,
-    closed:sim.S.closed,statistics:GoodTraderStats.summarize(sim.S.closed),reflection:document.querySelector("#reflection").value
+    closed:sim.S.closed,statistics:GoodTraderStats.summarize(sim.S.closed),reflection:document.querySelector("#reflection").value,
+    scenarioTitle:scenario.title,maxDrawdown:sim.S.maxDD,dailyLossHit:!!sim.S.locked
   };
+  return record;
+}
+exportSession.onclick = async () => {
+  exportSession.disabled = true;
+  try {
+  const record = await buildSessionRecord();
   const url=URL.createObjectURL(new Blob([JSON.stringify(record,null,2)],{type:"application/json"}));
   const link=document.createElement("a"); link.href=url;link.download="good-trader-session.json";link.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -518,6 +524,26 @@ exportSession.onclick = async () => {
 document.querySelector("#review").append(exportSession);
 const compareLink=document.createElement("a");compareLink.href="/results/";compareLink.textContent="匯入紀錄比較各模式 →";
 document.querySelector("#review").append(compareLink);
+const ladderLink=document.createElement("a");ladderLink.href="/ladder/";ladderLink.textContent="查看我的個人天梯 →";
+document.querySelector("#review").append(ladderLink);
+var ladderRecorded=false;
+async function recordLadder() {
+  if (ladderRecorded || !ended) return;
+  ladderRecorded=true;
+  const status=document.querySelector("#ladderStatus");
+  if (mode!=="exam") { status.textContent="個人天梯：教學與全 AI 是示範，不計入。"; return; }
+  try {
+    const result=GoodTraderLadder.record(localStorage,await buildSessionRecord());
+    if (!result.saved) { status.textContent="個人天梯："+result.reason; return; }
+    const place=result.placement;
+    status.textContent="個人天梯："+(place.board==="first"?"首次練習榜":"重練榜（已知結局）")+"第 "+place.rank+" 名，共 "+place.total+" 場"+(place.personalBest&&place.total>1?" · 個人最佳！":"")+"。只記在這個瀏覽器。";
+  } catch {
+    ladderRecorded=false;
+    status.textContent="個人天梯：無法寫入這個瀏覽器，請匯出本局紀錄保存。";
+  }
+}
+var ladderReady=true;
+if (ended) recordLadder();
 
 function addDecisionRetries() {
   const list = document.querySelector("#decisionRetries");

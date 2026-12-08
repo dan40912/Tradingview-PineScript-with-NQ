@@ -50,6 +50,9 @@ try {
     assert.equal(await page.locator("#state").innerText(),before);
     await page.locator("#finish").click();
     assert.equal(await page.locator("#assessment li").count(),4);
+    await page.getByText(/個人天梯：首次練習榜第 1 名，共 1 場/).waitFor();
+    await page.reload();
+    await page.getByText(/個人天梯：首次練習榜第 1 名，共 1 場/).waitFor();
     await page.getByRole("button",{name:"回看進場"}).first().click();
     assert.match(await page.locator("#review").innerText(),/結算後回看/);
     await page.locator("#reflection").fill("先確認失效點");
@@ -70,6 +73,7 @@ try {
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("goodTrader.practice.v1.ai")).sessionId),evidence.sessionId);
     await page.locator("#finish").click();
     assert.match(await page.locator("#aiReview").innerText(),/mock／mock/);
+    assert.match(await page.locator("#ladderStatus").innerText(),/示範，不計入/);
     const exported=page.waitForEvent("download");
     await page.getByRole("button",{name:"匯出本局紀錄"}).click();
     const download=await exported;
@@ -89,6 +93,32 @@ try {
     assert.equal(await page.locator("tbody tr").count(),1);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await page.screenshot({path:"artifacts/results-"+width+".png",fullPage:true});
+    await page.goto(origin+"/replay/");
+    page.once("dialog",dialog=>dialog.accept());
+    await page.getByRole("button",{name:"重新練習"}).click();
+    await page.waitForLoadState("load");
+    await page.getByText("重練第 2 次").waitFor();
+    for (let i=0;i<3;i++) await page.locator("#advance").click();
+    await page.locator("#finish").click();
+    await page.getByText(/個人天梯：重練榜（已知結局）第 1 名，共 1 場/).waitFor();
+    await page.goto(origin+"/ladder/");
+    await page.getByText(/共 2 場手動練習，分成 1 個天梯/).waitFor();
+    assert.equal(await page.locator("table").count(),2);
+    assert.match(await page.locator("#ladder").innerText(),/首次練習榜/);
+    assert.match(await page.locator("#ladder").innerText(),/重練榜/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await page.screenshot({path:"artifacts/ladder-"+width+".png",fullPage:true});
+    const ladderExport=page.waitForEvent("download");
+    await page.locator("#export").click();
+    const ladderFile=JSON.parse(await readFile(await (await ladderExport).path(),"utf8"));
+    assert.equal(ladderFile.entries.length,2);
+    page.once("dialog",dialog=>dialog.accept());
+    await page.locator("#clear").click();
+    await page.getByText("已清除天梯。").waitFor();
+    await page.locator("#import").setInputFiles({name:"ladder.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(ladderFile))});
+    await page.getByText(/已匯入 2 場；重複 0 場/).waitFor();
+    await page.locator("#import").setInputFiles({name:"ladder.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(ladderFile))});
+    await page.getByText(/已匯入 0 場；重複 2 場/).waitFor();
     await page.goto(origin+"/data/");
     const csv="timestamp,open,high,low,close,symbol\n"+Array.from({length:16},(_,i)=>new Date(Date.parse("2026-01-02T14:30:00Z")+i*60000).toISOString()+","+(i?19990:20000)+",20001,19989,19990,MNQ").join("\n");
     await page.locator("#file").setInputFiles({name:"own.csv",mimeType:"text/csv",buffer:Buffer.from(csv)});
@@ -112,7 +142,7 @@ try {
     assert.equal(await page.locator("#trades li").count(),1);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     assert.deepEqual(errors,[]);
-    console.log(width+"px homepage, plan, replay, restore, review and AI passed");
+    console.log(width+"px homepage, plan, replay, restore, review, ladder and AI passed");
     await context.close();
   }
 } finally {

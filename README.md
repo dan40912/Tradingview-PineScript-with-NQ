@@ -16,6 +16,7 @@ Node.js 20 以上，在專案根目錄執行 npm start，開啟 http://127.0.0.1
 - 四步交易計畫及 JSON 匯入匯出。
 - NQ／MNQ CSV 的本機解析、品質預覽與回放。
 - 同方向 K 棒策略參數編輯、JSON 匯入匯出與本局鎖定。
+- 本機個人天梯（/ladder/）：手動練習結算後自動記錄，首次與重練分開排名，可匯出／匯入。
 
 詳見 docs/GOOD-TRADER-SPEC.md 與 docs/IMPLEMENTATION-STATUS.md。
 AI 連線已支援 Codex CLI 與本機環境指定的 OpenAI API，設定頁有連線測試。完整角色整合與行情來源擴充仍在實作範圍。公開頁面使用合成行情，使用者行情保存在頁籤工作階段中。

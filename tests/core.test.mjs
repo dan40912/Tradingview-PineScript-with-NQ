@@ -267,3 +267,61 @@ test("Trade statistics use net profit and all closed trades as denominator",asyn
   assert.equal(summarize([]).winRate,null);
   assert.throws(()=>summarize([{pnl:1,comm:-1}]),/無效/);
 });
+
+await import("../public/replay/ladder.js");
+function ladderRecord(overrides={}) {
+  return {type:"good-trader-session",version:1,ended:true,mode:"exam",sessionId:"00000000-0000-0000-0000-00000000000"+(overrides.n ?? 1),parentSessionId:null,
+    scenario:"opening",scenarioTitle:"開盤追價練習",attempt:1,repeat:false,instrument:"MNQ",
+    dataset:{hash:"b".repeat(64),source:{type:"synthetic"}},simulation:{version:1,quantity:1,dailyLimit:100,commissionPerSide:0.75},
+    closed:[{pnl:20,comm:1.5,inst:"MNQ",qty:1}],maxDrawdown:5,dailyLossHit:false,...overrides};
+}
+function memoryStorage(){const map=new Map();return {getItem:k=>map.has(k)?map.get(k):null,setItem:(k,v)=>map.set(k,String(v)),removeItem:k=>map.delete(k)};}
+
+test("ladder records only settled manual sessions and ranks first attempts apart from repeats",()=>{
+  const storage=memoryStorage();
+  assert.equal(GoodTraderLadder.record(storage,ladderRecord({mode:"teach"})).saved,false);
+  assert.equal(GoodTraderLadder.record(storage,ladderRecord({mode:"ai"})).saved,false);
+  assert.equal(GoodTraderLadder.record(storage,ladderRecord({ended:false})).saved,false);
+  const first=GoodTraderLadder.record(storage,ladderRecord(),"2026-12-08T01:00:00.000Z");
+  assert.deepEqual([first.saved,first.added,first.placement.board,first.placement.rank,first.placement.total],[true,true,"first",1,1]);
+  // 同一 session 再結算（例如重載）不重複計分
+  assert.equal(GoodTraderLadder.record(storage,ladderRecord(),"2026-12-08T02:00:00.000Z").added,false);
+  const r2=GoodTraderLadder.record(storage,ladderRecord({n:2,attempt:2,repeat:true,closed:[{pnl:-10,comm:1.5,inst:"MNQ",qty:1}]}),"2026-12-08T03:00:00.000Z");
+  const r3=GoodTraderLadder.record(storage,ladderRecord({n:3,attempt:3,repeat:true,closed:[{pnl:40,comm:1.5,inst:"MNQ",qty:1}]}),"2026-12-08T04:00:00.000Z");
+  assert.deepEqual([r2.placement.board,r2.placement.rank],["repeat",1]);
+  assert.deepEqual([r3.placement.rank,r3.placement.total,r3.placement.personalBest],[1,2,true]);
+  const [group]=GoodTraderLadder.board(GoodTraderLadder.load(storage).entries);
+  assert.deepEqual(group.first.map(e=>e.net),[18.5]);
+  assert.deepEqual(group.repeat.map(e=>[e.rank,e.net]),[[1,38.5],[2,-11.5]]);
+  assert.equal(group.latestRepeat.net,38.5);
+});
+
+test("ladder separates risk settings and breaks ties by daily-loss, drawdown, then time",()=>{
+  const storage=memoryStorage();
+  GoodTraderLadder.record(storage,ladderRecord({simulation:{version:1,quantity:1,dailyLimit:300,commissionPerSide:0.75}}),"2026-12-08T01:00:00.000Z");
+  GoodTraderLadder.record(storage,ladderRecord({n:2}),"2026-12-08T01:00:00.000Z");
+  assert.equal(GoodTraderLadder.board(GoodTraderLadder.load(storage).entries).length,2);
+  const base={attempt:2,repeat:true};
+  const entries=[
+    ladderRecord({...base,n:3,dailyLossHit:true,maxDrawdown:1}),ladderRecord({...base,n:4,maxDrawdown:9}),
+    ladderRecord({...base,n:5,maxDrawdown:2}),ladderRecord({...base,n:6,maxDrawdown:2})
+  ].map((r,i)=>GoodTraderLadder.entryFromRecord(r,"2026-12-08T0"+(5-i)+":00:00.000Z").entry);
+  const [group]=GoodTraderLadder.board(entries);
+  assert.deepEqual(group.repeat.map(e=>e.sessionId.at(-1)),["6","5","4","3"]);
+});
+
+test("ladder import validates, de-duplicates, keeps existing on conflict and refuses corrupt storage",()=>{
+  const a=GoodTraderLadder.entryFromRecord(ladderRecord(),"2026-12-08T01:00:00.000Z").entry;
+  const b=GoodTraderLadder.entryFromRecord(ladderRecord({n:2,attempt:2,repeat:true}),"2026-12-08T02:00:00.000Z").entry;
+  const merged=GoodTraderLadder.merge([a],GoodTraderLadder.parseStore(GoodTraderLadder.serialize([a,b,])));
+  assert.deepEqual([merged.added,merged.duplicates,merged.entries.length],[1,1,2]);
+  const conflict=GoodTraderLadder.merge([a],[{...a,net:999}]);
+  assert.deepEqual([conflict.conflicts,conflict.entries[0].net],[1,18.5]);
+  assert.throws(()=>GoodTraderLadder.parseStore(JSON.stringify({type:"good-trader-ladder",version:1,entries:[{...a,repeat:true}]})),/首次／重練/);
+  assert.throws(()=>GoodTraderLadder.parseStore(JSON.stringify({type:"good-trader-ladder",version:1,entries:[{...a,wins:3}]})),/筆數/);
+  assert.throws(()=>GoodTraderLadder.parseStore("{}"),/格式/);
+  const storage=memoryStorage();storage.setItem(GoodTraderLadder.KEY,"not json");
+  const result=GoodTraderLadder.record(storage,ladderRecord());
+  assert.equal(result.saved,false);
+  assert.equal(storage.getItem(GoodTraderLadder.KEY),"not json");
+});
