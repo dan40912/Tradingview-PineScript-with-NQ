@@ -1,7 +1,7 @@
-.market-chart{min-width:0;background:#0a0c0f;color:#dce4ef;border:1px solid #262e38;border-radius:8px;overflow:hidden}
+.market-chart{min-width:0;background:#f6f8fb;color:#102033;border:1px solid #d8e0ea;border-radius:8px;overflow:hidden}
 .market-chart [data-ohlc]{margin:0;padding:8px 10px;min-height:2.25rem;font:12px/1.45 ui-monospace,monospace;overflow-wrap:anywhere}
-.market-chart .chart-tools{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:6px 10px;border-bottom:1px solid #262e38}
+.market-chart .chart-tools{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:6px 10px;border-bottom:1px solid #d8e0ea}
 .market-chart .chart-tools label{display:inline-flex;align-items:center;gap:4px;margin:0;font-size:14px}
 .market-chart .chart-tools input,.market-chart .chart-tools select{width:auto;margin:0;padding:3px 5px}
 .market-chart .chart-tools button{padding:4px 7px;font-size:14px}
-.market-chart canvas{display:block;width:100%;height:clamp(335px,47vw,510px);border:0;border-radius:0;touch-action:pan-y;cursor:crosshair;background:#0a0c0f}
+.market-chart canvas{display:block;width:100%;height:clamp(335px,47vw,510px);border:0;border-radius:0;touch-action:pan-y;cursor:crosshair;background:#f6f8fb}

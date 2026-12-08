@@ -1,6 +1,10 @@
 /* Canvas layout and colors adapted from GOOD TRADER Replay's original chart. */
 (() => {
-  const colors = {bg:'#0a0c0f',grid:'#171c22',line:'#262e38',ink:'#d9dee4',muted:'#7f8a96',buy:'#23a55a',sell:'#e0393e',accent:'#e8a33a',vwap:'#b18cff',level:'#c79a55'};
+  const colors = {
+    bg:'#f6f8fb',grid:'#e7edf4',line:'#d8e0ea',ink:'#102033',muted:'#667488',
+    buy:'#008565',sell:'#d92d20',accent:'#8a6a2b',accentInk:'#fff',vwap:'#7252a3',
+    level:'#8a6a2b',raise:'#e6edf5'
+  };
   const number = new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   const clock = new Intl.DateTimeFormat('en-GB',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   const date = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -34,7 +38,7 @@
     const timeframe = root.querySelector('[data-timeframe]');
     const current = root.querySelector('[data-chart-current]');
     const layers = Object.fromEntries([...root.querySelectorAll('[data-layer]')].map(input=>[input.dataset.layer,input]));
-    let frame = {}, tf = 1, all = [], count = 75, offset = 0, hover, drag, geometry;
+    let frame = {}, tf = 1, all = [], count = 110, offset = 0, hover, drag, geometry;
     function line(x1,y1,x2,y2,color,dash=[]) {
       ctx.strokeStyle=color;ctx.setLineDash(dash);ctx.beginPath();
       ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([]);
@@ -127,7 +131,7 @@
         const py=y(frame.price);
         line(0,snap(py),plot,snap(py),colors.accent,[2,3]);
         ctx.fillStyle=colors.accent;ctx.fillRect(plot+1,py-10,76,20);
-        label(number.format(frame.price),plot+6,py,colors.bg);
+        label(number.format(frame.price),plot+6,py,colors.accentInk);
       }
       let bar=latest;
       if(hover && hover.x>=0 && hover.x<plot && hover.y>=0 && hover.y<h-axis){
@@ -136,7 +140,7 @@
         line(snap(hover.x),0,snap(hover.x),h-axis,colors.muted,[3,3]);
         if(hover.y<priceH){
           line(0,snap(hover.y),plot,snap(hover.y),colors.muted,[3,3]);
-          ctx.fillStyle='#1f2630';ctx.fillRect(plot+1,hover.y-9,76,18);
+          ctx.fillStyle=colors.raise;ctx.fillRect(plot+1,hover.y-9,76,18);
           label(number.format(Math.round((hi-(hover.y-8)/(priceH-16)*(hi-lo))*4)/4),plot+6,hover.y,colors.ink);
         }
       }
@@ -159,7 +163,7 @@
     canvas.addEventListener('wheel',e=>{
       e.preventDefault();count=Math.min(450,Math.max(12,Math.round(count*(e.deltaY>0?1.16:.86))));render();
     },{passive:false});
-    timeframe.onchange=()=>{tf=Number(timeframe.value);offset=0;update();};
+    timeframe.onchange=()=>{tf=Number(timeframe.value);count=tf===1?110:90;offset=0;update();};
     current.onclick=()=>{offset=0;render();};
     for(const control of Object.values(layers))control.onchange=render;
     new ResizeObserver(render).observe(canvas);

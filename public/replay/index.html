@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>回放練習｜Good Trader</title>
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/chart/chart.css">
 <body>
 <header><a class="brand" href="/">GOOD TRADER<span>交易練習室</span></a><nav aria-label="主要導覽"><a href="/contest/">線上比賽</a><a href="/replay/" aria-current="page">回放練習</a><a href="/practice-ladder/">本機練習紀錄</a><a href="/plan/">交易計畫</a><a href="/results/">成績比較</a><a href="/data/">匯入行情</a><a href="/settings/">AI 設定</a><a href="/help/">說明</a></nav></header>
 <main class="desk-page">
@@ -62,7 +62,7 @@
 <div class="desk">
   <section class="stage" aria-label="行情與回放">
     <p id="state" class="state-line" role="status"></p>
-    <p id="registerMissing" hidden>先登記名字才能開始 <button type="button">登記</button></p><div class="market-chart"><div class="chart-tools"><label>週期<select data-timeframe><option value="1">1m</option><option value="5">5m</option><option value="15">15m</option></select></label><label><input type="checkbox" data-layer="volume" checked>成交量</label><label><input type="checkbox" data-layer="vwap" checked>VWAP</label><label><input type="checkbox" data-layer="levels" checked>價位</label><button type="button" data-chart-current disabled>回到現在</button></div><p data-ohlc>等待行情</p><canvas id="chart" width="1000" height="420" aria-label="逐根回放價格圖"></canvas></div>
+    <p id="registerMissing" hidden>先登記名字才能開始 <button type="button">登記</button></p><div class="market-chart"><div class="chart-tools"><label>週期<select data-timeframe><option value="1">1m</option><option value="5">5m</option><option value="15">15m</option></select></label><label><input type="checkbox" data-layer="volume" checked>成交量</label><label><input type="checkbox" data-layer="vwap" checked>VWAP</label><label><input type="checkbox" data-layer="levels">價位</label><button type="button" data-chart-current disabled>回到現在</button></div><p data-ohlc>等待行情</p><canvas id="chart" width="1000" height="420" aria-label="逐根回放價格圖"></canvas></div>
     <div class="playback" role="group" aria-label="回放控制">
       <button id="play" disabled type="button" class="play">▶ 自動播放</button>
       <label class="compact speed">速度<select id="speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="10">10×</option><option value="20">20×</option><option value="30">30×</option><option value="60">60×</option></select></label><span>1× ＝ 每秒 1 根</span>

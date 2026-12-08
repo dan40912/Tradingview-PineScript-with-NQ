@@ -62,6 +62,10 @@ try{
     assert.match(await page.locator('[data-ohlc]').innerText(),/ET.*O .*H .*L .*C .*V /);
     await page.locator('[data-timeframe]').selectOption('1');
     const chart=page.locator('#chart');
+    assert.equal(await page.locator('.chart-tools').evaluate(element=>getComputedStyle(element).display),'flex');
+    assert.equal(await chart.evaluate(element=>Array.from(element.getContext('2d').getImageData(1,1,1,1).data).join(',')),'246,248,251,255');
+    await page.locator('[data-layer=levels]').check();
+    await page.locator('[data-layer=levels]').uncheck();
     await chart.hover();
     await page.mouse.wheel(0,-250);
     const rect=await chart.boundingBox();
