@@ -142,6 +142,7 @@ const legacyCoach = legacyKey ? GoodTraderLegacy.create({key:legacyKey,sim,bars,
 if (legacyCoach) coachMessage = legacyCoach.message;
 document.querySelector("#legacyAvailability").hidden = !teaching;
 document.querySelector("#legacyAvailability").textContent = legacyKey ? "原型規則 · 背景由使用者提供，尚未驗證來源計算。" : "目前為同方向示範。原型高頻／穩健需前日價值區與同合約背景；高 RR 另需前日收盤與 ATR。資料不足的選項停用。";
+const replayChart = GoodTraderChart.create(document.querySelector("#chart"));
 function draw() {
   document.querySelector("#instrumentInfo").textContent = "固定 1 口 " + instrument + "，TP " + rule.tp + "／SL " + rule.sl + " 點。日損上限 $" + dailyLimit + "。";
   document.querySelector("#ruleSummary").textContent = rule.name + " · 連續 " + rule.count + " 根確認 · TP " + rule.tp + "／SL " + rule.sl + " 點";
@@ -156,8 +157,6 @@ function draw() {
   document.querySelector("#coach").hidden = !watchOnly;
   document.querySelector("#coach").textContent = coachMessage;
   drawPanel();
-  const canvas = document.querySelector("#chart"), ctx = canvas.getContext("2d");
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
   const visible = bars.slice(0, cursor);
   const table = document.querySelector("#visibleBars");
   table.replaceChildren();
@@ -170,21 +169,8 @@ function draw() {
   }
   document.querySelector("#currentOpen").textContent = "第 " + (cursor+1) + " 根開盤 " + bars[cursor].o;
 
-  const pos = sim.S.pos;
-  const levels = pos.qty ? [pos.avg, pos.tp, pos.sl].filter(Number.isFinite) : [];
-  const values = visible.flatMap(b => [b.h, b.l]).concat(bars[cursor].o, levels);
-  const low = Math.min(...values) - 3, high = Math.max(...values) + 3;
-  const y = price => canvas.height - 25 - (price - low) / (high - low) * (canvas.height - 50);
-  const width = canvas.width / Math.max(65, cursor + 5);
-  ctx.font = "14px system-ui";
-  for (const [i, bar] of visible.entries()) {
-    ctx.strokeStyle = ctx.fillStyle = bar.c >= bar.o ? "#297453" : "#bd4b3f";
-    ctx.beginPath(); ctx.moveTo((i + 1) * width, y(bar.h)); ctx.lineTo((i + 1) * width, y(bar.l)); ctx.stroke();
-    const bodyWidth=Math.min(8,width*0.65);
-    ctx.fillRect((i + 1) * width - bodyWidth/2, Math.min(y(bar.o), y(bar.c)), bodyWidth, Math.max(2, Math.abs(y(bar.c) - y(bar.o))));
-  }
-  drawMarks(ctx, canvas, y, width);
-  ctx.fillStyle = "#182e45"; ctx.fillText("當根開盤 " + bars[cursor].o.toFixed(2), 15, 20);
+  replayChart.update({id:sessionId,bars:visible,price:ended ? sim.S.last : bars[cursor].o,
+    position:sim.S.pos,fills:sim.S.fills,levels:imported?.levels,revealDate:ended});
   document.querySelector("#state").textContent = (imported ? marketTime(bars[cursor].m) + " · " : "") + "第 " + (cursor + 1) + " 根 · 部位 " + sim.S.pos.qty + " · 淨損益 $" + sim.dayPnl().toFixed(2) + (sim.S.locked ? " · 已觸及日損上限" : "");
   for (const id of ["advance", "buy", "sell", "flat", "finish"]) document.getElementById(id).disabled = !player || ended || aiPending || (sim.S.locked && id !== "finish") || (watchOnly && ["buy","sell","flat"].includes(id));
   document.querySelector("#play").disabled = !player || ended || (sim.S.locked && !playTimer);
@@ -765,28 +751,6 @@ function drawPanel() {
   log.replaceChildren();
   if (!items.length) { const item = document.createElement("li"); item.textContent = watchOnly ? "還沒有動作。按「自動播放」或「下一根 K 棒」開始。" : "還沒有動作。"; log.append(item); }
   for (const entry of items.slice(0, 14)) { const item = document.createElement("li"); item.className = entry.kind; item.textContent = entry.text; log.append(item); }
-}
-function drawMarks(ctx, canvas, y, width) {
-  const indexAt = minute => { let found = 0; for (let i = 0; i <= cursor; i++) if (bars[i].m <= minute) found = i; return found; };
-  const pos = sim.S.pos;
-  ctx.save();
-  ctx.setLineDash([6, 5]); ctx.lineWidth = 1.5; ctx.font = "13px system-ui";
-  if (pos.qty) for (const [price, color, label] of [[pos.avg,"#182e45","均價"],[pos.tp,"#297453","止盈"],[pos.sl,"#bd4b3f","止損"]]) {
-    if (!Number.isFinite(price)) continue;
-    ctx.strokeStyle = ctx.fillStyle = color;
-    ctx.beginPath(); ctx.moveTo(0, y(price)); ctx.lineTo(canvas.width, y(price)); ctx.stroke();
-    ctx.fillText(label + " " + price.toFixed(2), canvas.width - 130, y(price) - 5);
-  }
-  ctx.setLineDash([]);
-  for (const fill of sim.S.fills) {
-    const x = (indexAt(fill.t) + 1) * width, py = y(fill.price), up = fill.side > 0;
-    ctx.fillStyle = up ? "#1f6b4a" : "#a83a2f";
-    ctx.beginPath();
-    if (up) { ctx.moveTo(x, py + 4); ctx.lineTo(x - 7, py + 15); ctx.lineTo(x + 7, py + 15); }
-    else { ctx.moveTo(x, py - 4); ctx.lineTo(x - 7, py - 15); ctx.lineTo(x + 7, py - 15); }
-    ctx.closePath(); ctx.fill();
-  }
-  ctx.restore();
 }
 function setPlaying(on) {
   if (on && (ended || sim.S.locked)) on = false;
