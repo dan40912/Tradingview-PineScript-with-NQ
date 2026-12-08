@@ -1,4 +1,5 @@
 const $=id=>document.getElementById(id),money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);
+const exchangeClock=new Intl.DateTimeFormat("en-GB",{timeZone:"America/New_York",hour:"2-digit",minute:"2-digit"});
 let current=null,inFlight=false,stopped=false,lastBar=-1,lastRound=null,connected=false;
 const notice=text=>{$('notice').textContent=text;};
 function row(values){const tr=document.createElement('tr');for(const value of values){const td=document.createElement('td');td.textContent=value;tr.append(td);}return tr;}
@@ -17,7 +18,7 @@ function chart(){
   if(!round)return;
   if(lastBar!==round.bar||lastRound!==round.id){
     lastBar=round.bar;lastRound=round.id;
-    $('bars').replaceChildren(...round.bars.map(bar=>row([new Intl.DateTimeFormat('en-GB',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit'}).format(new Date(bar.m*60000)),bar.o,bar.h,bar.l,bar.c])));
+    $('bars').replaceChildren(...round.bars.map(bar=>row([exchangeClock.format(new Date(bar.m*60000)),bar.o,bar.h,bar.l,bar.c])));
   }
   const account=selected();
   marketChart.update({id:round.id,bars:round.bars,price:round.open??round.bars.at(-1)?.c,
@@ -30,6 +31,6 @@ async function command(input){while(inFlight)await new Promise(resolve=>setTimeo
 $('nicknameForm').onsubmit=e=>{e.preventDefault();void command({type:'nickname',nickname:$('nickname').value});};
 $('join').onclick=async()=>{const lane=$('lane').value,data=await command({type:'account.join',lane});if(data)await command({type:'round.join',accountId:data.result.accountId,roundId:data.round.id,instrument:$('instrument').value});};
 function trade(type,side){const a=selected();if(!a)return;const input={type,accountId:a.id,clientOrderId:crypto.randomUUID()};if(type==='order.place')Object.assign(input,{side,orderType:$('orderType').value,qty:Number($('qty').value),price:Number($('price').value),tpPoints:Number($('tp').value),slPoints:Number($('sl').value)});void command(input);}
-$('buy').onclick=()=>trade('order.place',1);$('sell').onclick=()=>trade('order.place',-1);$('flatten').onclick=()=>trade('position.flatten');$('cancel').onclick=()=>trade('order.cancel');$('lane').onchange=accountView;$('filter').onchange=ranking;
+$('buy').onclick=()=>trade('order.place',1);$('sell').onclick=()=>trade('order.place',-1);$('flatten').onclick=()=>trade('position.flatten');$('cancel').onclick=()=>trade('order.cancel');$('lane').onchange=()=>{accountView();chart();};$('filter').onchange=ranking;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh();});window.addEventListener('pagehide',()=>{stopped=true;});window.addEventListener('pageshow',()=>{stopped=false;void refresh();});
 await refresh();setInterval(refresh,1000);

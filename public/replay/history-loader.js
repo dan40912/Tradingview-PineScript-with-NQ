@@ -49,6 +49,15 @@ try{
   }else{
     source.textContent='使用者自帶行情';
   }
+  globalThis.GoodTraderExternalAI=false;
+  if(['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&
+     (params.get('engine')==='external'||params.get('mode')==='ai')){
+    try{
+      const response=await fetch('/api/ai/health',{signal:AbortSignal.timeout(2000)});
+      if(response.ok){const data=await response.json();globalThis.GoodTraderExternalAI=!!(data.provider&&data.model);}
+    }catch{}
+  }
+  document.getElementById('externalAvailability').hidden=params.get('mode')!=='ai'||globalThis.GoodTraderExternalAI;
   const script=document.createElement('script');
   script.src='/replay/replay.js';
   document.body.append(script);

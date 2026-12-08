@@ -32,14 +32,10 @@ The platform adaptation does not include the original spec's Google OAuth, Postg
 
 Use the Sites skill workflow with this checkout, `.openai/hosting.json`, build output and Drizzle migrations. Preserve project identity and the Public audience. The source helper commits and pushes to the Site's own source repository; the original GitHub repository is not changed by that operation.
 
-## Historical data correction (2026-12-08)
+## Real historical replay
 
-The default `/replay/` now loads the original real NQ historical data, not generated scenarios: 120 trading days from 2024-02-26 through 2026-11-19, 390 one-minute RTH bars per day (09:30–16:00 New York). The 46,800 OHLCV records exactly match the original `days.json`; source hash and extraction are documented in `history/provenance.json`. Prices are decoded from the original base and quarter-point offsets, never invented or interpolated. UTC timestamps handle New York DST.
+The default starts at 09:25 America/New_York. Practice may start at 07:00 or 09:30 and uses the source bars through 15:59. A draw avoids days already drawn in the selected scenario until its pool is exhausted. The browser retains the current draw across a reload and shows the original date and contract at settlement. Chart intervals use complete contiguous buckets; VWAP is based on completed 1-minute bars and starts at 09:30.
 
-The date selector, contract, data source and NQ/MNQ simulation choice are shown in the replay UI. MNQ uses NQ historical prices with MNQ point value and commission, clearly labeled; this is not native MNQ market data. Manual, coach and built-in AI use the same selected history. Exported sessions retain `historical` provenance and original contract. Synthetic teaching scenarios remain explicit opt-in options.
+The contest continues to use its existing 120-bar format and server clock. Each round uses one common historical day. Its API exposes completed candles and the live open. The original date and full market data are available through the finished round audit. Prices from public historical sources may still be recognizable.
 
-Online rounds now use the first 120 real RTH bars of a selected original day. An untraded scheduled legacy round can be upgraded without changing players, accounts, bookings or trade records. Active/finished old rounds retain their original source and history. The original daily schedule and account/ranking rules are unchanged.
-
-Historical dates are intentionally available for backtesting through `/api/history/catalog` and `/api/history/day?date=...`. They may be looked up in advance, so historical replay is not an unpredictable, cheat-proof tournament feed. The online round endpoint still sends only completed bars and the current open.
-
-Verification: `npm run test:history-browser`; `node scripts/check-original-history.mjs <original-days.json>`; `npm test`; `npm run test:browser`.
+Run npm test, npm run test:browser, npm run test:history-browser, and npm run check with Node 22.12 or later. Use scripts/check-original-history.mjs with the original days.json and scripts/check-raw-history.py with a checkout of the original GitHub repository to verify all 64,800 bars.

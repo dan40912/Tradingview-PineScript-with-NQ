@@ -4,6 +4,12 @@ const test = document.querySelector("#test");
 let health = null;
 let busy = false;
 async function checkHealth() {
+  if (!['localhost','127.0.0.1','[::1]'].includes(location.hostname)) {
+    healthStatus.textContent = "線上版未提供外部模型服務，僅本機版可用。";
+    test.disabled = true;
+    document.querySelector("#health").disabled = true;
+    return;
+  }
   healthStatus.textContent = "檢查本機服務…";
   try {
     const response = await fetch("/api/ai/health", {signal:AbortSignal.timeout(5000)});

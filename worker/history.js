@@ -6,7 +6,6 @@ export function decodeDay(day){
   const midnight=Date.UTC(year,month-1,date)+(12-nyHour)*3600000;
   return day.bars.map(([minute,o,h,l,c,v])=>({m:midnight/60000+minute,o:day.base+o/4,h:day.base+h/4,l:day.base+l/4,c:day.base+c/4,v}));
 }
-export const historyCatalog=()=>historicalDays.map(d=>({date:d.td,contract:d.contract,source:d.src,bars:d.bars.length})).reverse();
 const labels={VAH:'VAH',POC:'POC',VAL:'VAL',PDH:'前日高',PDL:'前日低',PDC:'前日收'};
 export const priceLevels=day=>Object.entries(labels).filter(([key])=>Number.isFinite(day?.lv?.[key])).map(([key,label])=>[label,day.lv[key]]);
 const sessionMinutes={early:420,default:565,open:570};

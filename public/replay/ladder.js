@@ -113,7 +113,7 @@
     const finished = new Set(store.entries.map(entry => entry.sessionId));
     const settled = store.entries.filter(entry => entry.accountId === accountId);
     const open = live.filter(entry => entry.accountId === accountId && !finished.has(entry.sessionId));
-    const days = [...settled, ...open].map(entry => entry.net);
+    const days = [...settled, ...open].filter(entry => !(entry.repeat && entry.datasetSource==="historical")).map(entry => entry.net);
     const pnl = days.reduce((sum, value) => sum + value, 0);
     const todayPnl = open.reduce((sum, entry) => sum + entry.net, 0);
     const worstDay = Math.min(0, ...days);

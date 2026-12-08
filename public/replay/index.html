@@ -5,7 +5,7 @@
 <title>回放練習｜Good Trader</title>
 <link rel="stylesheet" href="/style.css">
 <body>
-<header><a class="brand" href="/">GOOD TRADER<span>交易練習室</span></a><nav aria-label="主要導覽"><a href="/contest/">線上比賽與即時天梯</a><a href="/replay/" aria-current="page">回放練習</a><a href="/ladder/">全站天梯</a><a href="/plan/">交易計畫</a><a href="/results/">成績比較</a><a href="/data/">匯入行情</a><a href="/settings/">AI 設定</a><a href="/help/">說明</a></nav></header>
+<header><a class="brand" href="/">GOOD TRADER<span>交易練習室</span></a><nav aria-label="主要導覽"><a href="/contest/">線上比賽</a><a href="/replay/" aria-current="page">回放練習</a><a href="/practice-ladder/">本機練習紀錄</a><a href="/plan/">交易計畫</a><a href="/results/">成績比較</a><a href="/data/">匯入行情</a><a href="/settings/">AI 設定</a><a href="/help/">說明</a></nav></header>
 <main class="desk-page">
 <p class="eyebrow">真實歷史行情回放 · 虛擬資金</p>
 <p id="historySource" role="status">正在載入歷史行情…</p><p id="historyDetails"><a href="https://github.com/dan40912/Tradingview-PineScript-with-NQ/blob/main/data/README.md">行情來源與品質說明</a></p>
@@ -34,7 +34,7 @@
 <div class="setup" aria-label="開局設定">
   <label class="compact" hidden>教練規則<select id="coachStrategy"><option value="demo">同方向 K 棒示範</option><option value="hf">高頻（原型）</option><option value="i2">穩健（原型）</option><option value="rr">高 RR（原型／實驗）</option></select></label>
   <label class="compact" id="aiStrategyLabel" hidden>AI 策略<select id="aiStrategy"><option value="auto">自動選擇（先判斷盤勢）</option><option value="trend">趨勢跟隨</option><option value="reversion">區間反轉</option><option value="breakout">突破追價</option></select></label>
-  <label class="compact" id="aiEngineLabel" hidden>AI 引擎<select id="aiEngine"><option value="builtin">內建策略 AI（瀏覽器內執行）</option><option value="external">外部模型服務（需本機伺服器）</option></select></label>
+  <label class="compact" id="aiEngineLabel" hidden>AI 引擎<select id="aiEngine"><option value="builtin">內建策略 AI（瀏覽器內執行）</option><option value="external">外部模型服務（需本機伺服器）</option></select></label><p id="externalAvailability" hidden>外部模型服務僅本機版可用。</p>
   <label class="compact">本局日損額度（美元）<span class="inline-field"><input id="dailyRisk" type="number" min="1" max="10000" step="0.5"><button id="applyRisk" type="button">套用</button></span></label>
   <p id="legacyAvailability" class="setup-note" hidden></p>
   <label id="aiConsentLabel" class="setup-note" hidden><input id="aiConsent" type="checkbox" style="display:inline;width:auto">同意把本局去日期、相對價格快照傳送到已設定的模型服務。</label>
@@ -62,12 +62,12 @@
 <div class="desk">
   <section class="stage" aria-label="行情與回放">
     <p id="state" class="state-line" role="status"></p>
-    <div class="market-chart"><div class="chart-tools"><label>週期<select data-timeframe><option value="1">1m</option><option value="5">5m</option><option value="15">15m</option></select></label><label><input type="checkbox" data-layer="volume" checked>成交量</label><label><input type="checkbox" data-layer="vwap" checked>VWAP</label><label><input type="checkbox" data-layer="levels" checked>價位</label><button type="button" data-chart-current disabled>回到現在</button></div><p data-ohlc>等待行情</p><canvas id="chart" width="1000" height="420" aria-label="逐根回放價格圖"></canvas></div>
+    <p id="registerMissing" hidden>先登記名字才能開始 <button type="button">登記</button></p><div class="market-chart"><div class="chart-tools"><label>週期<select data-timeframe><option value="1">1m</option><option value="5">5m</option><option value="15">15m</option></select></label><label><input type="checkbox" data-layer="volume" checked>成交量</label><label><input type="checkbox" data-layer="vwap" checked>VWAP</label><label><input type="checkbox" data-layer="levels" checked>價位</label><button type="button" data-chart-current disabled>回到現在</button></div><p data-ohlc>等待行情</p><canvas id="chart" width="1000" height="420" aria-label="逐根回放價格圖"></canvas></div>
     <div class="playback" role="group" aria-label="回放控制">
-      <button id="play" type="button" class="play">▶ 自動播放</button>
+      <button id="play" disabled type="button" class="play">▶ 自動播放</button>
       <label class="compact speed">速度<select id="speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="10">10×</option><option value="20">20×</option><option value="30">30×</option><option value="60">60×</option></select></label><span>1× ＝ 每秒 1 根</span>
-      <button id="advance" type="button">下一根 K 棒</button>
-      <button id="finish" type="button">結算並複盤</button>
+      <button id="advance" disabled type="button">下一根 K 棒</button>
+      <button id="finish" disabled type="button">結算並複盤</button>
     </div>
     <p id="ladderLive" role="status" aria-live="polite"></p>
     <details>
@@ -93,9 +93,9 @@
       <p id="workingOrders" role="status"></p>
     </div>
     <div class="trade-buttons">
-      <button id="buy" type="button" class="buy">做多</button>
-      <button id="sell" type="button" class="sell">做空</button>
-      <button id="flat" type="button">平倉</button>
+      <button id="buy" disabled type="button" class="buy">做多</button>
+      <button id="sell" disabled type="button" class="sell">做空</button>
+      <button id="flat" disabled type="button">平倉</button>
     </div>
     <p id="instrumentInfo" class="fine">固定 1 口 MNQ，TP 10 點、SL 10 點，單邊手續費 $0.75。日損上限 $100。</p>
     <h3 class="log-title">操作紀錄</h3>
@@ -117,7 +117,7 @@
   <a id="planFromReview" href="/plan/?from=review">把發現寫進交易計畫 →</a>
 </section>
 </main>
-<footer><nav aria-label="頁尾導覽"><a href="/">首頁</a><a href="/replay/">回放練習</a><a href="/ladder/">全站天梯</a><a href="/plan/">交易計畫</a><a href="/results/">成績比較</a><a href="/data/">匯入行情</a><a href="/settings/">AI 設定</a><a href="/help/">說明</a></nav><p>Good Trader · 交易訓練與紙上回放 · 歷史回放與虛擬資金 · 不會替你下單</p></footer>
+<footer><nav aria-label="頁尾導覽"><a href="/contest/">線上比賽</a><a href="/replay/" aria-current="page">回放練習</a><a href="/practice-ladder/">本機練習紀錄</a><a href="/plan/">交易計畫</a><a href="/results/">成績比較</a><a href="/data/">匯入行情</a><a href="/settings/">AI 設定</a><a href="/help/">說明</a></nav><p>Good Trader · 交易訓練與紙上回放 · 歷史回放與虛擬資金 · 不會替你下單</p></footer>
 <script src="/replay/sim.js"></script>
 <script src="/replay/stats.js"></script>
 <script src="/replay/contest-rules.js"></script><script src="/replay/ladder.js"></script>

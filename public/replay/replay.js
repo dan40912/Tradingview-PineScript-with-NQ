@@ -54,10 +54,11 @@ const watchOnly = teaching || aiMode;
 const AI = GoodTraderAITraders;
 const requestedAIStrategy = new URLSearchParams(location.search).get("ai");
 const aiStrategy = Object.hasOwn(AI.STRATEGIES, requestedAIStrategy || "") ? requestedAIStrategy : "auto";
-const aiEngine = new URLSearchParams(location.search).get("engine") === "external" ? "external" : "builtin";
+const aiEngine = globalThis.GoodTraderExternalAI && new URLSearchParams(location.search).get("engine") === "external" ? "external" : "builtin";
 const builtinAI = aiMode && aiEngine === "builtin";
 for (const [id, key, value] of [["aiStrategy","ai",aiStrategy],["aiEngine","engine",aiEngine]]) {
   const select = document.getElementById(id);
+  if(id==="aiEngine" && !globalThis.GoodTraderExternalAI) select.querySelector('[value="external"]').disabled=true;
   select.value = value;
   select.closest("label").hidden = !aiMode || (id === "aiStrategy" && !builtinAI);
   select.onchange = () => { const url=new URL(location.href); url.searchParams.set(key, select.value); location.href=url.href; };
@@ -124,9 +125,19 @@ document.querySelector("#registerForm").onsubmit = event => {
   const result = GoodTraderLadder.setPlayer(localStorage, document.querySelector("#playerInput").value);
   if (!result.ok) { document.querySelector("#registerError").textContent = result.reason; return; }
   registerDialog.close();
-  if (result.player !== player) location.reload();
+  if (player && result.player !== player) { setPlaying(false); location.reload(); return; }
+  player = result.player;
+  const account = GoodTraderLadder.currentAccount(localStorage, {player,lane});
+  ladderAccount = account.state || null;
+  sessionAccountId = ladderAccount?.account.id || null;
+  sim.S.maxLoss = Math.min(dailyLimit,ladderAccount?.todaySettledRoom??dailyLimit);
+  document.querySelector("#playerName").textContent = player;
+  document.querySelector("#playerLane").textContent = "· 本局帳戶 " + player + "-" + GoodTraderLadder.laneLabel(lane);
+  refreshRepeatStatus();
+  initializeLadderDataset();
+  draw();
 };
-registerDialog.addEventListener("cancel", event => { if (!player) event.preventDefault(); });
+document.querySelector("#registerMissing button").onclick = () => openRegister(false);
 document.querySelector("#registerCancel").onclick = () => registerDialog.close();
 document.querySelector("#changePlayer").onclick = () => openRegister(true);
 const sessionLossLimit = ladderAccount ? Math.min(dailyLimit, ladderAccount.todaySettledRoom) : dailyLimit;
@@ -135,7 +146,7 @@ let cursor = 0;
 let ended = false;
 let started = false;
 let decisionPoints = [];
-let coachMessage = "等候兩根已完成 K 棒，觀察是否同方向收盤。";
+let coachMessage = aiMode ? "等待第一根完整 5 分 K 收盤，團隊開始討論。" : "等候兩根已完成 K 棒，觀察是否同方向收盤。";
 sim.tick(bars[0].o, bars[0].m, true);
 const legacyCoach = legacyKey ? GoodTraderLegacy.create({key:legacyKey,sim,bars,instrument,context:imported.strategyContext,dailyLimit,
   beforeEntry(legacyState) {decisionPoints.push({cursor,time:sim.S.t,state:JSON.parse(JSON.stringify(sim.S)),rule:{...rule},legacyState});}
@@ -149,7 +160,12 @@ function draw() {
   document.querySelector("#ruleSummary").textContent = rule.name + " · 連續 " + rule.count + " 根確認 · TP " + rule.tp + "／SL " + rule.sl + " 點";
   document.querySelector("#ruleSummary").closest("details").hidden = !!legacyCoach;
   if (legacyCoach) document.querySelector("#instrumentInfo").textContent = "原型教學—"+legacyCoach.rule.name+" · 固定 1 口 "+instrument+" · 日損上限 $"+dailyLimit+" · TP／SL 依原規則，進場前另檢查含費風險。";
-  if (aiMode) document.querySelector("#instrumentInfo").textContent = "AI 提出 TP／SL，程式驗證 · 固定 1 口 · SL ≤160 點、TP ≤320 點、TP／SL ≥0.35 · 日損 $"+dailyLimit+" · 最多兩筆，虧損後停止新增交易。"+(sim.S.pos.qty?" 持倉 TP "+sim.S.pos.tp+"／SL "+sim.S.pos.sl:"");
+  if (builtinAI) {
+    const style = AI.STRATEGIES[aiStrategy];
+    document.querySelector("#instrumentInfo").textContent = style.name + " · 信心門檻 " +
+      AI.THRESHOLD+" · 每日最多兩筆 · 任一筆虧損後停止新增交易。";
+  }
+  else if (aiMode) document.querySelector("#instrumentInfo").textContent = "AI 提出 TP／SL，程式驗證 · 固定 1 口 · SL ≤160 點、TP ≤320 點、TP／SL ≥0.35 · 日損 $"+dailyLimit+" · 最多兩筆，虧損後停止新增交易。"+(sim.S.pos.qty?" 持倉 TP "+sim.S.pos.tp+"／SL "+sim.S.pos.sl:"");
   for (const id of ["scenario","mode","applyRule","importRule"]) document.getElementById(id).disabled = aiPending;
   for (const id of ["coachStrategy","aiStrategy","aiEngine","dailyRisk","applyRisk"]) document.getElementById(id).disabled = started || ended || aiPending;
   document.querySelector("#ticket").hidden = watchOnly;
@@ -158,7 +174,7 @@ function draw() {
   document.querySelector("#coach").hidden = !watchOnly;
   document.querySelector("#coach").textContent = coachMessage;
   drawPanel();
-  const visible = bars.slice(0, ended ? cursor+1 : cursor);
+  const visible = bars.slice(0, cursor+Number(ended && cursor===bars.length-1));
   const table = document.querySelector("#visibleBars");
   table.replaceChildren();
   for (const [index, bar] of visible.slice(-10).entries()) {
@@ -174,7 +190,8 @@ function draw() {
     position:sim.S.pos,fills:sim.S.fills,levels:imported?.levels,revealDate:ended || datasetSource.type!=="historical"});
   document.querySelector("#state").textContent = (imported ? marketTime(bars[cursor].m) + " · " : "") + "第 " + (cursor + 1) + " 根 · 部位 " + sim.S.pos.qty + " · 淨損益 $" + sim.dayPnl().toFixed(2) + (sim.S.locked ? " · 已觸及日損上限" : "");
   for (const id of ["advance", "buy", "sell", "flat", "finish"]) document.getElementById(id).disabled = !player || ended || aiPending || (sim.S.locked && id !== "finish") || (watchOnly && ["buy","sell","flat"].includes(id));
-  document.querySelector("#play").disabled = !player || ended || (sim.S.locked && !playTimer);
+  document.querySelector("#registerMissing").hidden=!!player;
+  document.querySelector("#play").disabled = !player || ended || aiPending || sim.S.locked;
   if (ended || sim.S.locked) setPlaying(false);
   updateLiveLadder();
 }
@@ -183,6 +200,7 @@ function advanceStep(redraw = true) {
   if (!player || aiPending || ended || aiAbandoned || sim.S.locked) return;
   const fillsBefore = sim.S.fills.length;
   const ordersBefore = sim.S.seq;
+  if (!started) refreshRepeatStatus(true);
   started = true;
   for (const point of ExamSim.barPath(bars[cursor], 30).slice(1)) {sim.tick(point.p, bars[cursor].m + point.f * 0.999, false);legacyCoach?.sync();}
   legacyCoach?.close(cursor);
@@ -225,6 +243,7 @@ function placePracticeOrder(side, exits = null) {
     return;
   }
   decisionPoints.push({cursor,time:sim.S.t,state:JSON.parse(JSON.stringify(sim.S)),rule:{...rule}});
+  if (!started) refreshRepeatStatus(true);
   started = true;
   const result = sim.place(side, type, 1, price, tp, sl);
   notice.textContent = result.ok ? (result.filled ? "已成交 1 口 " : "已掛出 1 口 ") + instrument + "，附帶 TP／SL。" : result.why;
@@ -238,6 +257,7 @@ for (const [id, side] of [["buy", 1], ["sell", -1]]) {
 document.querySelector("#flat").onclick = () => { sim.flatten("手動平倉"); setPlaying(false); draw(); };
 function finish() {
   if (ended) return;
+  refreshRepeatStatus(true);
   sim.flatten("練習結算"); sim.cancelAll(); ended = true;
   legacyCoach?.sync();
   document.querySelector("#review").hidden = false;
@@ -288,7 +308,17 @@ const attemptsKey = archive + ".attempt";
 let attempt = 1;
 try { attempt = Math.max(1, Number(localStorage.getItem(attemptsKey)) || 1); } catch {}
 const attemptNotice = document.createElement("p");
-attemptNotice.textContent = attempt > 1 ? "重練第 " + attempt + " 次 · 已看過情境結果" : "首次練習";
+function refreshRepeatStatus(mark=false) {
+  if (player && datasetSource.type==="historical") {
+    const key="goodTrader.history.first."+JSON.stringify([player,lane,imported.date]);
+    try {
+      const first=localStorage.getItem(key);
+      if(first&&first!==sessionId) attempt=Math.max(2,attempt);
+      if(mark&&!first)localStorage.setItem(key,sessionId);
+    } catch {}
+  }
+  attemptNotice.textContent = attempt > 1 ? "重練 · 已練過同一交易日" : "首次練習";
+}
 document.querySelector("#scenarioTitle").after(attemptNotice);
 function persistPractice() {
   try {
@@ -332,6 +362,7 @@ try {
     if (legacyCoach && saved.legacyState) {legacyCoach.restore(saved.legacyState);coachMessage=legacyCoach.message;}
     ended = false;
     document.querySelector("#reflection").value = saved.reflection || "";
+    refreshRepeatStatus();
     if (saved.ended) finish();
     else draw();
   }
@@ -352,6 +383,7 @@ try {
     document.querySelector("#state").after(recover);
   }
 }
+refreshRepeatStatus();
 for (const id of ["advance","buy","sell","flat","finish","save"]) {
   document.getElementById(id).addEventListener("click", persistPractice);
 }
@@ -559,8 +591,8 @@ const exportSession = document.createElement("button");
 exportSession.textContent = "匯出本局紀錄";
 async function buildSessionRecord() {
   const dataset = await GoodTraderContracts.dataset({
-    id:imported?.id || "synthetic-"+scenarioId+"-v1",bars,instrument,
-    source:imported ? datasetSource : {type:"synthetic",generator:scenarioId,version:1},
+    id:imported.id,bars,instrument,
+    source:datasetSource,
     warnings:imported?.warnings || []
   });
   const record = {
@@ -570,7 +602,7 @@ async function buildSessionRecord() {
     strategyContext:imported?.strategyContext || null,
     fills:sim.S.fills.map(fill=>({...fill,id:sessionId+":fill:"+fill.id,sessionId})),
     events:sim.S.events,
-    source:imported ? {...datasetSource,datasetId:imported.id} : {type:"synthetic",version:1},
+    source:{...datasetSource,datasetId:imported.id},
     mode,rule,cursor,ended,aiDecisions,
     legacyStrategy:legacyKey ? {key:legacyKey,sourceCommit:"44d55182a5d2500c0bd758c0ba0b010a1e58f6f3",rule:legacyCoach.rule,state:legacyCoach.state} : null,
     closed:sim.S.closed,statistics:GoodTraderStats.summarize(sim.S.closed),reflection:document.querySelector("#reflection").value,
@@ -592,7 +624,7 @@ exportSession.onclick = async () => {
 document.querySelector("#review").append(exportSession);
 const compareLink=document.createElement("a");compareLink.href="/results/";compareLink.textContent="匯入紀錄比較各模式 →";
 document.querySelector("#review").append(compareLink);
-const ladderLink=document.createElement("a");ladderLink.href="/ladder/";ladderLink.textContent="看我的練習天梯 →";
+const ladderLink=document.createElement("a");ladderLink.href="/practice-ladder/";ladderLink.textContent="查看本機練習紀錄 →";
 document.querySelector("#review").append(ladderLink);
 var ladderRecorded=false;
 async function recordLadder() {
@@ -636,7 +668,7 @@ function updateLiveLadder() {
       const state=GoodTraderLadder.accountStatus(localStorage,sessionAccountId);
       if (state?.blown) { status.textContent=blownText; status.className="loss"; setTimeout(finish); return; }
       status.className="";
-      status.textContent=state ? accountLine(state)+"。開始交易後即時顯示天梯位置。" : "";
+      status.textContent=state ? accountLine(state)+"。練習成績只保存在這個瀏覽器。" : "";
       return;
     }
     if (!ladderDatasetHash) return;
@@ -649,11 +681,15 @@ function updateLiveLadder() {
   } catch { status.textContent="練習天梯：無法寫入這個瀏覽器。"; }
 }
 var ladderReady=true;
-if (sessionAccountId) GoodTraderContracts.dataset({
+function initializeLadderDataset() {
+  if (!sessionAccountId) return;
+  GoodTraderContracts.dataset({
   id:imported.id,bars,instrument,
   source:datasetSource,
   warnings:imported?.warnings || []
-}).then(dataset=>{ladderDatasetHash=dataset.hash;updateLiveLadder();}).catch(()=>{});
+  }).then(dataset=>{ladderDatasetHash=dataset.hash;updateLiveLadder();}).catch(()=>{});
+}
+initializeLadderDataset();
 if (ended) recordLadder();
 else updateLiveLadder();
 
@@ -781,6 +817,7 @@ function playbackFrame(now) {
   }
   if (advanced) {
     if (!ended) draw();
+    else addReviewLinks();
     persistPractice();
   }
   if (playTimer !== null) playTimer = requestAnimationFrame(playbackFrame);

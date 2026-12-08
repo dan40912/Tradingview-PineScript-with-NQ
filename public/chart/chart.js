@@ -1,6 +1,6 @@
 /* Canvas layout and colors adapted from GOOD TRADER Replay's original chart. */
 (() => {
-  const colors = {bg:'#0a0c0f',grid:'#171c22',line:'#262e38',ink:'#dce4ef',muted:'#8c99aa',buy:'#26a69a',sell:'#ef5350',accent:'#e9b65e',vwap:'#b391f0',level:'#7097cf'};
+  const colors = {bg:'#0a0c0f',grid:'#171c22',line:'#262e38',ink:'#d9dee4',muted:'#7f8a96',buy:'#23a55a',sell:'#e0393e',accent:'#e8a33a',vwap:'#b18cff',level:'#c79a55'};
   const number = new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   const clock = new Intl.DateTimeFormat('en-GB',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   const date = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -134,7 +134,11 @@
         const index=Math.round(last+(hover.x-right)/slot);
         if(index>=first&&index<=last)bar=all[index];
         line(snap(hover.x),0,snap(hover.x),h-axis,colors.muted,[3,3]);
-        if(hover.y<priceH)line(0,snap(hover.y),plot,snap(hover.y),colors.muted,[3,3]);
+        if(hover.y<priceH){
+          line(0,snap(hover.y),plot,snap(hover.y),colors.muted,[3,3]);
+          ctx.fillStyle='#1f2630';ctx.fillRect(plot+1,hover.y-9,76,18);
+          label(number.format(Math.round((hi-(hover.y-8)/(priceH-16)*(hi-lo))*4)/4),plot+6,hover.y,colors.ink);
+        }
       }
       readout.textContent=bar ? [frame.revealDate?date.format(stamp(bar.m)):null,clock.format(stamp(bar.m))+' ET',...['o','h','l','c'].map(k=>k.toUpperCase()+' '+number.format(bar[k])),'V '+bar.v.toLocaleString()].filter(Boolean).join('　') : '等待已完成的 '+tf+' 分 K 棒';
       current.disabled=offset===0;

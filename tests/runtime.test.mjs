@@ -14,8 +14,11 @@ test('D1 Worker: concurrent users, privacy, authorization, duplicate orders, sha
       const res=await mf.dispatchFetch('http://localhost'+(input?'/api/command':'/api/state'),{...(input?{method:'POST',body:JSON.stringify(input)}:{}),headers:{Origin:'http://localhost','Content-Type':'application/json',...(user?{'oai-authenticated-user-id':user}:{})}});
       return{status:res.status,data:await res.json()};
     };
-    const catalog=await (await mf.dispatchFetch('http://localhost/api/history/catalog')).json();assert.equal(catalog.length,120);
-    const historical=await (await mf.dispatchFetch('http://localhost/api/history/day?date=2026-11-19')).json();assert.equal(historical.bars[0].open,27663.75);assert.equal(historical.bars.length,390);assert.equal(historical.source.type,'historical');
+    const historical=await (await mf.dispatchFetch('http://localhost/api/history/practice')).json();
+    assert.equal(historical.bars.length,395);assert.equal(historical.source.type,'historical');
+    const repeat=await (await mf.dispatchFetch('http://localhost/api/history/practice?exclude='+historical.date)).json();
+    assert.notEqual(repeat.date,historical.date);
+    assert.equal((await mf.dispatchFetch('http://localhost/api/history/day?date=2026-11-19')).status,404);
     assert.equal((await call(null,{type:'nickname',nickname:'Anonymous'})).status,401);
     const names=await Promise.all(Array.from({length:10},(_,i)=>call('user-'+i,{type:'nickname',nickname:'Player'+i})));
     assert.ok(names.every(r=>r.status===200),JSON.stringify(names.filter(r=>r.status!==200)));
