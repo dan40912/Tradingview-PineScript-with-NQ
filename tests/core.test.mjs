@@ -269,89 +269,99 @@ test("Trade statistics use net profit and all closed trades as denominator",asyn
 });
 
 await import("../public/replay/ladder.js");
+const L=globalThis.GoodTraderLadder;
+const sid=n=>"00000000-0000-0000-0000-"+String(n).padStart(12,"0");
 function ladderRecord(overrides={}) {
-  return {type:"good-trader-session",version:1,ended:true,mode:"exam",sessionId:"00000000-0000-0000-0000-00000000000"+(overrides.n ?? 1),parentSessionId:null,
+  return {type:"good-trader-session",version:1,ended:true,mode:"exam",sessionId:sid(overrides.n ?? 1),parentSessionId:null,
     scenario:"opening",scenarioTitle:"開盤追價練習",attempt:1,repeat:false,instrument:"MNQ",
     dataset:{hash:"b".repeat(64),source:{type:"synthetic"}},simulation:{version:1,quantity:1,dailyLimit:100,commissionPerSide:0.75},
     closed:[{pnl:20,comm:1.5,inst:"MNQ",qty:1}],maxDrawdown:5,dailyLossHit:false,...overrides};
 }
 function memoryStorage(){const map=new Map();return {getItem:k=>map.has(k)?map.get(k):null,setItem:(k,v)=>map.set(k,String(v)),removeItem:k=>map.delete(k)};}
+function openAccount(storage,now){const r=L.currentAccount(storage,now);assert.equal(r.error,null);return r.state.account.id;}
+const loss=amount=>[{pnl:-amount,comm:0,inst:"MNQ",qty:1}];
 
-test("ladder records only settled manual sessions and ranks first attempts apart from repeats",()=>{
+test("ladder accounts start at $50,000 and only manual settled sessions count",()=>{
   const storage=memoryStorage();
-  assert.equal(GoodTraderLadder.record(storage,ladderRecord({mode:"teach"})).saved,false);
-  assert.equal(GoodTraderLadder.record(storage,ladderRecord({mode:"ai"})).saved,false);
-  assert.equal(GoodTraderLadder.record(storage,ladderRecord({ended:false})).saved,false);
-  const first=GoodTraderLadder.record(storage,ladderRecord(),"2026-12-08T01:00:00.000Z");
-  assert.deepEqual([first.saved,first.added,first.placement.board,first.placement.rank,first.placement.total],[true,true,"first",1,1]);
-  // 同一 session 再結算（例如重載）不重複計分
-  assert.equal(GoodTraderLadder.record(storage,ladderRecord(),"2026-12-08T02:00:00.000Z").added,false);
-  const r2=GoodTraderLadder.record(storage,ladderRecord({n:2,attempt:2,repeat:true,closed:[{pnl:-10,comm:1.5,inst:"MNQ",qty:1}]}),"2026-12-08T03:00:00.000Z");
-  const r3=GoodTraderLadder.record(storage,ladderRecord({n:3,attempt:3,repeat:true,closed:[{pnl:40,comm:1.5,inst:"MNQ",qty:1}]}),"2026-12-08T04:00:00.000Z");
-  assert.deepEqual([r2.placement.board,r2.placement.rank],["repeat",1]);
+  const accountId=openAccount(storage,"2026-12-08T01:00:00.000Z");
+  const state=L.accountStatus(storage,accountId);
+  assert.deepEqual([state.equity,state.account.maxDailyLoss,state.blown],[50000,3000,false]);
+  for (const mode of ["teach","ai"]) assert.equal(L.record(storage,ladderRecord({mode,accountId})).saved,false);
+  assert.equal(L.record(storage,ladderRecord({ended:false,accountId})).saved,false);
+  const first=L.record(storage,ladderRecord({accountId}),"2026-12-08T01:00:00.000Z");
+  assert.deepEqual([first.added,first.placement.board,first.placement.rank,first.account.equity],[true,"first",1,50018.5]);
+  assert.equal(L.record(storage,ladderRecord({accountId}),"2026-12-08T02:00:00.000Z").added,false);
+  L.record(storage,ladderRecord({n:2,attempt:2,repeat:true,accountId,closed:loss(10)}),"2026-12-08T03:00:00.000Z");
+  const r3=L.record(storage,ladderRecord({n:3,attempt:3,repeat:true,accountId,closed:[{pnl:40,comm:1.5,inst:"MNQ",qty:1}]}),"2026-12-08T04:00:00.000Z");
   assert.deepEqual([r3.placement.rank,r3.placement.total,r3.placement.personalBest],[1,2,true]);
-  const [group]=GoodTraderLadder.board(GoodTraderLadder.load(storage).entries);
-  assert.deepEqual(group.first.map(e=>e.net),[18.5]);
-  assert.deepEqual(group.repeat.map(e=>[e.rank,e.net]),[[1,38.5],[2,-11.5]]);
-  assert.equal(group.latestRepeat.net,38.5);
+  const {groups}=L.board(L.load(storage).store);
+  assert.deepEqual(groups[0].repeat.map(e=>[e.rank,e.net]),[[1,38.5],[2,-10]]);
+  assert.equal(groups[0].latestRepeat.net,38.5);
 });
 
-test("ladder separates risk settings, drops blown-up sessions and breaks ties by drawdown, then time",()=>{
+test("losing $3,000 in one Taipei day blows up the account and removes it; losses on separate days do not",()=>{
   const storage=memoryStorage();
-  GoodTraderLadder.record(storage,ladderRecord({simulation:{version:1,quantity:1,dailyLimit:300,commissionPerSide:0.75}}),"2026-12-08T01:00:00.000Z");
-  GoodTraderLadder.record(storage,ladderRecord({n:2}),"2026-12-08T01:00:00.000Z");
-  assert.equal(GoodTraderLadder.board(GoodTraderLadder.load(storage).entries).length,2);
-  const base={attempt:2,repeat:true};
-  const entries=[
-    ladderRecord({...base,n:3,dailyLossHit:true,maxDrawdown:1}),ladderRecord({...base,n:4,maxDrawdown:9}),
-    ladderRecord({...base,n:5,maxDrawdown:2}),ladderRecord({...base,n:6,maxDrawdown:2})
-  ].map((r,i)=>GoodTraderLadder.entryFromRecord(r,"2026-12-08T0"+(5-i)+":00:00.000Z").entry);
-  const [group]=GoodTraderLadder.board(entries);
-  assert.deepEqual(group.repeat.map(e=>e.sessionId.at(-1)),["6","5","4"]);
-  assert.equal(group.blownUp,1);
+  const a=openAccount(storage,"2026-12-08T01:00:00.000Z");
+  // 台北 12/8：−2,000；台北 12/9：−2,000 → 累計 −4,000 但單日未達 −3,000
+  L.record(storage,ladderRecord({n:1,accountId:a,closed:loss(2000)}),"2026-12-08T01:00:00.000Z");
+  const day2=L.record(storage,ladderRecord({n:2,accountId:a,attempt:2,repeat:true,closed:loss(2000)}),"2026-12-08T17:00:00.000Z");
+  assert.deepEqual([day2.blownUp,day2.account.equity,day2.account.worstDay],[false,46000,-2000]);
+  // 同一天再虧 1,000 → 當天 −3,000，爆倉
+  const blown=L.record(storage,ladderRecord({n:3,accountId:a,attempt:3,repeat:true,closed:loss(1000)}),"2026-12-08T18:00:00.000Z");
+  assert.deepEqual([blown.blownUp,blown.placement],[true,null]);
+  const board=L.board(L.load(storage).store);
+  assert.deepEqual([board.groups.length,board.blownAccounts.length,board.active.length],[0,1,0]);
+  // 下一場開新帳戶，重新從 $50,000 起
+  const b=openAccount(storage,"2026-12-08T19:00:00.000Z");
+  assert.notEqual(a,b);
+  assert.equal(L.accountStatus(storage,b).equity,50000);
+  // 爆倉帳戶的場次即使晚到結算，也不會回到天梯
+  assert.equal(L.record(storage,ladderRecord({n:4,accountId:a,attempt:4,repeat:true}),"2026-12-08T20:00:00.000Z").blownUp,true);
+  assert.equal(L.board(L.load(storage).store).groups.length,0);
 });
 
-test("ladder import validates, de-duplicates, keeps existing on conflict and refuses corrupt storage",()=>{
-  const a=GoodTraderLadder.entryFromRecord(ladderRecord(),"2026-12-08T01:00:00.000Z").entry;
-  const b=GoodTraderLadder.entryFromRecord(ladderRecord({n:2,attempt:2,repeat:true}),"2026-12-08T02:00:00.000Z").entry;
-  const merged=GoodTraderLadder.merge([a],GoodTraderLadder.parseStore(GoodTraderLadder.serialize([a,b,])));
-  assert.deepEqual([merged.added,merged.duplicates,merged.entries.length],[1,1,2]);
-  const conflict=GoodTraderLadder.merge([a],[{...a,net:999}]);
-  assert.deepEqual([conflict.conflicts,conflict.entries[0].net],[1,18.5]);
-  assert.throws(()=>GoodTraderLadder.parseStore(JSON.stringify({type:"good-trader-ladder",version:1,entries:[{...a,repeat:true}]})),/首次／重練/);
-  assert.throws(()=>GoodTraderLadder.parseStore(JSON.stringify({type:"good-trader-ladder",version:1,entries:[{...a,wins:3}]})),/筆數/);
-  assert.throws(()=>GoodTraderLadder.parseStore("{}"),/格式/);
-  const storage=memoryStorage();storage.setItem(GoodTraderLadder.KEY,"not json");
-  const result=GoodTraderLadder.record(storage,ladderRecord());
-  assert.equal(result.saved,false);
-  assert.equal(storage.getItem(GoodTraderLadder.KEY),"not json");
-});
-
-test("live ladder ranks in-progress sessions with open P&L and removes them on blow-up",()=>{
+test("live sessions rank with open P&L and blow up the account in real time",()=>{
   const storage=memoryStorage();
-  GoodTraderLadder.record(storage,ladderRecord({attempt:1}),"2026-12-08T01:00:00.000Z");
-  GoodTraderLadder.record(storage,ladderRecord({n:2,attempt:2,repeat:true}),"2026-12-08T02:00:00.000Z");
   const now="2026-12-08T03:00:00.000Z";
-  const live=GoodTraderLadder.setLive(storage,"slot-a",ladderRecord({n:3,attempt:3,repeat:true,ended:false,closed:[],equity:55}),now);
-  assert.deepEqual([live.live,live.placement.board,live.placement.rank,live.placement.total],[true,"repeat",1,2]);
-  const [group]=GoodTraderLadder.board(GoodTraderLadder.load(storage).entries,GoodTraderLadder.loadLive(storage,Date.parse(now)));
-  assert.deepEqual([group.live,group.repeat[0].live,group.repeat[0].net],[1,true,55]);
-  assert.equal(group.latestRepeat.sessionId.at(-1),"2");
-  // 重新整理同一欄位只保留一筆
-  GoodTraderLadder.setLive(storage,"slot-a",ladderRecord({n:3,attempt:3,repeat:true,ended:false,closed:[],equity:-5}),now);
-  assert.equal(GoodTraderLadder.loadLive(storage,Date.parse(now)).length,1);
-  // 爆倉：立即移出
-  const blown=GoodTraderLadder.setLive(storage,"slot-a",ladderRecord({n:3,attempt:3,repeat:true,ended:false,closed:[],equity:-100,dailyLossHit:true}),now);
+  const a=openAccount(storage,now);
+  L.record(storage,ladderRecord({accountId:a,closed:loss(2500)}),"2026-12-08T02:00:00.000Z");
+  const live=L.setLive(storage,"slot-a",ladderRecord({n:2,attempt:2,repeat:true,ended:false,closed:[],equity:55,accountId:a}),now);
+  assert.deepEqual([live.live,live.placement.board,live.placement.rank,live.account.todayPnl,live.account.todayRoom],[true,"repeat",1,-2445,555]);
+  assert.equal(L.loadLive(storage,Date.parse(now)).length,1);
+  L.setLive(storage,"slot-a",ladderRecord({n:2,attempt:2,repeat:true,ended:false,closed:[],equity:-100,accountId:a}),now);
+  assert.equal(L.loadLive(storage,Date.parse(now)).length,1);
+  const blown=L.setLive(storage,"slot-a",ladderRecord({n:2,attempt:2,repeat:true,ended:false,closed:[],equity:-500,accountId:a}),now);
   assert.deepEqual([blown.live,blown.blownUp],[false,true]);
-  assert.equal(GoodTraderLadder.loadLive(storage,Date.parse(now)).length,0);
-  // 結算後的爆倉場次保存但不排名
-  const settled=GoodTraderLadder.record(storage,ladderRecord({n:3,attempt:3,repeat:true,dailyLossHit:true}),now);
-  assert.deepEqual([settled.saved,settled.blownUp,settled.placement],[true,true,null]);
-  const [after]=GoodTraderLadder.board(GoodTraderLadder.load(storage).entries);
-  assert.deepEqual([after.repeat.length,after.blownUp],[1,1]);
-  // 過期的進行中紀錄不顯示；已結算的 session 不重複
-  GoodTraderLadder.setLive(storage,"slot-b",ladderRecord({n:4,attempt:4,repeat:true,ended:false,closed:[],equity:1}),"2026-12-07T01:00:00.000Z");
-  assert.equal(GoodTraderLadder.loadLive(storage,Date.parse(now)).length,0);
-  GoodTraderLadder.clearLive(storage,"slot-b");
-  assert.equal(storage.getItem(GoodTraderLadder.LIVE_KEY),null);
+  assert.equal(L.loadLive(storage,Date.parse(now)).length,0);
+  assert.equal(L.board(L.load(storage).store).groups.length,0);
+  assert.notEqual(openAccount(storage,now),a);
+  // 過期的進行中紀錄不顯示
+  const b=L.load(storage).store.currentAccountId;
+  L.setLive(storage,"slot-b",ladderRecord({n:5,ended:false,closed:[],equity:1,accountId:b}),"2026-12-07T01:00:00.000Z");
+  assert.equal(L.loadLive(storage,Date.parse(now)).length,0);
+  L.clearLive(storage,"slot-b");
+  assert.equal(storage.getItem(L.LIVE_KEY),null);
+});
+
+test("ladder ranking ties, v1 migration, import merge and corrupt storage",()=>{
+  const storage=memoryStorage();
+  const a=openAccount(storage,"2026-12-08T00:00:00.000Z");
+  const base={attempt:2,repeat:true,accountId:a};
+  for (const [i,r] of [ladderRecord({...base,n:3,dailyLossHit:true,maxDrawdown:1}),ladderRecord({...base,n:4,maxDrawdown:9}),ladderRecord({...base,n:5,maxDrawdown:2}),ladderRecord({...base,n:6,maxDrawdown:2})].entries())
+    L.record(storage,r,"2026-12-08T0"+(5-i)+":00:00.000Z");
+  assert.deepEqual(L.board(L.load(storage).store).groups[0].repeat.map(e=>e.sessionId.at(-1)),["6","5","4","3"]);
+  const v1=JSON.stringify({type:"good-trader-ladder",version:1,entries:[{...L.entryFromRecord(ladderRecord({accountId:a}),"2026-12-08T01:00:00.000Z").entry,accountId:undefined}]});
+  const migrated=L.parseStore(v1);
+  assert.deepEqual([migrated.accounts.length,migrated.entries[0].accountId,migrated.currentAccountId],[1,migrated.accounts[0].id,migrated.accounts[0].id]);
+  const store=L.load(storage).store;
+  const merged=L.merge(store,L.parseStore(L.serialize(store)));
+  assert.deepEqual([merged.added,merged.duplicates],[0,4]);
+  const conflict=L.merge(store,{...store,entries:[{...store.entries[0],net:999}]});
+  assert.equal(conflict.conflicts,1);
+  assert.throws(()=>L.parseStore(JSON.stringify({...JSON.parse(L.serialize(store)),entries:[{...store.entries[0],accountId:sid(99)}]})),/不存在的帳戶/);
+  assert.throws(()=>L.parseStore(JSON.stringify({...JSON.parse(L.serialize(store)),accounts:[{...store.accounts[0],maxDailyLoss:999999}]})),/帳戶資料無效/);
+  assert.throws(()=>L.parseStore("{}"),/格式/);
+  const bad=memoryStorage();bad.setItem(L.KEY,"not json");
+  assert.equal(L.record(bad,ladderRecord({accountId:a})).saved,false);
+  assert.equal(bad.getItem(L.KEY),"not json");
 });

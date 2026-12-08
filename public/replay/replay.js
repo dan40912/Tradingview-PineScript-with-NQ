@@ -72,7 +72,12 @@ document.querySelector("#applyRisk").onclick=()=>{
   if (!Number.isFinite(value)||value<1||value>10000) {document.querySelector("#orderNotice").textContent="日損額度需為 1 至 10000 美元。";return;}
   const url=new URL(location.href);url.searchParams.set("risk",String(value));location.href=url.href;
 };
-const sim = ExamSim.create({ inst: instrument, maxLoss: dailyLimit, comm: { NQ: 2.25, MNQ: 0.75 } });
+// 練習天梯帳戶：$50,000 起始，當天虧損 $3,000 爆倉。手動練習時，本局最多只能虧到帳戶今天剩下的額度。
+var ladderAccount = null;
+if (mode === "exam") { try { const result = GoodTraderLadder.currentAccount(localStorage); if (!result.error) ladderAccount = result.state; } catch {} }
+var sessionAccountId = ladderAccount?.account.id || null;
+const sessionLossLimit = ladderAccount ? Math.min(dailyLimit, ladderAccount.todaySettledRoom) : dailyLimit;
+const sim = ExamSim.create({ inst: instrument, maxLoss: sessionLossLimit, comm: { NQ: 2.25, MNQ: 0.75 } });
 let cursor = 0;
 let ended = false;
 let started = false;
@@ -237,7 +242,7 @@ attemptNotice.textContent = attempt > 1 ? "重練第 " + attempt + " 次 · 已�
 document.querySelector("#scenarioTitle").after(attemptNotice);
 function persistPractice() {
   try {
-    localStorage.setItem(archive, JSON.stringify({version:1,sessionId,parentSessionId,cursor,ended,rule,legacyKey,legacyState:legacyCoach?.state,started,aiDecisions,decisionPoints,state:sim.S,reflection:document.querySelector("#reflection").value}));
+    localStorage.setItem(archive, JSON.stringify({version:1,sessionId,parentSessionId,accountId:sessionAccountId,cursor,ended,rule,legacyKey,legacyState:legacyCoach?.state,started,aiDecisions,decisionPoints,state:sim.S,reflection:document.querySelector("#reflection").value}));
   } catch {
     document.querySelector("#saved").textContent = "無法保存進度，請先複製反思內容。";
   }
@@ -259,12 +264,13 @@ try {
         !["realized","commPaid","seq","peak","maxDD","last","t"].every(key => Number.isFinite(state[key])) ||
         !state.comm || !Number.isFinite(state.comm[instrument]) ||
         !Number.isFinite(state.pos.avg) || (state.pos.qty && ![state.pos.tp,state.pos.sl,state.pos.t].every(Number.isFinite)) ||
-        state.maxLoss !== dailyLimit) throw Error("帳本資料不完整。");
+        !(state.maxLoss > 0 && state.maxLoss <= dailyLimit)) throw Error("帳本資料不完整。");
     if (saved.rule) rule = validateRule(saved.rule);
     started = saved.started ?? true;
     aiDecisions = Array.isArray(saved.aiDecisions) ? saved.aiDecisions : [];
     if (typeof saved.sessionId === "string" && /^[a-f0-9-]{36}$/i.test(saved.sessionId)) sessionId = saved.sessionId;
     parentSessionId = typeof saved.parentSessionId === "string" ? saved.parentSessionId : null;
+    if (typeof saved.accountId === "string") sessionAccountId = saved.accountId;
     decisionPoints = Array.isArray(saved.decisionPoints) ? saved.decisionPoints : [];
     cursor = saved.cursor;
     Object.assign(sim.S, saved.state);
@@ -508,7 +514,7 @@ async function buildSessionRecord() {
     mode,rule,cursor,ended,aiDecisions,
     legacyStrategy:legacyKey ? {key:legacyKey,sourceCommit:"44d55182a5d2500c0bd758c0ba0b010a1e58f6f3",rule:legacyCoach.rule,state:legacyCoach.state} : null,
     closed:sim.S.closed,statistics:GoodTraderStats.summarize(sim.S.closed),reflection:document.querySelector("#reflection").value,
-    scenarioTitle:scenario.title,maxDrawdown:sim.S.maxDD,dailyLossHit:!!sim.S.locked
+    scenarioTitle:scenario.title,maxDrawdown:sim.S.maxDD,dailyLossHit:!!sim.S.locked,accountId:sessionAccountId
   };
   return record;
 }
@@ -539,9 +545,9 @@ async function recordLadder() {
     document.querySelector("#ladderLive").textContent="";
     const result=GoodTraderLadder.record(localStorage,await buildSessionRecord());
     if (!result.saved) { status.textContent="練習天梯："+result.reason; return; }
-    if (result.blownUp) { status.textContent="已爆倉：本局觸發日損上限 $"+dailyLimit+"，不列入練習天梯。"; status.className="loss"; return; }
+    if (result.blownUp) { status.textContent=blownText; status.className="loss"; return; }
     const place=result.placement;
-    status.textContent="已記入練習天梯："+(place.board==="first"?"首次練習":"重練（已知結局）")+"第 "+place.rank+" 名，共 "+place.total+" 場"+(place.personalBest&&place.total>1?" · 個人最佳":"")+"。只存在這個瀏覽器。";
+    status.textContent=accountLine(result.account)+"。已記入練習天梯："+(place.board==="first"?"首次練習":"重練（已知結局）")+"第 "+place.rank+" 名，共 "+place.total+" 場"+(place.personalBest&&place.total>1?" · 個人最佳":"")+"。只存在這個瀏覽器。";
   } catch {
     ladderRecorded=false;
     status.textContent="練習天梯：無法寫入這個瀏覽器，請匯出本局紀錄保存。";
@@ -552,20 +558,34 @@ function liveSessionRecord() {
   return {type:"good-trader-session",version:1,ended:false,mode,sessionId,parentSessionId,scenario:scenarioId,scenarioTitle:scenario.title,attempt,repeat:attempt>1,
     instrument,dataset:{hash:ladderDatasetHash,source:{type:imported?"user-file":"synthetic"}},
     simulation:{version:1,quantity:1,dailyLimit,commissionPerSide:sim.S.comm[instrument]},
-    closed:sim.S.closed,maxDrawdown:sim.S.maxDD,dailyLossHit:!!sim.S.locked,equity:sim.dayPnl()};
+    closed:sim.S.closed,maxDrawdown:sim.S.maxDD,dailyLossHit:!!sim.S.locked,equity:sim.dayPnl(),accountId:sessionAccountId};
 }
 // 即時天梯：每次畫面更新時，把進行中的手動練習（含未平倉損益）寫入天梯；爆倉立即移出。
+const money = value => (value < 0 ? "−$" : "$") + Math.abs(value).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const blownText = "帳戶已爆倉：今天虧損達 $"+GoodTraderLadder.MAX_DAILY_LOSS.toLocaleString("en-US")+"，這個帳戶已從天梯移除，不能再交易。下一場會開新帳戶（$"+GoodTraderLadder.STARTING_BALANCE.toLocaleString("en-US")+"）。";
+function accountLine(state) {
+  return "帳戶 "+money(state.equity)+" · 今天 "+money(state.todayPnl)+" · 今天再虧 "+money(state.todayRoom)+" 就爆倉";
+}
+// 即時天梯：每次畫面更新時，把進行中的手動練習（含未平倉損益）寫入天梯；當天虧損達上限立即爆倉。
 function updateLiveLadder() {
-  if (!ladderReady || mode!=="exam" || ended) return;
+  if (!ladderReady || mode!=="exam" || ended || !sessionAccountId) return;
   const status=document.querySelector("#ladderLive");
   try {
-    if (!started) { GoodTraderLadder.clearLive(localStorage,archive); status.textContent="練習天梯：開始交易後，這裡即時顯示你目前的位置。"; return; }
+    if (!started) {
+      GoodTraderLadder.clearLive(localStorage,archive);
+      const state=GoodTraderLadder.accountStatus(localStorage,sessionAccountId);
+      if (state?.blown) { status.textContent=blownText; status.className="loss"; setTimeout(finish); return; }
+      status.className="";
+      status.textContent=state ? accountLine(state)+"。開始交易後即時顯示天梯位置。" : "";
+      return;
+    }
     if (!ladderDatasetHash) return;
     const result=GoodTraderLadder.setLive(localStorage,archive,liveSessionRecord());
-    if (result.blownUp) { status.textContent="已爆倉：觸發本局日損上限 $"+dailyLimit+"，本局已移出練習天梯。"; status.className="loss"; return; }
+    if (result.blownUp) { status.textContent=blownText; status.className="loss"; setTimeout(finish); return; }
+    if (!result.live) { status.textContent="練習天梯："+(result.reason||"暫時無法更新。"); return; }
     const place=result.placement;
     status.className="";
-    status.textContent=place ? "練習天梯即時："+(place.board==="first"?"首次練習":"重練（已知結局）")+"暫列第 "+place.rank+" 名，共 "+place.total+" 場 · 目前 $"+sim.dayPnl().toFixed(2)+"（含未平倉）" : "";
+    status.textContent=accountLine(result.account)+(place ? " · "+(place.board==="first"?"首次練習":"重練（已知結局）")+"暫列第 "+place.rank+" 名，共 "+place.total+" 場" : "");
   } catch { status.textContent="練習天梯：無法寫入這個瀏覽器。"; }
 }
 var ladderReady=true;
@@ -586,7 +606,7 @@ function addDecisionRetries() {
     button.onclick = () => {
       if (!confirm("這會建立已看過結果的重練，恢復此決策前的帳本。繼續？")) return;
       const next = {
-        version:1,sessionId:crypto.randomUUID(),parentSessionId:sessionId,cursor:point.cursor,ended:false,rule:point.rule,started:true,
+        version:1,sessionId:crypto.randomUUID(),parentSessionId:sessionId,accountId:sessionAccountId,cursor:point.cursor,ended:false,rule:point.rule,started:true,
         aiDecisions:aiDecisions.filter(item=>item.cursor < point.cursor),
         decisionPoints:decisionPoints.slice(0,index),
         state:point.state,legacyKey,legacyState:point.legacyState,reflection:document.querySelector("#reflection").value
