@@ -94,10 +94,32 @@ document.querySelector("#applyRisk").onclick=()=>{
   if (!Number.isFinite(value)||value<1||value>10000) {document.querySelector("#orderNotice").textContent="日損額度需為 1 至 10000 美元。";return;}
   const url=new URL(location.href);url.searchParams.set("risk",String(value));location.href=url.href;
 };
-// 練習天梯帳戶：$50,000 起始，一場就是一個交易日，任何一天虧損 $3,000 爆倉。
+// 練習天梯帳戶：玩家＋模式各一個帳戶，$50,000 起始，一場就是一個交易日，任何一天虧損 $3,000 爆倉。三種模式都計入。
+var player = GoodTraderLadder.getPlayer(localStorage);
+var lane = aiMode ? (builtinAI ? "ai-" + aiStrategy : "ai-external") : teaching ? "teach" : "exam";
 var ladderAccount = null;
-if (mode === "exam") { try { const result = GoodTraderLadder.currentAccount(localStorage); if (!result.error) ladderAccount = result.state; } catch {} }
+if (player) { try { const result = GoodTraderLadder.currentAccount(localStorage, {player, lane}); if (!result.error) ladderAccount = result.state; } catch {} }
 var sessionAccountId = ladderAccount?.account.id || null;
+document.querySelector("#playerName").textContent = player || "未登記";
+document.querySelector("#playerLane").textContent = player ? "· 本局帳戶 " + player + "-" + GoodTraderLadder.laneLabel(lane) : "";
+const registerDialog = document.querySelector("#register");
+function openRegister(change) {
+  document.querySelector("#playerInput").value = player || "";
+  document.querySelector("#registerError").textContent = "";
+  document.querySelector("#registerCancel").hidden = !change;
+  document.querySelector("#registerPlayer").textContent = change ? "換成這個名字" : "開始交易";
+  if (!registerDialog.open) registerDialog.showModal();
+}
+document.querySelector("#registerForm").onsubmit = event => {
+  event.preventDefault();
+  const result = GoodTraderLadder.setPlayer(localStorage, document.querySelector("#playerInput").value);
+  if (!result.ok) { document.querySelector("#registerError").textContent = result.reason; return; }
+  registerDialog.close();
+  if (result.player !== player) location.reload();
+};
+registerDialog.addEventListener("cancel", event => { if (!player) event.preventDefault(); });
+document.querySelector("#registerCancel").onclick = () => registerDialog.close();
+document.querySelector("#changePlayer").onclick = () => openRegister(true);
 const sessionLossLimit = ladderAccount ? Math.min(dailyLimit, ladderAccount.todaySettledRoom) : dailyLimit;
 const sim = ExamSim.create({ inst: instrument, maxLoss: sessionLossLimit, comm: { NQ: 2.25, MNQ: 0.75 } });
 let cursor = 0;
@@ -155,8 +177,8 @@ function draw() {
   drawMarks(ctx, canvas, y, width);
   ctx.fillStyle = "#182e45"; ctx.fillText("當根開盤 " + bars[cursor].o.toFixed(2), 15, 20);
   document.querySelector("#state").textContent = (imported ? marketTime(bars[cursor].m) + " · " : "") + "第 " + (cursor + 1) + " 根 · 部位 " + sim.S.pos.qty + " · 淨損益 $" + sim.dayPnl().toFixed(2) + (sim.S.locked ? " · 已觸及日損上限" : "");
-  for (const id of ["advance", "buy", "sell", "flat", "finish"]) document.getElementById(id).disabled = ended || aiPending || (sim.S.locked && id !== "finish") || (watchOnly && ["buy","sell","flat"].includes(id));
-  document.querySelector("#play").disabled = ended || (sim.S.locked && !playTimer);
+  for (const id of ["advance", "buy", "sell", "flat", "finish"]) document.getElementById(id).disabled = !player || ended || aiPending || (sim.S.locked && id !== "finish") || (watchOnly && ["buy","sell","flat"].includes(id));
+  document.querySelector("#play").disabled = !player || ended || (sim.S.locked && !playTimer);
   if (ended || sim.S.locked) setPlaying(false);
   updateLiveLadder();
 }
@@ -277,7 +299,12 @@ const initialState = JSON.parse(JSON.stringify(sim.S));
 const initialRule = { ...rule };
 let recoveryData = null;
 try {
-  const rawSaved = localStorage.getItem(archive);
+  let rawSaved = localStorage.getItem(archive);
+  try {
+    const owner = JSON.parse(rawSaved)?.accountId;
+    const ownerState = typeof owner === "string" ? GoodTraderLadder.accountStatus(localStorage, owner) : null;
+    if (ownerState && ownerState.account.player !== player) rawSaved = null;
+  } catch {}
   recoveryData = rawSaved;
   const saved = JSON.parse(rawSaved);
   if (saved && (saved.version !== 1 || !Number.isInteger(saved.cursor) || saved.cursor < 0 || saved.cursor >= bars.length || saved.state?.inst !== instrument)) throw Error("續玩版本或游標不符。");
@@ -545,7 +572,7 @@ async function buildSessionRecord() {
     mode,rule,cursor,ended,aiDecisions,
     legacyStrategy:legacyKey ? {key:legacyKey,sourceCommit:"44d55182a5d2500c0bd758c0ba0b010a1e58f6f3",rule:legacyCoach.rule,state:legacyCoach.state} : null,
     closed:sim.S.closed,statistics:GoodTraderStats.summarize(sim.S.closed),reflection:document.querySelector("#reflection").value,
-    scenarioTitle:scenario.title,maxDrawdown:sim.S.maxDD,dailyLossHit:!!sim.S.locked,accountId:sessionAccountId
+    scenarioTitle:scenario.title,maxDrawdown:sim.S.maxDD,dailyLossHit:!!sim.S.locked,accountId:sessionAccountId,player,lane
   };
   return record;
 }
@@ -570,7 +597,7 @@ async function recordLadder() {
   if (ladderRecorded || !ended) return;
   ladderRecorded=true;
   const status=document.querySelector("#ladderStatus");
-  if (mode!=="exam") { status.textContent="練習天梯：教學與全 AI 是示範，不計入。"; return; }
+  if (!sessionAccountId) { status.textContent="練習天梯：尚未登記名字，本局不計入。"; return; }
   try {
     GoodTraderLadder.clearLive(localStorage,archive);
     document.querySelector("#ladderLive").textContent="";
@@ -589,17 +616,17 @@ function liveSessionRecord() {
   return {type:"good-trader-session",version:1,ended:false,mode,sessionId,parentSessionId,scenario:scenarioId,scenarioTitle:scenario.title,attempt,repeat:attempt>1,
     instrument,dataset:{hash:ladderDatasetHash,source:{type:imported?"user-file":"synthetic"}},
     simulation:{version:1,quantity:1,dailyLimit,commissionPerSide:sim.S.comm[instrument]},
-    closed:sim.S.closed,maxDrawdown:sim.S.maxDD,dailyLossHit:!!sim.S.locked,equity:sim.dayPnl(),accountId:sessionAccountId};
+    closed:sim.S.closed,maxDrawdown:sim.S.maxDD,dailyLossHit:!!sim.S.locked,equity:sim.dayPnl(),accountId:sessionAccountId,player,lane};
 }
 // 即時天梯：每次畫面更新時，把進行中的手動練習（含未平倉損益）寫入天梯；爆倉立即移出。
 const money = value => (value < 0 ? "−$" : "$") + Math.abs(value).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
 const blownText = "帳戶已爆倉：這一天（本場）虧損達 $"+GoodTraderLadder.MAX_DAILY_LOSS.toLocaleString("en-US")+"，這個帳戶已從天梯移除，不能再交易。下一場會開新帳戶（$"+GoodTraderLadder.STARTING_BALANCE.toLocaleString("en-US")+"）。";
 function accountLine(state) {
-  return "帳戶 "+money(state.equity)+" · 累計盈利 "+money(state.profit)+" · 第 "+Math.max(1,state.tradingDays+(started||ended?0:1))+" 天 · 本場 "+money(state.todayPnl)+" · 本場再虧 "+money(state.todayRoom)+" 就爆倉";
+  return state.label+" · 帳戶 "+money(state.equity)+" · 累計盈利 "+money(state.profit)+" · 第 "+Math.max(1,state.tradingDays+(started||ended?0:1))+" 天 · 本場 "+money(state.todayPnl)+" · 本場再虧 "+money(state.todayRoom)+" 就爆倉";
 }
 // 即時天梯：每次畫面更新時，把進行中的手動練習（含未平倉損益）寫入天梯；當天虧損達上限立即爆倉。
 function updateLiveLadder() {
-  if (!ladderReady || mode!=="exam" || ended || !sessionAccountId) return;
+  if (!ladderReady || ended || !sessionAccountId) return;
   const status=document.querySelector("#ladderLive");
   try {
     if (!started) {
@@ -620,7 +647,7 @@ function updateLiveLadder() {
   } catch { status.textContent="練習天梯：無法寫入這個瀏覽器。"; }
 }
 var ladderReady=true;
-if (mode==="exam") GoodTraderContracts.dataset({
+if (sessionAccountId) GoodTraderContracts.dataset({
   id:imported?.id || "synthetic-"+scenarioId+"-v1",bars,instrument,
   source:imported ? {type:"user-file",license:"user-supplied-unverified"} : {type:"synthetic",generator:scenarioId,version:1},
   warnings:imported?.warnings || []
@@ -662,7 +689,7 @@ function pilotInfo() {
     const strategy = AI.STRATEGIES[aiStrategy];
     const last = aiDecisions.at(-1)?.decision;
     const using = aiStrategy === "auto" && last?.strategy ? "　目前選用：" + AI.STRATEGIES[last.strategy].name + (last.regime ? "（" + last.regime + "）" : "") : "";
-    return {role:strategy.persona, name:"AI 操盤 · " + strategy.name, summary:strategy.summary + using};
+    return {role:strategy.persona, name:"AI 操盤 · " + strategy.name, summary:strategy.summary + using + "　（2024–2026 NQ 歷史回測：勝率約 33%～62%，扣費後沒有穩定獲利，是示範不是賺錢工具。）"};
   }
   if (aiMode) return {role:"策略教練", name:"AI 操盤 · 外部模型", summary:"每根完整 5 分 K 收盤，把去日期的相對價格快照送到你設定的模型服務，由程式驗證 TP／SL 後下單。"};
   if (teaching) return legacyCoach
@@ -787,3 +814,4 @@ function builtinAIStep() {
 }
 if (builtinAI && aiDecisions.length && !ended) { const last = aiDecisions.at(-1).decision; coachMessage = ACTION_TEXT[last.action] + "（信心 " + last.confidence + "）：" + last.reason; }
 draw();
+if (!player) openRegister(false);

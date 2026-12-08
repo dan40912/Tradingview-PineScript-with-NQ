@@ -10,12 +10,23 @@
 <p class="eyebrow">合成行情 · 虛擬資金</p>
 <div class="desk-title">
   <div><h2 id="scenarioTitle">開盤追價練習</h2><p id="scenarioQuestion"></p></div>
+  <p class="player-chip">玩家 <b id="playerName">未登記</b> <span id="playerLane"></span> <button id="changePlayer" type="button">更換玩家</button></p>
   <label class="compact">練習情境<select id="scenario"><option value="opening">開盤追價</option><option value="range">區間假突破</option><option value="daily">日損停手</option></select></label>
 </div>
+<dialog id="register" aria-labelledby="registerTitle">
+  <form id="registerForm" method="dialog">
+    <p class="eyebrow">開始之前</p>
+    <h2 id="registerTitle">登記你的名字</h2>
+    <p>天梯用「名字-模式」記錄成績，例如 Jay-手動交易、Jay-AI趨勢跟隨。每種模式各有一個 $50,000 帳戶。名字只存在這個瀏覽器。</p>
+    <label>名字（1～16 字）<input id="playerInput" maxlength="16" autocomplete="nickname" required></label>
+    <p id="registerError" class="loss" role="alert"></p>
+    <div class="row"><button id="registerPlayer" type="submit" class="play">開始交易</button><button id="registerCancel" type="button" hidden>取消</button></div>
+  </form>
+</dialog>
 <div class="mode-tabs" role="group" aria-label="交易模式">
-  <button type="button" data-mode="exam"><b>手動交易</b><span>你自己判斷、下單，計入練習天梯</span></button>
-  <button type="button" data-mode="teach"><b>教練示範</b><span>教練照規則操作，你在旁觀察</span></button>
-  <button type="button" data-mode="ai"><b>AI 操盤</b><span>AI 依策略自己判斷與交易，面板只能看</span></button>
+  <button type="button" data-mode="exam"><b>手動交易</b><span>你自己判斷、下單 · 記為「名字-手動交易」</span></button>
+  <button type="button" data-mode="teach"><b>教練示範</b><span>教練照規則操作 · 記為「名字-教練示範」</span></button>
+  <button type="button" data-mode="ai"><b>AI 操盤</b><span>AI 依策略自己交易，面板只能看 · 記為「名字-AI策略」</span></button>
 </div>
 <label hidden>練習方式<select id="mode"><option value="exam">手動交易</option><option value="teach">教練示範</option><option value="ai">AI 操盤</option></select></label>
 <div class="setup" aria-label="開局設定">

@@ -28,6 +28,7 @@ function replayLink(group) {
   url.searchParams.set("scenario", group.scenario); url.searchParams.set("risk", String(group.dailyLimit));
   return url.pathname + url.search;
 }
+let labels = new Map();
 function rungs(title, hint, rows, parent) {
   const box = el("div", undefined, parent, "board");
   el("h3", title, box); el("p", hint, box, "board-hint");
@@ -37,6 +38,7 @@ function rungs(title, hint, rows, parent) {
     const item = el("li", undefined, list, "rung" + (row.rank === 1 ? " best" : ""));
     el("span", String(row.rank), item, "place").setAttribute("aria-label", "第 " + row.rank + " 名");
     const body = el("div", undefined, item);
+    el("span", labels.get(row.accountId) || "", body, "player-tag");
     const net = el("strong", money(row.net), body, "net " + (row.net > 0 ? "gain" : row.net < 0 ? "loss" : ""));
     if (row.live) el("em", "進行中", net, "tag live");
     else if (row.rank === 1 && rows.length > 1) el("em", "個人最佳", net, "tag");
@@ -60,17 +62,22 @@ function render() {
   if (error) return;
   const live = GoodTraderLadder.loadLive(localStorage);
   const {groups, active, blownAccounts} = GoodTraderLadder.board(store, live);
-  const account = active.find(state => state.account.id === store.currentAccountId) || active[0] || null;
+  labels = new Map(store.accounts.map(account => [account.id, GoodTraderLadder.accountLabel(account)]));
+  const me = GoodTraderLadder.getPlayer(localStorage);
+  const lastActivity = state => Math.max(Date.parse(state.account.createdAt), ...[...store.entries, ...live].filter(entry => entry.accountId === state.account.id).map(entry => Date.parse(entry.savedAt)));
+  const mine = active.filter(state => state.account.player === me).sort((a, b) => lastActivity(b) - lastActivity(a));
+  const account = mine[0] || null;
   renderAccount(account);
+  renderPlayers(active, me);
   const shown = store.entries.filter(entry => active.some(state => state.account.id === entry.accountId));
   const latest = [...shown].sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt))[0];
-  card("已完成", shown.length + " 場手動練習", "目前帳戶的已結算場次。", overview);
+  card("已完成", shown.length + " 場", "未爆倉帳戶的已結算場次（三種模式）。", overview);
   card("進行中", live.filter(entry => active.some(state => state.account.id === entry.accountId)).length + " 場", "即時列入排名，含未平倉損益。", overview);
   card("爆倉帳戶", blownAccounts.length + " 個", "任何一天虧損達 $" + GoodTraderLadder.MAX_DAILY_LOSS.toLocaleString("en-US") + "，帳戶和場次已移除。", overview);
-  card("最近一場", latest ? money(latest.net) : "資料不足", latest ? latest.scenarioTitle + " · " + (latest.repeat ? "重練" : "首次") : "完成一場手動練習並結算後出現。", overview);
-  coachNote.textContent = adviceFor(groups[0], account) || "完成一場手動練習後，我會在這裡告訴你下一次最值得重練的地方。";
-  if (!groups.length) { status.textContent = blownAccounts.length ? "上一個帳戶已爆倉並移除。下一場手動練習會開新帳戶。" : "還沒有紀錄。"; return; }
-  status.textContent = "目前帳戶有 " + shown.length + " 場已結算、" + (account?.live || 0) + " 場進行中的手動練習，分成 " + groups.length + " 個天梯" + (blownAccounts.length ? "；已爆倉移除 " + blownAccounts.length + " 個帳戶" : "") + "。";
+  card("最近一場", latest ? money(latest.net) : "資料不足", latest ? latest.scenarioTitle + " · " + (latest.repeat ? "重練" : "首次") : "完成一場並結算後出現。", overview);
+  coachNote.textContent = adviceFor(groups[0], account) || "完成一場練習後，我會在這裡告訴你下一次最值得重練的地方。";
+  if (!groups.length) { status.textContent = blownAccounts.length ? "上一個帳戶已爆倉並移除。下一場會開新帳戶。" : "還沒有紀錄。"; return; }
+  status.textContent = "天梯上有 " + shown.length + " 場已結算、" + live.filter(entry => active.some(state => state.account.id === entry.accountId)).length + " 場進行中，分成 " + groups.length + " 個天梯" + (blownAccounts.length ? "；已爆倉移除 " + blownAccounts.length + " 個帳戶" : "") + "。";
   for (const group of groups) {
     const section = el("section", undefined, output, "ladder-group");
     el("p", (group.datasetSource === "synthetic" ? "合成行情" : "自帶行情") + " · " + group.instrument + " · 固定 1 口 · 本局日損 $" + group.dailyLimit + " · 單邊費用 $" + group.commissionPerSide, section, "eyebrow");
@@ -89,13 +96,28 @@ function render() {
     el("p", "行情指紋 " + group.datasetHash.slice(0, 12) + "…", section, "note");
   }
 }
+const players = document.querySelector("#players");
+function renderPlayers(active, me) {
+  players.replaceChildren();
+  if (!active.length) { el("p", "還沒有玩家。到回放練習登記名字並開始一場，就會出現在這裡。", players, "board-empty"); return; }
+  const list = el("ol", undefined, players, "rungs"); list.setAttribute("aria-label", "玩家帳戶排名");
+  for (const state of active) {
+    const item = el("li", undefined, list, "rung" + (state.rank === 1 ? " best" : "") + (state.account.player === me ? " mine" : ""));
+    el("span", String(state.rank), item, "place").setAttribute("aria-label", "第 " + state.rank + " 名");
+    const body = el("div", undefined, item);
+    el("span", state.label, body, "player-tag");
+    const profit = el("strong", money(state.profit), body, "net " + (state.profit > 0 ? "gain" : state.profit < 0 ? "loss" : ""));
+    if (state.live) el("em", "進行中", profit, "tag live");
+    el("p", "帳戶 " + money(state.equity) + " · 第 " + state.tradingDays + " 天" + (state.live ? " · 本場 " + money(state.todayPnl) : ""), body, "meta");
+  }
+}
 function renderAccount(state) {
   const limit = GoodTraderLadder.MAX_DAILY_LOSS;
   if (!state) {
-    card("練習帳戶", "$" + GoodTraderLadder.STARTING_BALANCE.toLocaleString("en-US"), "下一場手動練習會自動開戶。", accountPanel);
+    card("練習帳戶", "$" + GoodTraderLadder.STARTING_BALANCE.toLocaleString("en-US"), "到回放練習登記名字，每種模式各開一個帳戶。", accountPanel);
     return;
   }
-  card("帳戶餘額", money(state.equity), "起始 $" + state.account.startingBalance.toLocaleString("en-US") + " · 天梯第 " + state.rank + " 名", accountPanel);
+  card(state.label, money(state.equity), "起始 $" + state.account.startingBalance.toLocaleString("en-US") + " · 天梯第 " + state.rank + " 名", accountPanel);
   card("累計盈利", money(state.profit), "已交易 " + state.tradingDays + " 天（一場算一天）", accountPanel);
   const today = card("進行中的一天", state.live ? money(state.todayPnl) : "沒有進行中", "一天內虧損達 $" + limit.toLocaleString("en-US") + " 就爆倉" + (state.live ? "，還剩 " + money(state.todayRoom) : ""), accountPanel);
   const meter = el("meter", undefined, today); meter.min = 0; meter.max = limit; meter.value = Math.max(0, -state.todayPnl); meter.low = limit / 3; meter.high = limit * 2 / 3; meter.optimum = 0;
@@ -119,9 +141,6 @@ document.querySelector("#import").onchange = async event => {
     const result = GoodTraderLadder.merge(store, incoming);
     GoodTraderLadder.save(localStorage, result.store);
     render();
-// 即時：在另一個分頁練習時，天梯跟著更新。
-window.addEventListener("storage", event => { if ([GoodTraderLadder.KEY, GoodTraderLadder.LIVE_KEY, null].includes(event.key)) render(); });
-document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
     dataStatus.textContent = "已匯入 " + result.added + " 場；重複 " + result.duplicates + " 場" + (result.conflicts ? "；" + result.conflicts + " 場與既有紀錄衝突，保留既有紀錄" : "") + (result.dropped ? "；超過上限，移除最舊 " + result.dropped + " 場" : "") + "。";
   } catch (error) { dataStatus.textContent = "匯入失敗：" + error.message + " 既有天梯沒有變更。"; }
 };
@@ -129,9 +148,6 @@ document.querySelector("#clear").onclick = () => {
   if (!confirm("清除後無法復原。建議先匯出天梯 JSON。確定清除？")) return;
   localStorage.removeItem(GoodTraderLadder.KEY);
   render();
-// 即時：在另一個分頁練習時，天梯跟著更新。
-window.addEventListener("storage", event => { if ([GoodTraderLadder.KEY, GoodTraderLadder.LIVE_KEY, null].includes(event.key)) render(); });
-document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
   dataStatus.textContent = "已清除天梯。";
 };
 render();

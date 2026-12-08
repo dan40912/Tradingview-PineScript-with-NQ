@@ -1,6 +1,7 @@
 // 本機練習天梯。
-// 帳戶：每個帳戶都從 $50,000 開始，手動練習的損益（含進行中場次的未平倉）累計在同一個帳戶。
-// 一天＝一場：每打一場手動練習就是一個交易日，可以連續交易很多天。
+// 玩家：開始遊戲先登記名字。每個「玩家＋模式」是一個獨立帳戶，天梯顯示為「名字-模式」，例如 Jay-手動交易、Jay-AI趨勢跟隨。
+// 帳戶：每個帳戶都從 $50,000 開始，損益（含進行中場次的未平倉）累計在同一個帳戶。手動交易、教練示範、AI 操盤都計入。
+// 一天＝一場：每打一場就是一個交易日，可以連續交易很多天。
 // 爆倉：任何一天（一場）虧損達 $3,000，帳戶立即爆倉、不能再交易，帳戶和它的所有場次從天梯移除；可以無限次開新帳戶。
 // 帳戶排名看累計盈利（權益 − $50,000）。
 // 這份規則會與雲端競賽伺服器共用，見 docs/ONLINE-LADDER-DESIGN.md。
@@ -23,14 +24,29 @@
   const time = value => text(value, 40) && !Number.isNaN(Date.parse(value));
   const cents = value => Math.round(value * 100) / 100;
   const uuid = () => root.crypto.randomUUID();
-  const emptyStore = () => ({type:"good-trader-ladder", version:2, currentAccountId:null, accounts:[], entries:[]});
+  const emptyStore = () => ({type:"good-trader-ladder", version:3, current:{}, accounts:[], entries:[]});
+  // 模式（lane）：同一個玩家每種模式各有一個帳戶。
+  const LANES = {exam:"手動交易", teach:"教練示範", "ai-auto":"AI自動選擇", "ai-trend":"AI趨勢跟隨", "ai-reversion":"AI區間反轉", "ai-breakout":"AI突破追價", "ai-external":"AI外部模型"};
+  const LEGACY_PLAYER = "玩家";
+  const PLAYER_MAX = 16;
+  // 名字：去頭尾空白，1～16 字，不可含控制字元或 < >。
+  function cleanPlayer(value) {
+    const name = typeof value === "string" ? value.normalize("NFC").trim().replace(/\s+/g, " ") : "";
+    if (!name || [...name].length > PLAYER_MAX || /[\u0000-\u001f\u007f<>]/.test(name)) return null;
+    return name;
+  }
+  const laneLabel = lane => LANES[lane] || lane;
+  const accountLabel = account => account.player + "-" + laneLabel(account.lane);
+  const slotKey = (player, lane) => JSON.stringify([player, lane]);
+  const laneOf = record => typeof record?.lane === "string" ? record.lane : record?.mode === "exam" ? "exam" : record?.mode === "teach" ? "teach" : record?.mode === "ai" ? "ai-external" : null;
 
   function entryFromRecord(record, savedAt = new Date().toISOString(), {live = false, accountId = record?.accountId} = {}) {
     if (record?.type !== "good-trader-session" || record.version !== 1 || (!live && record.ended !== true)) return {entry:null,reason:"本局尚未結算。"};
-    if (record.mode !== "exam") return {entry:null,reason:"教學與全 AI 是示範，不計入練習天梯。"};
+    const lane = laneOf(record);
+    if (!Object.hasOwn(LANES, lane)) return {entry:null,reason:"不明的交易模式，不計入練習天梯。"};
     const stats = root.GoodTraderStats.summarize(record.closed);
     const entry = {
-      version:1, sessionId:record.sessionId, parentSessionId:record.parentSessionId || null, accountId, savedAt,
+      version:1, sessionId:record.sessionId, parentSessionId:record.parentSessionId || null, accountId, lane, savedAt,
       scenario:record.scenario, scenarioTitle:record.scenarioTitle || record.scenario,
       repeat:!!record.repeat, attempt:record.attempt,
       instrument:record.instrument, datasetHash:record.dataset?.hash, datasetSource:record.dataset?.source?.type,
@@ -49,6 +65,7 @@
     if (entry && Object.hasOwn(entry, "live") && entry.live !== true) throw Error("天梯即時標記無效。");
     if (!entry || entry.version !== 1 || !UUID.test(entry.sessionId || "") || !UUID.test(entry.accountId || "") || (entry.parentSessionId !== null && !UUID.test(entry.parentSessionId || ""))) throw Error("天梯紀錄識別碼無效。");
     if (!time(entry.savedAt)) throw Error("天梯紀錄時間無效。");
+    if (!Object.hasOwn(LANES, entry.lane)) throw Error("天梯紀錄模式無效。");
     if (!text(entry.scenario, 100) || !entry.scenario || !text(entry.scenarioTitle, 200)) throw Error("天梯紀錄情境無效。");
     if (typeof entry.repeat !== "boolean" || !Number.isInteger(entry.attempt) || entry.attempt < 1 || entry.repeat !== entry.attempt > 1) throw Error("天梯紀錄的首次／重練標示不一致。");
     if (!["NQ","MNQ"].includes(entry.instrument) || !HASH.test(entry.datasetHash || "") || !["synthetic","user-file"].includes(entry.datasetSource)) throw Error("天梯紀錄商品或行情來源無效。");
@@ -58,32 +75,38 @@
     return entry;
   }
   function validateAccount(account) {
-    if (!account || !UUID.test(account.id || "") || !time(account.createdAt) || account.startingBalance !== STARTING_BALANCE || account.maxDailyLoss !== MAX_DAILY_LOSS || (account.blownAt !== null && !time(account.blownAt))) throw Error("天梯帳戶資料無效。");
+    if (!account || !UUID.test(account.id || "") || !time(account.createdAt) || account.startingBalance !== STARTING_BALANCE || account.maxDailyLoss !== MAX_DAILY_LOSS || (account.blownAt !== null && !time(account.blownAt)) || cleanPlayer(account.player) !== account.player || !Object.hasOwn(LANES, account.lane)) throw Error("天梯帳戶資料無效。");
     return account;
   }
-  const newAccount = (createdAt = new Date().toISOString()) => ({id:uuid(), createdAt, startingBalance:STARTING_BALANCE, maxDailyLoss:MAX_DAILY_LOSS, blownAt:null});
+  const newAccount = (player, lane, createdAt = new Date().toISOString()) => ({id:uuid(), createdAt, startingBalance:STARTING_BALANCE, maxDailyLoss:MAX_DAILY_LOSS, blownAt:null, player, lane});
 
-  // ---- 儲存格式 v2；v1（無帳戶）自動搬到一個新帳戶 ----
+  // ---- 儲存格式 v3（玩家＋模式帳戶）；v1（無帳戶）、v2（無名字）自動搬到「玩家-手動交易」 ----
   function parseStore(raw) {
     if (raw === null || raw === undefined) return emptyStore();
     const data = typeof raw === "string" ? JSON.parse(raw) : raw;
     if (data?.type !== "good-trader-ladder" || !Array.isArray(data.entries) || data.entries.length > MAX_ENTRIES) throw Error("天梯檔案格式或版本不符。");
     if (data.version === 1) {
-      const account = newAccount(data.entries.map(entry => entry.savedAt).filter(time).sort()[0] || new Date().toISOString());
-      const store = {...emptyStore(), currentAccountId:account.id, accounts:[account], entries:data.entries.map(entry => validateEntry({...entry, accountId:account.id}))};
+      const account = newAccount(LEGACY_PLAYER, "exam", data.entries.map(entry => entry.savedAt).filter(time).sort()[0] || new Date().toISOString());
+      const store = {...emptyStore(), current:{[slotKey(LEGACY_PLAYER, "exam")]:account.id}, accounts:[account], entries:data.entries.map(entry => validateEntry({...entry, accountId:account.id, lane:"exam"}))};
       refreshBlown(store, [], account.createdAt);
       return store;
     }
-    if (data.version !== 2 || !Array.isArray(data.accounts) || data.accounts.length > MAX_ACCOUNTS) throw Error("天梯檔案格式或版本不符。");
-    const accounts = data.accounts.map(validateAccount);
+    if (![2,3].includes(data.version) || !Array.isArray(data.accounts) || data.accounts.length > MAX_ACCOUNTS) throw Error("天梯檔案格式或版本不符。");
+    const legacy = data.version === 2;
+    const accounts = data.accounts.map(account => validateAccount(legacy ? {...account, player:LEGACY_PLAYER, lane:"exam"} : account));
     const ids = new Set(accounts.map(account => account.id));
     if (ids.size !== accounts.length) throw Error("天梯帳戶重複。");
-    const entries = data.entries.map(validateEntry);
+    const entries = data.entries.map(entry => validateEntry(legacy ? {...entry, lane:"exam"} : entry));
     if (entries.some(entry => !ids.has(entry.accountId))) throw Error("天梯紀錄指向不存在的帳戶。");
-    if (data.currentAccountId !== null && !ids.has(data.currentAccountId)) throw Error("目前帳戶不存在。");
-    return {...emptyStore(), currentAccountId:data.currentAccountId, accounts, entries};
+    let current = {};
+    if (legacy) { if (data.currentAccountId !== null) { if (!ids.has(data.currentAccountId)) throw Error("目前帳戶不存在。"); current = {[slotKey(LEGACY_PLAYER, "exam")]:data.currentAccountId}; } }
+    else {
+      if (!data.current || typeof data.current !== "object" || Array.isArray(data.current)) throw Error("天梯檔案格式或版本不符。");
+      for (const [key, id] of Object.entries(data.current)) { if (!ids.has(id)) throw Error("目前帳戶不存在。"); current[key] = id; }
+    }
+    return {...emptyStore(), current, accounts, entries};
   }
-  const serialize = store => JSON.stringify({type:"good-trader-ladder", version:2, currentAccountId:store.currentAccountId, accounts:store.accounts, entries:store.entries});
+  const serialize = store => JSON.stringify({type:"good-trader-ladder", version:3, current:store.current, accounts:store.accounts, entries:store.entries});
   function load(storage) {
     const raw = storage.getItem(KEY);
     try { return {store:parseStore(raw), error:null, raw}; }
@@ -103,7 +126,7 @@
     const pnl = days.reduce((sum, value) => sum + value, 0);
     const todayPnl = open.reduce((sum, entry) => sum + entry.net, 0);
     const worstDay = Math.min(0, ...days);
-    return {account, equity:cents(account.startingBalance + pnl), pnl:cents(pnl), profit:cents(pnl), tradingDays:days.length,
+    return {account, label:accountLabel(account), equity:cents(account.startingBalance + pnl), pnl:cents(pnl), profit:cents(pnl), tradingDays:days.length,
       todayPnl:cents(todayPnl), worstDay:cents(worstDay), todayRoom:cents(Math.max(0, account.maxDailyLoss + todayPnl)), todaySettledRoom:account.maxDailyLoss,
       sessions:settled.length, live:open.length, blown:account.blownAt !== null || worstDay <= -account.maxDailyLoss + EPS};
   }
@@ -116,19 +139,31 @@
     }
     return blown;
   }
-  function ensureCurrent(store, now = new Date().toISOString()) {
-    const current = store.accounts.find(account => account.id === store.currentAccountId);
+  function ensureCurrent(store, player, lane, now = new Date().toISOString()) {
+    const key = slotKey(player, lane);
+    const current = store.accounts.find(account => account.id === store.current[key]);
     if (current && current.blownAt === null) return {account:current, created:false};
-    if (store.accounts.length >= MAX_ACCOUNTS) store.accounts.shift();
-    const account = newAccount(now);
-    store.accounts.push(account); store.currentAccountId = account.id;
+    if (store.accounts.length >= MAX_ACCOUNTS) {
+      const used = new Set(store.entries.map(entry => entry.accountId));
+      const index = store.accounts.findIndex(account => !used.has(account.id));
+      if (index < 0) throw Error("天梯帳戶超過上限，請先匯出後清除。");
+      store.accounts.splice(index, 1);
+    }
+    const account = newAccount(player, lane, now);
+    store.accounts.push(account); store.current[key] = account.id;
     return {account, created:true};
   }
-  // 回放開始前呼叫：取得目前帳戶（爆倉或第一次使用時開新帳戶）。
-  function currentAccount(storage, now = new Date().toISOString()) {
+  // 回放開始前呼叫：取得這個玩家在這個模式的帳戶（爆倉或第一次使用時開新帳戶）。
+  function currentAccount(storage, identity = {}, now = new Date().toISOString()) {
+    if (typeof identity === "string") { now = identity; identity = {}; }
+    const player = cleanPlayer(identity.player ?? LEGACY_PLAYER), lane = identity.lane ?? "exam";
+    if (!player) return {error:"名字需要 1～" + PLAYER_MAX + " 個字。"};
+    if (!Object.hasOwn(LANES, lane)) return {error:"不明的交易模式。"};
     const {store, error} = load(storage);
     if (error) return {error};
-    const {account, created} = ensureCurrent(store, now);
+    let result;
+    try { result = ensureCurrent(store, player, lane, now); } catch (failure) { return {error:failure.message}; }
+    const {account, created} = result;
     if (created) save(storage, store);
     return {error:null, created, state:accountState(store, account.id, loadLive(storage))};
   }
@@ -183,8 +218,14 @@
     const current = load(storage);
     if (current.error) return {saved:false, reason:"既有天梯資料無法讀取，未覆寫。請到天梯頁下載原始資料。"};
     const store = current.store;
-    const accountId = store.accounts.some(account => account.id === sessionRecord?.accountId) ? sessionRecord.accountId : ensureCurrent(store, savedAt).account.id;
+    let accountId = sessionRecord?.accountId;
+    if (!store.accounts.some(account => account.id === accountId)) {
+      const player = cleanPlayer(sessionRecord?.player ?? LEGACY_PLAYER), lane = laneOf(sessionRecord);
+      if (!player || !Object.hasOwn(LANES, lane)) return {saved:false, reason:"找不到本局帳戶。"};
+      try { accountId = ensureCurrent(store, player, lane, savedAt).account.id; } catch (failure) { return {saved:false, reason:failure.message}; }
+    }
     const {entry, reason} = entryFromRecord(sessionRecord, savedAt, {accountId});
+    if (entry && store.accounts.find(account => account.id === accountId).lane !== entry.lane) return {saved:false, reason:"本局模式和帳戶不符。"};
     if (!entry) return {saved:false, reason};
     const existing = store.entries.find(item => item.sessionId === entry.sessionId);
     if (!existing) {
@@ -238,7 +279,7 @@
 
   // ---- 匯入合併：相同 id 保留既有內容，衝突只回報 ----
   function merge(existing, incoming) {
-    const store = {...existing, accounts:[...existing.accounts], entries:[...existing.entries]};
+    const store = {...existing, current:{...existing.current}, accounts:[...existing.accounts], entries:[...existing.entries]};
     const accountIds = new Map(store.accounts.map(account => [account.id, account]));
     for (const account of incoming.accounts) if (!accountIds.has(account.id)) { store.accounts.push(account); accountIds.set(account.id, account); }
     const byId = new Map(store.entries.map(entry => [entry.sessionId, entry]));
@@ -253,12 +294,23 @@
     const dropped = Math.max(0, entries.length - MAX_ENTRIES);
     store.entries = entries.slice(dropped);
     if (store.accounts.length > MAX_ACCOUNTS) throw Error("天梯帳戶超過上限。");
-    if (!store.currentAccountId) store.currentAccountId = incoming.currentAccountId;
+    for (const [key, id] of Object.entries(incoming.current || {})) if (!Object.hasOwn(store.current, key)) store.current[key] = id;
     refreshBlown(store);
     return {store, added, duplicates, conflicts, dropped};
   }
 
-  root.GoodTraderLadder = {KEY, LIVE_KEY, LIVE_TTL_MS, STARTING_BALANCE, MAX_DAILY_LOSS, MAX_ENTRIES,
+  // ---- 玩家名字（這個瀏覽器目前的玩家） ----
+  const PLAYER_KEY = "goodTrader.player.v1";
+  function getPlayer(storage) { try { return cleanPlayer(storage.getItem(PLAYER_KEY)); } catch { return null; } }
+  function setPlayer(storage, value) {
+    const name = cleanPlayer(value);
+    if (!name) return {ok:false, reason:"名字需要 1～" + PLAYER_MAX + " 個字，不能含 < 或 >。"};
+    storage.setItem(PLAYER_KEY, name);
+    return {ok:true, player:name};
+  }
+
+  root.GoodTraderLadder = {KEY, LIVE_KEY, PLAYER_KEY, PLAYER_MAX, LANES, LIVE_TTL_MS, STARTING_BALANCE, MAX_DAILY_LOSS, MAX_ENTRIES,
+    cleanPlayer, laneLabel, accountLabel, getPlayer, setPlayer,
     entryFromRecord, validateEntry, parseStore, serialize, load, save, emptyStore,
     accountState, currentAccount, accountStatus, groupKey, board, placement, record, loadLive, setLive, clearLive, merge};
 })(globalThis);

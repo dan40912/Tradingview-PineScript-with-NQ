@@ -34,6 +34,17 @@ try {
     await page.locator("#next").click();
     assert.match(await page.locator("#prompt").inputValue(),/風控主管/);
     await page.goto(origin+"/replay/");
+    // 第一次進入回放先登記名字，交易按鈕在登記前停用。
+    await page.locator("#register").waitFor();
+    assert.equal(await page.locator("#advance").isDisabled(),true);
+    await page.locator("#playerInput").fill("<x>");
+    await page.locator("#registerPlayer").click();
+    await page.getByText(/名字需要 1～16 個字/).waitFor();
+    await page.locator("#playerInput").fill("Jay");
+    await page.locator("#registerPlayer").click();
+    await page.waitForLoadState("load");
+    await page.locator("#playerName").getByText("Jay").waitFor();
+    assert.match(await page.locator("#playerLane").innerText(),/Jay-手動交易/);
     await page.locator("details").first().locator("summary").click();
     const importedRule={version:1,model:"consecutive-candles",name:"來源測試",count:2,tp:10,sl:10,author:"使用者",source:"自建",license:"自用",revision:"r2",instruments:["MNQ"]};
     await page.locator("#importRule").setInputFiles({name:"rule.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(importedRule))});
@@ -81,7 +92,7 @@ try {
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("goodTrader.practice.v1.ai")).sessionId),evidence.sessionId);
     await page.locator("#finish").click();
     assert.match(await page.locator("#aiReview").innerText(),/mock／mock/);
-    assert.match(await page.locator("#ladderStatus").innerText(),/示範，不計入/);
+    assert.match(await page.locator("#ladderStatus").innerText(),/Jay-AI外部模型 · 帳戶 .*已記入練習天梯/);
     const exported=page.waitForEvent("download");
     await page.getByRole("button",{name:"匯出本局紀錄"}).click();
     const download=await exported;
@@ -124,7 +135,7 @@ try {
     await page.locator("#finish").click();
     assert.match(await page.locator("#aiReview").innerText(),/good-trader-builtin／ai-traders-v1\/trend/);
     assert.match(await page.locator("#summary").innerText(),/AI 操盤（趨勢跟隨）/);
-    assert.match(await page.locator("#ladderStatus").innerText(),/示範，不計入/);
+    assert.match(await page.locator("#ladderStatus").innerText(),/Jay-AI趨勢跟隨 · 帳戶 .*已記入練習天梯/);
     // 教練示範：同樣唯讀，由教練依規則操作。
     await page.goto(origin+"/replay/?mode=teach");
     assert.equal(await page.locator("#panel").evaluate(element=>element.inert),true);
@@ -143,17 +154,20 @@ try {
     const liveTab=await context.newPage();
     liveTab.on("pageerror",error=>errors.push("ladder: "+error.message));
     await liveTab.goto(origin+"/ladder/");
-    await liveTab.getByText(/1 場已結算、1 場進行中/).waitFor();
-    assert.equal(await liveTab.locator("#ladder h2").count(),1);
+    // 手動 1 場、外部 AI 1 場、內建 AI 1 場已結算；教練示範與重練中的手動各 1 場進行中。
+    await liveTab.getByText(/3 場已結算、2 場進行中/).waitFor();
+    assert.equal(await liveTab.locator("#ladder h2").count(),2);
+    const playerBoard=await liveTab.locator("#players").innerText();
+    for (const label of ["Jay-手動交易","Jay-教練示範","Jay-AI趨勢跟隨","Jay-AI外部模型"]) assert.match(playerBoard,new RegExp(label));
     assert.match(await liveTab.locator("#coachNote").innerText(),/正在進行/);
     await page.locator("#finish").click();
     await page.getByText(/已記入練習天梯：重練（已知結局）第 1 名，共 1 場/).waitFor();
-    await liveTab.getByText(/2 場已結算、0 場進行中/).waitFor();
+    await liveTab.getByText(/4 場已結算、1 場進行中/).waitFor();
     await liveTab.close();
     await page.goto(origin+"/ladder/");
-    await page.getByText(/2 場已結算、0 場進行中的手動練習，分成 1 個天梯/).waitFor();
-    assert.match(await page.locator("#account").innerText(),/帳戶餘額/);
-    assert.equal(await page.locator("ol.rungs").count(),2);
+    await page.getByText(/4 場已結算、1 場進行中，分成 2 個天梯/).waitFor();
+    assert.match(await page.locator("#account").innerText(),/Jay-手動交易[\s\S]*天梯第 \d 名/);
+    assert.equal(await page.locator("ol.rungs").count(),4);
     assert.match(await page.locator("#ladder").innerText(),/首次練習/);
     assert.match(await page.locator("#ladder").innerText(),/重練（已知結局）/);
     assert.match(await page.locator("#coachNote").innerText(),/開盤追價練習/);
@@ -162,14 +176,14 @@ try {
     const ladderExport=page.waitForEvent("download");
     await page.locator("#export").click();
     const ladderFile=JSON.parse(await readFile(await (await ladderExport).path(),"utf8"));
-    assert.equal(ladderFile.entries.length,2);
+    assert.equal(ladderFile.entries.length,4);
     page.once("dialog",dialog=>dialog.accept());
     await page.locator("#clear").click();
     await page.getByText("已清除天梯。").waitFor();
     await page.locator("#import").setInputFiles({name:"ladder.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(ladderFile))});
-    await page.getByText(/已匯入 2 場；重複 0 場/).waitFor();
+    await page.getByText(/已匯入 4 場；重複 0 場/).waitFor();
     await page.locator("#import").setInputFiles({name:"ladder.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(ladderFile))});
-    await page.getByText(/已匯入 0 場；重複 2 場/).waitFor();
+    await page.getByText(/已匯入 0 場；重複 4 場/).waitFor();
     // 一天（一場）虧損達 $3,000 就爆倉：NQ 自帶行情第 9 根跳空下跌 200 點（$4,000）
     await page.goto(origin+"/data/");
     const crash="timestamp,open,high,low,close,symbol\n"+Array.from({length:20},(_,i)=>{const p=i<8?20000:19800;return new Date(Date.parse("2026-01-05T14:30:00Z")+i*60000).toISOString()+","+p+","+(p+1)+","+(p-1)+","+p+",NQ";}).join("\n");
@@ -186,7 +200,8 @@ try {
     assert.equal(await page.locator("#buy").isDisabled(),true);
     await page.getByRole("navigation",{name:"主要導覽"}).getByRole("link",{name:"練習天梯"}).click();
     await page.waitForURL("**/ladder/");
-    await page.getByText(/上一個帳戶已爆倉並移除/).waitFor();
+    await page.getByText(/已爆倉移除 1 個帳戶/).waitFor();
+    assert.doesNotMatch(await page.locator("#players").innerText(),/Jay-手動交易/);
     assert.match(await page.locator("#overview").innerText(),/1 個/);
     assert.equal(await page.locator('nav[aria-label="主要導覽"] [aria-current="page"]').innerText(),"練習天梯");
     for (const [name,url] of [["回放練習","/replay/"],["交易計畫","/plan/"],["成績比較","/results/"],["匯入行情","/data/"],["AI 設定","/settings/"],["說明","/help/"],["練習天梯","/ladder/"]]) {

@@ -281,12 +281,12 @@ function memoryStorage(){const map=new Map();return {getItem:k=>map.has(k)?map.g
 function openAccount(storage,now){const r=L.currentAccount(storage,now);assert.equal(r.error,null);return r.state.account.id;}
 const loss=amount=>[{pnl:-amount,comm:0,inst:"MNQ",qty:1}];
 
-test("ladder accounts start at $50,000 and only manual settled sessions count",()=>{
+test("ladder accounts start at $50,000 and settled sessions count in the matching mode account",()=>{
   const storage=memoryStorage();
   const accountId=openAccount(storage,"2026-12-08T01:00:00.000Z");
   const state=L.accountStatus(storage,accountId);
   assert.deepEqual([state.equity,state.account.maxDailyLoss,state.blown],[50000,3000,false]);
-  for (const mode of ["teach","ai"]) assert.equal(L.record(storage,ladderRecord({mode,accountId})).saved,false);
+  for (const mode of ["teach","ai"]) assert.match(L.record(storage,ladderRecord({mode,accountId})).reason,/模式和帳戶不符/);
   assert.equal(L.record(storage,ladderRecord({ended:false,accountId})).saved,false);
   const first=L.record(storage,ladderRecord({accountId}),"2026-12-08T01:00:00.000Z");
   assert.deepEqual([first.added,first.placement.board,first.placement.rank,first.account.equity],[true,"first",1,50018.5]);
@@ -331,7 +331,7 @@ test("live sessions rank with open P&L and blow up the account in real time",()=
   assert.equal(L.loadLive(storage,Date.parse(now)).length,0);
   assert.equal(L.board(L.load(storage).store).groups.length,0);
   assert.notEqual(openAccount(storage,now),a);
-  const b=L.load(storage).store.currentAccountId;
+  const b=L.load(storage).store.current[JSON.stringify(["玩家","exam"])];
   L.setLive(storage,"slot-b",ladderRecord({n:5,ended:false,closed:[],equity:1,accountId:b}),"2026-12-07T01:00:00.000Z");
   assert.equal(L.loadLive(storage,Date.parse(now)).length,0);
   L.clearLive(storage,"slot-b");
@@ -347,7 +347,10 @@ test("ladder ranking ties, v1 migration, import merge and corrupt storage",()=>{
   assert.deepEqual(L.board(L.load(storage).store).groups[0].repeat.map(e=>e.sessionId.at(-1)),["6","5","4","3"]);
   const v1=JSON.stringify({type:"good-trader-ladder",version:1,entries:[{...L.entryFromRecord(ladderRecord({accountId:a}),"2026-12-08T01:00:00.000Z").entry,accountId:undefined}]});
   const migrated=L.parseStore(v1);
-  assert.deepEqual([migrated.accounts.length,migrated.entries[0].accountId,migrated.currentAccountId],[1,migrated.accounts[0].id,migrated.accounts[0].id]);
+  assert.deepEqual([migrated.accounts.length,migrated.entries[0].accountId,migrated.accounts[0].player,migrated.accounts[0].lane,migrated.entries[0].lane],[1,migrated.accounts[0].id,"玩家","exam","exam"]);
+  const v2={type:"good-trader-ladder",version:2,currentAccountId:a,accounts:[{id:a,createdAt:"2026-12-08T00:00:00.000Z",startingBalance:50000,maxDailyLoss:3000,blownAt:null}],entries:[{...L.entryFromRecord(ladderRecord({accountId:a}),"2026-12-08T01:00:00.000Z",{accountId:a}).entry,lane:undefined}]};
+  const fromV2=L.parseStore(JSON.stringify(v2));
+  assert.deepEqual([fromV2.accounts[0].player,fromV2.entries[0].lane,fromV2.current[JSON.stringify(["玩家","exam"])]],["玩家","exam",a]);
   const store=L.load(storage).store;
   const merged=L.merge(store,L.parseStore(L.serialize(store)));
   assert.deepEqual([merged.added,merged.duplicates],[0,4]);
@@ -391,4 +394,35 @@ test("built-in AI traders decide only from completed bars and pass the exit risk
   assert.equal(rev.action,"long");
   assert.equal(GoodTraderAIRisk.validate(rev,"MNQ",100).ok,true);
   assert.equal(T.decide({strategy:"trend",bars:flat}).action,"wait");
+});
+
+test("players register a name and every mode has its own labelled account on one ladder",()=>{
+  const storage=memoryStorage();
+  assert.equal(L.getPlayer(storage),null);
+  assert.equal(L.setPlayer(storage,"   ").ok,false);
+  assert.equal(L.setPlayer(storage,"<b>x</b>").ok,false);
+  assert.equal(L.setPlayer(storage,"x".repeat(17)).ok,false);
+  assert.deepEqual(L.setPlayer(storage,"  Jay  "),{ok:true,player:"Jay"});
+  assert.equal(L.getPlayer(storage),"Jay");
+  const now="2026-12-08T01:00:00.000Z";
+  const open=(player,lane)=>{const r=L.currentAccount(storage,{player,lane},now);assert.equal(r.error,null);return r.state;};
+  const manual=open("Jay","exam"), coach=open("Jay","teach"), ai=open("Jay","ai-trend"), amy=open("Amy","ai-trend");
+  assert.equal(new Set([manual,coach,ai,amy].map(s=>s.account.id)).size,4);
+  assert.deepEqual([manual.label,coach.label,ai.label,amy.label],["Jay-手動交易","Jay-教練示範","Jay-AI趨勢跟隨","Amy-AI趨勢跟隨"]);
+  assert.equal(open("Jay","ai-trend").account.id,ai.account.id);
+  assert.match(L.currentAccount(storage,{player:"Jay",lane:"ai-magic"}).error,/模式/);
+  L.record(storage,ladderRecord({n:1,mode:"exam",lane:"exam",accountId:manual.account.id}),now);
+  L.record(storage,ladderRecord({n:2,mode:"teach",lane:"teach",accountId:coach.account.id,closed:loss(10)}),now);
+  const r=L.record(storage,ladderRecord({n:3,mode:"ai",lane:"ai-trend",accountId:ai.account.id,closed:[{pnl:60,comm:1.5,inst:"MNQ",qty:1}]}),now);
+  assert.equal(r.saved,true);
+  assert.equal(L.record(storage,ladderRecord({n:4,mode:"ai",lane:"ai-trend",accountId:manual.account.id})).saved,false);
+  // 帳戶被刪掉時，用名字＋模式找回或開新帳戶。
+  const viaName=L.record(storage,ladderRecord({n:5,mode:"ai",lane:"ai-trend",player:"Amy",accountId:sid(77)}),now);
+  assert.equal(viaName.account.account.id,amy.account.id);
+  const board=L.board(L.load(storage).store);
+  assert.deepEqual(board.active.slice(0,3).map(s=>[s.rank,s.label,s.profit]),[[1,"Jay-AI趨勢跟隨",58.5],[2,"Jay-手動交易",18.5],[3,"Amy-AI趨勢跟隨",18.5]]);
+  assert.deepEqual(board.groups[0].first.map(e=>e.lane),["ai-trend","exam","ai-trend","teach"]);
+  const roundTrip=L.parseStore(L.serialize(L.load(storage).store));
+  assert.equal(roundTrip.accounts.length,4);
+  assert.throws(()=>L.parseStore(JSON.stringify({...JSON.parse(L.serialize(roundTrip)),accounts:[{...roundTrip.accounts[0],player:""}]})),/帳戶資料無效/);
 });
