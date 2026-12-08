@@ -1,7 +1,7 @@
 import { readFile, writeFile, mkdir, readdir, copyFile } from 'node:fs/promises';
 import path from 'node:path';
 import { build } from 'esbuild';
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png'};
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.mp3':'audio/mpeg'};
 const assets={};
 await build({entryPoints:['worker/audit-client.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',outfile:'public/contest/audit.js',minify:true});
 async function walk(dir){for(const item of await readdir(dir,{withFileTypes:true})){const file=path.join(dir,item.name);if(item.isSymbolicLink())throw Error('禁止 symlink');if(item.isDirectory())await walk(file);else{const body=await readFile(file);if(body.length>2*1024*1024)throw Error('Asset too large');if(/\.(csv|gz|zip|db)$/i.test(file))throw Error('禁止歷史行情');assets['/'+path.relative('public',file).split(path.sep).join('/')]={type:types[path.extname(file)]||'application/octet-stream',data:body.toString('base64')};}}}

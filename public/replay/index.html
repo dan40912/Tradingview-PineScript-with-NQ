@@ -88,6 +88,11 @@
     <p id="orderNotice" role="status"></p>
     <div id="ticket">
       <label>委託方式<select id="orderType"><option value="MKT">市價</option><option value="LMT">限價</option><option value="STP">停損委託</option></select></label>
+      <label>口數<input id="orderQty" type="number" min="1" step="1" value="1" required></label>
+      <div class="order-bracket">
+        <label>止盈點數<input id="orderTp" type="number" min="0.25" step="0.25" value="10" placeholder="選填"></label>
+        <label>止損點數<input id="orderSl" type="number" min="0.25" step="0.25" value="10" placeholder="選填"></label>
+      </div>
       <label id="priceLabel" hidden>委託價格<input id="orderPrice" type="number" min="0.25" step="0.25"></label>
       <button id="cancelOrders" type="button">取消全部委託</button>
       <p id="workingOrders" role="status"></p>
@@ -97,7 +102,7 @@
       <button id="sell" disabled type="button" class="sell">做空</button>
       <button id="flat" disabled type="button">平倉</button>
     </div>
-    <p id="instrumentInfo" class="fine">固定 1 口 MNQ，TP 10 點、SL 10 點，單邊手續費 $0.75。日損上限 $100。</p>
+    <p id="instrumentInfo" class="fine"></p>
     <h3 class="log-title">操作紀錄</h3>
     <ol id="deskLog" class="desk-log" aria-label="操作紀錄"></ol>
   </aside>

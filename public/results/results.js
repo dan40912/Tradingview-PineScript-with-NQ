@@ -21,7 +21,7 @@ function render(groups){
   for(const group of groups){
     const section=document.createElement("section");output.append(section);
     text("h2",group.dataset.source.type==="synthetic"?"舊版示例練習":group.dataset.source.type==="historical"?"真實 NQ 歷史回測":"使用者自帶行情",section);
-    text("p",group.condition.instrument.symbol+" · "+group.dataset.barCount+" 根 · 固定 1 口 · 日損 $"+group.condition.simulation.dailyLimit+" · 單邊費用 $"+group.condition.simulation.commissionPerSide,section);
+    text("p",group.condition.instrument.symbol+" · "+group.dataset.barCount+" 根 · "+(group.condition.simulation.quantity==="variable"?"自訂口數":"固定 1 口")+" · 日損 $"+group.condition.simulation.dailyLimit+" · 單邊費用 $"+group.condition.simulation.commissionPerSide,section);
     text("p",group.dataset.timeBasis==="unix-minute-utc" ? "期間 UTC："+new Date(group.dataset.firstBar*60000).toISOString()+" 至 "+new Date(group.dataset.lastBar*60000).toISOString() : "情境分鐘："+group.dataset.firstBar+" 至 "+group.dataset.lastBar,section);
     const provenance=text("p","行情指紋："+group.dataset.hash,section);provenance.style.overflowWrap="anywhere";
     const wrapper=document.createElement("div");wrapper.style.overflow="auto";section.append(wrapper);

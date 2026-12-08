@@ -88,7 +88,6 @@ try { const value = localStorage.getItem(strategyKey); if (value) rule = validat
 
 
 document.querySelector("#scenarioTitle").textContent = scenario.title;
-if (imported) document.querySelector("#instrumentInfo").textContent = "固定 1 口 " + instrument + "，TP／SL 10 點。日損上限 $" + (instrument === "NQ" ? 1000 : 100) + "。單邊手續費 $" + (instrument === "NQ" ? 2.25 : 0.75) + "。";
 document.querySelector("#scenarioQuestion").textContent = scenario.question;
 document.querySelector("#scenario").value = scenarioId;
 document.querySelector("#scenario").onchange = event => {
@@ -155,8 +154,23 @@ if (legacyCoach) coachMessage = legacyCoach.message;
 document.querySelector("#legacyAvailability").hidden = !teaching;
 document.querySelector("#legacyAvailability").textContent = legacyKey ? "原型規則 · 背景由使用者提供，尚未驗證來源計算。" : "目前為同方向示範。原型高頻／穩健需前日價值區與同合約背景；高 RR 另需前日收盤與 ATR。資料不足的選項停用。";
 const replayChart = GoodTraderChart.create(document.querySelector("#chart"));
+const fillAudio = new Audio("/assets/order-filled.mp3");
+fillAudio.preload = "auto";
+let heardFills = 0;
+const orderQty = document.getElementById("orderQty");
+const orderTp = document.getElementById("orderTp");
+const orderSl = document.getElementById("orderSl");
+orderTp.value = rule.tp;
+orderSl.value = rule.sl;
 function draw() {
-  document.querySelector("#instrumentInfo").textContent = "固定 1 口 " + instrument + "，TP " + rule.tp + "／SL " + rule.sl + " 點。日損上限 $" + dailyLimit + "。";
+  if (sim.S.fills.length > heardFills) {
+    fillAudio.currentTime = 0;
+    fillAudio.play().catch(() => {});
+  }
+  heardFills = sim.S.fills.length;
+  document.querySelector("#instrumentInfo").textContent = watchOnly
+    ? "固定 1 口 " + instrument + "，TP " + rule.tp + "／SL " + rule.sl + " 點。日損上限 $" + dailyLimit + "。"
+    : instrument + " · 日損上限 $" + dailyLimit + " · 每口單邊手續費 $" + sim.S.comm[instrument] + "。";
   document.querySelector("#ruleSummary").textContent = rule.name + " · 連續 " + rule.count + " 根確認 · TP " + rule.tp + "／SL " + rule.sl + " 點";
   document.querySelector("#ruleSummary").closest("details").hidden = !!legacyCoach;
   if (legacyCoach) document.querySelector("#instrumentInfo").textContent = "原型教學—"+legacyCoach.rule.name+" · 固定 1 口 "+instrument+" · 日損上限 $"+dailyLimit+" · TP／SL 依原規則，進場前另檢查含費風險。";
@@ -210,7 +224,7 @@ function advanceStep(redraw = true) {
     else coachStep();
   }
   if (aiMode && !ended) { if (builtinAI) builtinAIStep(); else requestAI(); }
-  if (sim.S.fills.length !== fillsBefore || (watchOnly && sim.S.seq !== ordersBefore) || aiPending) setPlaying(false);
+  if (watchOnly && (sim.S.fills.length !== fillsBefore || sim.S.seq !== ordersBefore || aiPending)) setPlaying(false);
   if (redraw && !ended) draw();
 }
 function placePracticeOrder(side, exits = null) {
@@ -219,12 +233,21 @@ function placePracticeOrder(side, exits = null) {
     notice.textContent = "這一場已停止新增交易。";
     return;
   }
-  if (sim.S.pos.qty || sim.S.orders.length) {
+  if (watchOnly && (sim.S.pos.qty || sim.S.orders.length)) {
     notice.textContent = "每次最多持有 1 口，請先平倉並取消委託。";
     return;
   }
-  const tp = aiMode ? exits?.tpPoints : rule.tp;
-  const sl = aiMode ? exits?.slPoints : rule.sl;
+  const qty = watchOnly ? 1 : orderQty.valueAsNumber;
+  if (!Number.isSafeInteger(qty) || qty < 1 || !Number.isSafeInteger(Math.abs(sim.S.pos.qty) + qty + sim.S.orders.reduce((sum, order) => sum + order.qty, 0))) {
+    notice.textContent = "口數請輸入正整數。";
+    return;
+  }
+  const tp = watchOnly ? (aiMode ? exits?.tpPoints : rule.tp) : (orderTp.value ? orderTp.valueAsNumber : null);
+  const sl = watchOnly ? (aiMode ? exits?.slPoints : rule.sl) : (orderSl.value ? orderSl.valueAsNumber : null);
+  if (!watchOnly && [orderTp, orderSl].some(input => !input.validity.valid)) {
+    notice.textContent = "止盈／止損請輸入正的 0.25 點倍數，或留空。";
+    return;
+  }
   const remainingRisk = Math.max(0, dailyLimit + Math.min(0, sim.dayPnl()));
   if (aiMode) {
     const check=GoodTraderAIRisk.validate(exits,instrument,remainingRisk);
@@ -232,7 +255,7 @@ function placePracticeOrder(side, exits = null) {
     if(sim.S.closed.length>=2 || sim.S.closed.some(t=>t.pnl-t.comm<0)){notice.textContent="AI 已達兩筆上限或虧損停手條件。";return;}
   }
   const plannedRisk = sl * (instrument === "NQ" ? 20 : 2) + (instrument === "NQ" ? 2.25 : 0.75) * 2;
-  if (plannedRisk > remainingRisk) {
+  if (watchOnly && plannedRisk > remainingRisk) {
     notice.textContent = "止損含手續費需要 $" + plannedRisk.toFixed(2) + "，剩餘日損額度 $" + remainingRisk.toFixed(2) + "，本次觀望。";
     return;
   }
@@ -245,16 +268,16 @@ function placePracticeOrder(side, exits = null) {
   decisionPoints.push({cursor,time:sim.S.t,state:JSON.parse(JSON.stringify(sim.S)),rule:{...rule}});
   if (!started) refreshRepeatStatus(true);
   started = true;
-  const result = sim.place(side, type, 1, price, tp, sl);
-  notice.textContent = result.ok ? (result.filled ? "已成交 1 口 " : "已掛出 1 口 ") + instrument + "，附帶 TP／SL。" : result.why;
-  if (result.ok && (result.filled || watchOnly)) setPlaying(false);
+  const result = sim.place(side, type, qty, price, tp, sl);
+  notice.textContent = result.ok ? (result.filled ? "已成交 " : "已掛出 ") + qty + " 口 " + instrument + "。" : result.why;
+  if (result.ok && watchOnly) setPlaying(false);
   if (!watchOnly || aiPending) draw();
   return result;
 }
 for (const [id, side] of [["buy", 1], ["sell", -1]]) {
   document.getElementById(id).onclick = () => placePracticeOrder(side);
 }
-document.querySelector("#flat").onclick = () => { sim.flatten("手動平倉"); setPlaying(false); draw(); };
+document.querySelector("#flat").onclick = () => { sim.flatten("手動平倉"); draw(); };
 function finish() {
   if (ended) return;
   refreshRepeatStatus(true);
@@ -263,7 +286,7 @@ function finish() {
   document.querySelector("#review").hidden = false;
   if (datasetSource.type==="historical") document.querySelector("#historySource").textContent =
     "真實 NQ 歷史行情 · "+imported.date+" · "+imported.contract+" · "+datasetSource.name;
-  document.querySelector("#summary").textContent = (aiMode ? "AI 操盤" + (builtinAI ? "（" + AI.STRATEGIES[aiStrategy].name + "）" : "（外部模型）") + " · " : teaching ? "教練示範 · " : "手動交易 · ") + sim.S.closed.length + " 筆平倉 · 淨損益 $" + sim.dayPnl().toFixed(2) + " · 初始停損依本局策略設定";
+  document.querySelector("#summary").textContent = (aiMode ? "AI 操盤" + (builtinAI ? "（" + AI.STRATEGIES[aiStrategy].name + "）" : "（外部模型）") + " · " : teaching ? "教練示範 · " : "手動交易 · ") + sim.S.closed.length + " 筆平倉 · 淨損益 $" + sim.dayPnl().toFixed(2);
   const stats = GoodTraderStats.summarize(sim.S.closed);
   document.querySelector("#statistics").textContent = stats.trades
     ? stats.wins + " 勝 / " + stats.losses + " 負 / " + stats.breakeven + " 打平 · 勝率 " + (stats.winRate * 100).toFixed(1) + "% · 扣費後每筆 $" + stats.avgNet.toFixed(2)
@@ -273,8 +296,8 @@ function finish() {
   const fills = sim.S.fills;
   const hasTrades = fills.length > 0;
   const outcomes = [
-    ["初始停損", hasTrades ? "符合：本局每次進場附帶策略指定的止損。" : "不適用：本局沒有成交。"],
-    ["最大口數", hasTrades ? "符合：新增交易前限制為 1 口。" : "不適用：本局沒有成交。"],
+    ["初始停損", hasTrades ? (watchOnly ? "進場依本局策略設定。" : "手動交易由玩家決定是否設定止損。") : "本局沒有成交。"],
+    ["口數", hasTrades ? (watchOnly ? "每次進場固定 1 口。" : "依委託口數撮合。") : "本局沒有成交。"],
     ["日損控管", sim.S.locked ? "已觸發：引擎平倉並停止新增交易。跳價可能使實際損失超過上限。" : "未觸發：本局未達每日虧損上限。"],
     ["策略確認", aiMode ? (builtinAI ? "AI 操盤：每根完整 5 分 K 收盤依「" + AI.STRATEGIES[aiStrategy].name + "」逐項檢查，紀錄見下方決策來源。" : "AI 示範：請對照本局模型決策紀錄。") : teaching ? "示範規則依本局策略確認根數與方向執行。" : "無法評估：本局尚未綁定可執行的個人策略。請在反思寫下當時的確認條件。"]
   ];
@@ -344,11 +367,11 @@ try {
   if (saved?.version === 1 && Number.isInteger(saved.cursor) && saved.cursor >= 0 && saved.cursor < bars.length && saved.state?.inst === instrument) {
     const state = saved.state;
     if (legacyCoach && saved.started && !saved.legacyState) throw Error("教練續玩資料缺漏。");
-    if (!state.pos || !Number.isInteger(state.pos.qty) || Math.abs(state.pos.qty) > 1 ||
+    if (!state.pos || !Number.isSafeInteger(state.pos.qty) || (watchOnly && Math.abs(state.pos.qty) > 1) ||
         !["orders","fills","closed","events"].every(key => Array.isArray(state[key])) ||
         !["realized","commPaid","seq","peak","maxDD","last","t"].every(key => Number.isFinite(state[key])) ||
         !state.comm || !Number.isFinite(state.comm[instrument]) ||
-        !Number.isFinite(state.pos.avg) || (state.pos.qty && ![state.pos.tp,state.pos.sl,state.pos.t].every(Number.isFinite)) ||
+        !Number.isFinite(state.pos.avg) || (state.pos.qty && (!Number.isFinite(state.pos.t) || ![state.pos.tp,state.pos.sl].every(value => value === null || Number.isFinite(value)))) ||
         !(state.maxLoss > 0 && state.maxLoss <= dailyLimit)) throw Error("帳本資料不完整。");
     if (saved.rule) rule = validateRule(saved.rule);
     started = saved.started ?? true;
@@ -359,6 +382,7 @@ try {
     decisionPoints = Array.isArray(saved.decisionPoints) ? saved.decisionPoints : [];
     cursor = saved.cursor;
     Object.assign(sim.S, saved.state);
+    heardFills = sim.S.fills.length;
     if (legacyCoach && saved.legacyState) {legacyCoach.restore(saved.legacyState);coachMessage=legacyCoach.message;}
     ended = false;
     document.querySelector("#reflection").value = saved.reflection || "";
@@ -597,7 +621,7 @@ async function buildSessionRecord() {
   });
   const record = {
     type:"good-trader-session",version:1,sessionId,parentSessionId,scenario:scenarioId,attempt,repeat:attempt > 1,
-    instrument,simulation:{version:1,quantity:1,dailyLimit,commissionPerSide:sim.S.comm[instrument]},
+    instrument,simulation:{version:1,quantity:watchOnly ? 1 : "variable",dailyLimit,commissionPerSide:sim.S.comm[instrument]},
     dataset,
     strategyContext:imported?.strategyContext || null,
     fills:sim.S.fills.map(fill=>({...fill,id:sessionId+":fill:"+fill.id,sessionId})),
@@ -649,7 +673,7 @@ var ladderDatasetHash=null;
 function liveSessionRecord() {
   return {type:"good-trader-session",version:1,ended:false,mode,sessionId,parentSessionId,scenario:scenarioId,scenarioTitle:scenario.title,attempt,repeat:attempt>1,
     instrument,dataset:{hash:ladderDatasetHash,source:{type:datasetSource.type,tradingDate:imported.date}},
-    simulation:{version:1,quantity:1,dailyLimit,commissionPerSide:sim.S.comm[instrument]},
+    simulation:{version:1,quantity:watchOnly ? 1 : "variable",dailyLimit,commissionPerSide:sim.S.comm[instrument]},
     closed:sim.S.closed,maxDrawdown:sim.S.maxDD,dailyLossHit:!!sim.S.locked,equity:sim.dayPnl(),accountId:sessionAccountId,player,lane};
 }
 // 即時天梯：每次畫面更新時，把進行中的手動練習（含未平倉損益）寫入天梯；爆倉立即移出。
@@ -742,7 +766,7 @@ function pilotInfo() {
   if (teaching) return legacyCoach
     ? {role:"部位管理員", name:"教練示範 · " + legacyCoach.rule.name, summary:"原型規則教練依背景資料判斷，你只觀察它怎麼進出場。"}
     : {role:"停利停損教練", name:"教練示範 · " + rule.name, summary:"連續 " + rule.count + " 根同方向收盤就在下一根開盤進場，TP " + rule.tp + "／SL " + rule.sl + " 點。"};
-  return {role:"你的交易台", name:"手動交易", summary:"自己判斷、自己下單：每次 1 口，進場自動附帶 TP " + rule.tp + "／SL " + rule.sl + " 點。"};
+  return {role:"你的交易台", name:"手動交易", summary:"自己判斷、自己下單：可加減碼，口數與止盈／止損由你設定。"};
 }
 function drawPanel() {
   const panel = document.querySelector("#panel");

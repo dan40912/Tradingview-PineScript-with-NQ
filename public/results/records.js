@@ -8,10 +8,11 @@ export function validateRecord(record) {
   if (!Number.isInteger(dataset.barCount) || dataset.barCount<1 || !Number.isFinite(dataset.firstBar) || !Number.isFinite(dataset.lastBar) || dataset.lastBar<dataset.firstBar || !["scenario-minute","unix-minute-utc"].includes(dataset.timeBasis)) throw Error("行情期間或筆數資訊不足。");
   if (!["NQ","MNQ"].includes(record.instrument) || record.dataset.instrument?.symbol!==record.instrument) throw Error("商品資訊不一致。");
   const sim=record.simulation;
-  if (sim?.version!==1 || sim.quantity!==1 || !Number.isFinite(sim.dailyLimit) || sim.dailyLimit<=0 || !Number.isFinite(sim.commissionPerSide) || sim.commissionPerSide<0) throw Error("模擬成本或風控設定不足。");
+  const variable=record.mode==="exam" && sim?.quantity==="variable";
+  if (sim?.version!==1 || (!variable && sim.quantity!==1) || !Number.isFinite(sim.dailyLimit) || sim.dailyLimit<=0 || !Number.isFinite(sim.commissionPerSide) || sim.commissionPerSide<0) throw Error("模擬成本或風控設定不足。");
   if (!Array.isArray(record.closed) || record.closed.length>10000) throw Error("成交紀錄無效或過多。");
   GoodTraderStats.summarize(record.closed);
-  if(record.closed.some(trade=>trade.inst!==record.instrument || trade.qty!==1 || Math.abs(trade.comm-sim.commissionPerSide*2)>1e-8)) throw Error("成交商品、口數或費用與本局設定不符。");
+  if(record.closed.some(trade=>trade.inst!==record.instrument || (!Number.isSafeInteger(trade.qty) || trade.qty<1 || (!variable && trade.qty!==1)) || Math.abs(trade.comm-sim.commissionPerSide*2*trade.qty)>1e-8)) throw Error("成交商品、口數或費用與本局設定不符。");
   if (!Array.isArray(record.aiDecisions) || record.aiDecisions.length>10000) throw Error("AI 判斷紀錄不足。");
   return record;
 }

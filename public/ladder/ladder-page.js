@@ -80,7 +80,7 @@ function render() {
   status.textContent = "天梯上有 " + shown.length + " 場已結算、" + live.filter(entry => active.some(state => state.account.id === entry.accountId)).length + " 場進行中，分成 " + groups.length + " 個天梯" + (blownAccounts.length ? "；已爆倉移除 " + blownAccounts.length + " 個帳戶" : "") + "。";
   for (const group of groups) {
     const section = el("section", undefined, output, "ladder-group");
-    el("p", (group.datasetSource === "synthetic" ? "舊版示例" : group.datasetSource === "historical" ? "真實 NQ 歷史行情" : "自帶行情") + " · " + group.instrument + " · 固定 1 口 · 本局日損 $" + group.dailyLimit + " · 單邊費用 $" + group.commissionPerSide, section, "eyebrow");
+    el("p", (group.datasetSource === "synthetic" ? "舊版示例" : group.datasetSource === "historical" ? "真實 NQ 歷史行情" : "自帶行情") + " · " + group.instrument + " · 本局日損 $" + group.dailyLimit + " · 單邊費用 $" + group.commissionPerSide, section, "eyebrow");
     el("h2", group.scenarioTitle, section);
     const summary = el("div", undefined, section, "cards");
     const first = group.first.find(entry => !entry.live), best = group.repeat.find(entry => !entry.live), last = group.latestRepeat;

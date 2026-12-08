@@ -16,6 +16,14 @@ try{
   await mkdir('outputs',{recursive:true});
   for(const width of [1440,390]){
     const context=await browser.newContext({viewport:{width,height:width===1440?1000:844},acceptDownloads:true});
+    await context.addInitScript(()=>{
+      const play=HTMLMediaElement.prototype.play;
+      globalThis.fillSounds=[];
+      HTMLMediaElement.prototype.play=function(){
+        if(this.src.endsWith('/assets/order-filled.mp3'))fillSounds.push(this.src);
+        return play.call(this);
+      };
+    });
     const page=await context.newPage(),errors=[];
     page.setDefaultTimeout(15000);
     page.on('pageerror',e=>errors.push(e.message));
@@ -81,11 +89,43 @@ try{
     await page.locator('#newHistory').click();
     await page.waitForFunction(()=>!document.querySelector('#play').disabled);
     assert.equal(await page.locator('#speed').inputValue(),'60');
-    await page.locator('#buy').click();
-    await page.locator('#play').click();
-    await page.waitForFunction(()=>document.querySelector('#play').getAttribute('aria-pressed')==='false');
-    assert.match(await page.locator('#state').innerText(),/第 \d+ 根/);
-    assert.ok(await page.evaluate(()=>sim.S.fills.length>0));
+    const audioResponse=await page.request.get(url+'/assets/order-filled.mp3');
+    assert.equal(audioResponse.status(),200);
+    assert.equal(audioResponse.headers()['content-type'],'audio/mpeg');
+    assert.ok((await audioResponse.body()).length>0);
+    if(!live){
+      const readPosition=()=>page.locator('#position dd').first().innerText();
+      await page.locator('#speed').selectOption('10');
+      await page.locator('#orderQty').fill('2');
+      await page.locator('#orderTp').fill('');
+      await page.locator('#orderSl').fill('');
+      await page.locator('#play').click();
+      await page.locator('#buy').click();
+      assert.match(await readPosition(),/多 2 口/);
+      assert.equal(await page.locator('#play').getAttribute('aria-pressed'),'true');
+      const before=await page.evaluate(()=>cursor);
+      await page.waitForFunction(at=>cursor>at,before);
+      await page.locator('#orderQty').fill('1');
+      await page.locator('#buy').click();
+      assert.match(await readPosition(),/多 3 口/);
+      await page.locator('#sell').click();
+      assert.match(await readPosition(),/多 2 口/);
+      assert.ok(await page.evaluate(()=>fillSounds.length>=3));
+      await page.reload();
+      await page.waitForFunction(()=>document.querySelector('#position dd')?.textContent.includes('多 2 口'));
+      assert.equal(await page.evaluate(()=>fillSounds.length),0);
+      await page.locator('#orderQty').fill('3');
+      await page.locator('#sell').click();
+      assert.match(await readPosition(),/空 1 口/);
+      await page.locator('#flat').click();
+      assert.equal(await readPosition(),'空手');
+      await page.locator('#finish').click();
+      const exported=await page.evaluate(async()=>{
+        const {validateRecord}=await import('/results/records.js');
+        return validateRecord(await buildSessionRecord()).simulation.quantity;
+      });
+      assert.equal(exported,'variable');
+    }
     const nav=await page.locator('header nav a').allTextContents();
     assert.ok(nav.includes('本機練習紀錄'));
     for(const route of ['/','/help/','/contest/','/settings/']){
@@ -102,7 +142,7 @@ try{
     }
     assert.deepEqual(errors,[]);
     await context.close();
-    console.log('PASS',width,'B1–B11, replay, registration, hidden dates, five distinct days, chart controls, speed, pause and responsive navigation');
+    console.log('PASS',width,'replay, registration, five historical days, chart, sound asset, speed, responsive navigation');
   }
   const pace=await browser.newContext({viewport:{width:1440,height:1000}});
   const page=await pace.newPage();
