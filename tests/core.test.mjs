@@ -360,3 +360,35 @@ test("ladder ranking ties, v1 migration, import merge and corrupt storage",()=>{
   assert.equal(L.record(bad,ladderRecord({accountId:a})).saved,false);
   assert.equal(bad.getItem(L.KEY),"not json");
 });
+
+// 內建 AI 交易員：不看未來、依策略判斷、TP／SL 通過 ai-exits-v1 風控。
+import "../public/replay/ai-traders.js";
+test("built-in AI traders decide only from completed bars and pass the exit risk check",async()=>{
+  await import("../public/replay/scenarios.js"); await import("../public/replay/ai-risk.js");
+  const T=globalThis.GoodTraderAITraders;
+  assert.deepEqual(Object.keys(T.STRATEGIES),["auto","trend","reversion","breakout"]);
+  const bars=GoodTraderSyntheticBars("daily");
+  assert.equal(T.decide({strategy:"trend",bars:bars.slice(0,5)}).action,"wait");
+  const trend=T.decide({strategy:"trend",bars:bars.slice(0,15),instrument:"MNQ",remainingRisk:100});
+  assert.equal(trend.action,"short");
+  assert.equal(trend.checks.every(item=>item.ok),true);
+  assert.equal(GoodTraderAIRisk.validate(trend,"MNQ",100).ok,true);
+  assert.equal(trend.tpPoints,trend.slPoints*2);
+  // 改動游標之後的 K 棒（未來資料），判斷不變。
+  const future=bars.map((bar,i)=>i>=15?{...bar,o:1,h:2,l:0.5,c:1}:bar);
+  assert.deepEqual(T.decide({strategy:"auto",bars:future.slice(0,15)}),T.decide({strategy:"auto",bars:bars.slice(0,15)}));
+  const auto=T.decide({strategy:"auto",bars:bars.slice(0,15)});
+  assert.equal(auto.regime,"趨勢盤");
+  assert.equal(auto.strategy,"trend");
+  assert.match(auto.checks[0].label,/盤勢判斷/);
+  assert.equal(T.decide({strategy:"breakout",bars:bars.slice(0,20)}).action,"short");
+  const unknown=T.decide({strategy:"nope",bars:bars.slice(0,15)});
+  assert.equal(unknown.selected,"auto");
+  // 盤整：價格偏離均值且最後一根回頭 → 區間反轉。
+  const flat=Array.from({length:20},(_,i)=>({m:i,o:100,h:101,l:99,c:100+(i%2?0.5:-0.5)}));
+  flat.push({m:20,o:97,h:97.5,l:96,c:97.25});
+  const rev=T.decide({strategy:"reversion",bars:flat});
+  assert.equal(rev.action,"long");
+  assert.equal(GoodTraderAIRisk.validate(rev,"MNQ",100).ok,true);
+  assert.equal(T.decide({strategy:"trend",bars:flat}).action,"wait");
+});

@@ -66,7 +66,7 @@ try {
     await page.locator("#reflection").fill("先確認失效點");
     await page.locator("#planFromReview").click();
     assert.equal(await page.locator('[name="improvement"]').inputValue(),"先確認失效點");
-    await page.goto(origin+"/replay/?mode=ai");
+    await page.goto(origin+"/replay/?mode=ai&engine=external");
     await page.locator("#aiConsent").check();
     for (let i=0;i<9;i++) await page.locator("#advance").click();
     assert.equal(await page.locator("#aiReview li").count(),0);
@@ -101,7 +101,39 @@ try {
     assert.equal(await page.locator("tbody tr").count(),1);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await page.screenshot({path:"artifacts/results-"+width+".png",fullPage:true});
+    // AI 操盤：內建策略 AI 自己判斷與下單，右側面板完全不能操作。
+    await page.goto(origin+"/replay/?scenario=daily&mode=ai&ai=trend");
+    assert.equal(await page.locator('.mode-tabs [aria-pressed="true"]').innerText().then(text=>text.split("\n")[0]),"AI 操盤");
+    assert.equal(await page.locator("#panel").evaluate(element=>element.inert),true);
+    assert.match(await page.locator("#panelLock").innerText(),/AI 操盤中 · 面板僅供觀看/);
+    for (const id of ["buy","sell","flat"]) assert.equal(await page.locator("#"+id).isDisabled(),true);
+    await assert.rejects(page.locator("#buy").click({timeout:400}));
+    assert.equal(await page.locator("#aiConsentLabel").isHidden(),true);
+    await page.locator("#speed").selectOption("200");
+    await page.locator("#play").click();
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem("goodTrader.practice.v1.daily.ai.trend")||"{}").state?.fills?.length>0,null,{timeout:20000});
+    await page.locator("#play").click();
+    assert.equal(await page.locator("#aiStrategy").isDisabled(),true);
+    assert.equal(await page.locator("#aiChecks li.ok").count(),4);
+    assert.match(await page.locator("#deskLog").innerText(),/做空 · 信心 \d+/);
+    assert.match(await page.locator("#position").innerText(),/空 1 口 MNQ/);
+    await page.screenshot({path:"artifacts/desk-ai-"+width+".png",fullPage:true});
+    const aiCursor=await page.locator("#state").innerText();
+    await page.reload();
+    assert.equal(await page.locator("#state").innerText(),aiCursor);
+    await page.locator("#finish").click();
+    assert.match(await page.locator("#aiReview").innerText(),/good-trader-builtin／ai-traders-v1\/trend/);
+    assert.match(await page.locator("#summary").innerText(),/AI 操盤（趨勢跟隨）/);
+    assert.match(await page.locator("#ladderStatus").innerText(),/示範，不計入/);
+    // 教練示範：同樣唯讀，由教練依規則操作。
+    await page.goto(origin+"/replay/?mode=teach");
+    assert.equal(await page.locator("#panel").evaluate(element=>element.inert),true);
+    assert.match(await page.locator("#panelLock").innerText(),/教練示範中/);
+    for (let i=0;i<3;i++) await page.locator("#advance").click();
+    assert.equal(await page.locator("#aiChecks li").count()>0,true);
+    // 手動交易：面板可以操作。
     await page.goto(origin+"/replay/");
+    assert.equal(await page.locator("#panel").evaluate(element=>element.inert),false);
     page.once("dialog",dialog=>dialog.accept());
     await page.getByRole("button",{name:"重新練習"}).click();
     await page.waitForLoadState("load");

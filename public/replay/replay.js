@@ -35,7 +35,29 @@ document.querySelector("#mode").value = mode;
 document.querySelector("#mode").onchange = event => {
   const url=new URL(location.href);url.searchParams.set("mode",event.target.value);location.href=url.href;
 };
+for (const tab of document.querySelectorAll(".mode-tabs [data-mode]")) {
+  tab.setAttribute("aria-pressed", String(tab.dataset.mode === mode));
+  tab.onclick = () => { if (tab.dataset.mode === mode) return; const select=document.querySelector("#mode"); select.value=tab.dataset.mode; select.onchange({target:select}); };
+}
 const teaching = mode === "teach";
+// 三種交易模式：手動交易（面板可操作）、教練示範與 AI 操盤（面板唯讀，由教練／AI 自己判斷下單）。
+const watchOnly = teaching || aiMode;
+const AI = GoodTraderAITraders;
+const requestedAIStrategy = new URLSearchParams(location.search).get("ai");
+const aiStrategy = Object.hasOwn(AI.STRATEGIES, requestedAIStrategy || "") ? requestedAIStrategy : "auto";
+const aiEngine = new URLSearchParams(location.search).get("engine") === "external" ? "external" : "builtin";
+const builtinAI = aiMode && aiEngine === "builtin";
+for (const [id, key, value] of [["aiStrategy","ai",aiStrategy],["aiEngine","engine",aiEngine]]) {
+  const select = document.getElementById(id);
+  select.value = value;
+  select.closest("label").hidden = !aiMode || (id === "aiStrategy" && !builtinAI);
+  select.onchange = () => { const url=new URL(location.href); url.searchParams.set(key, select.value); location.href=url.href; };
+}
+let coachChecks = null;
+const PORTRAITS = {"策略教練":"master-policy","市場觀察員":"market-scan","風控主管":"risk-manager","執行審查員":"execution","停利停損教練":"tp-sl","部位管理員":"position-manager","你的交易台":"heartbeat-reporter"};
+const ACTION_TEXT = {wait:"觀望", long:"做多", short:"做空"};
+const signedMoney = value => (value < 0 ? "−$" : "$") + Math.abs(value).toFixed(2);
+const playButton = document.querySelector("#play");
 const legacyAvailable = GoodTraderLegacy.available(imported?.strategyContext);
 const requestedLegacy = new URLSearchParams(location.search).get("coach");
 const legacyKey = teaching && legacyAvailable[requestedLegacy] ? requestedLegacy : null;
@@ -97,15 +119,13 @@ function draw() {
   if (legacyCoach) document.querySelector("#instrumentInfo").textContent = "原型教學—"+legacyCoach.rule.name+" · 固定 1 口 "+instrument+" · 日損上限 $"+dailyLimit+" · TP／SL 依原規則，進場前另檢查含費風險。";
   if (aiMode) document.querySelector("#instrumentInfo").textContent = "AI 提出 TP／SL，程式驗證 · 固定 1 口 · SL ≤160 點、TP ≤320 點、TP／SL ≥0.35 · 日損 $"+dailyLimit+" · 最多兩筆，虧損後停止新增交易。"+(sim.S.pos.qty?" 持倉 TP "+sim.S.pos.tp+"／SL "+sim.S.pos.sl:"");
   for (const id of ["scenario","mode","applyRule","importRule"]) document.getElementById(id).disabled = aiPending;
-  for (const id of ["coachStrategy","dailyRisk","applyRisk"]) document.getElementById(id).disabled = started || ended || aiPending;
-  document.querySelector("#ticket").hidden = teaching || aiMode;
+  for (const id of ["coachStrategy","aiStrategy","aiEngine","dailyRisk","applyRisk"]) document.getElementById(id).disabled = started || ended || aiPending;
+  document.querySelector("#ticket").hidden = watchOnly;
   document.querySelector("#workingOrders").textContent = sim.S.orders.length ? sim.S.orders.map(order => (order.side > 0 ? "買進 " : "賣出 ") + order.type + " @ " + order.price).join(" · ") : "目前沒有掛單。";
   document.querySelector("#cancelOrders").disabled = ended || !sim.S.orders.length;
-  document.querySelector("#coach").hidden = !(teaching || aiMode);
+  document.querySelector("#coach").hidden = !watchOnly;
   document.querySelector("#coach").textContent = coachMessage;
-  document.querySelector("#buy").hidden = teaching || aiMode;
-  document.querySelector("#sell").hidden = teaching || aiMode;
-  document.querySelector("#flat").hidden = teaching || aiMode;
+  drawPanel();
   const canvas = document.querySelector("#chart"), ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const visible = bars.slice(0, cursor);
@@ -120,9 +140,11 @@ function draw() {
   }
   document.querySelector("#currentOpen").textContent = "第 " + (cursor+1) + " 根開盤 " + bars[cursor].o;
 
-  const values = visible.flatMap(b => [b.h, b.l]).concat(bars[cursor].o);
+  const pos = sim.S.pos;
+  const levels = pos.qty ? [pos.avg, pos.tp, pos.sl].filter(Number.isFinite) : [];
+  const values = visible.flatMap(b => [b.h, b.l]).concat(bars[cursor].o, levels);
   const low = Math.min(...values) - 3, high = Math.max(...values) + 3;
-  const y = price => 325 - (price - low) / (high - low) * 300;
+  const y = price => canvas.height - 25 - (price - low) / (high - low) * (canvas.height - 50);
   const width = canvas.width / Math.max(65, cursor + 5);
   ctx.font = "14px system-ui";
   for (const [i, bar] of visible.entries()) {
@@ -130,12 +152,16 @@ function draw() {
     ctx.beginPath(); ctx.moveTo((i + 1) * width, y(bar.h)); ctx.lineTo((i + 1) * width, y(bar.l)); ctx.stroke();
     ctx.fillRect((i + 1) * width - 4, Math.min(y(bar.o), y(bar.c)), 8, Math.max(2, Math.abs(y(bar.c) - y(bar.o))));
   }
+  drawMarks(ctx, canvas, y, width);
   ctx.fillStyle = "#182e45"; ctx.fillText("當根開盤 " + bars[cursor].o.toFixed(2), 15, 20);
   document.querySelector("#state").textContent = (imported ? marketTime(bars[cursor].m) + " · " : "") + "第 " + (cursor + 1) + " 根 · 部位 " + sim.S.pos.qty + " · 淨損益 $" + sim.dayPnl().toFixed(2) + (sim.S.locked ? " · 已觸及日損上限" : "");
-  for (const id of ["advance", "buy", "sell", "flat", "finish"]) document.getElementById(id).disabled = ended || aiPending || (sim.S.locked && id !== "finish");
+  for (const id of ["advance", "buy", "sell", "flat", "finish"]) document.getElementById(id).disabled = ended || aiPending || (sim.S.locked && id !== "finish") || (watchOnly && ["buy","sell","flat"].includes(id));
+  document.querySelector("#play").disabled = ended || (sim.S.locked && !playTimer);
+  if (ended || sim.S.locked) setPlaying(false);
   updateLiveLadder();
 }
-document.querySelector("#advance").onclick = () => {
+document.querySelector("#advance").onclick = () => advanceStep();
+function advanceStep() {
   if (aiPending || ended || aiAbandoned) return;
   started = true;
   for (const point of ExamSim.barPath(bars[cursor], 30).slice(1)) {sim.tick(point.p, bars[cursor].m + point.f * 0.999, false);legacyCoach?.sync();}
@@ -145,9 +171,9 @@ document.querySelector("#advance").onclick = () => {
     if (legacyCoach) {legacyCoach.open(cursor);coachMessage=legacyCoach.message;}
     else coachStep();
   }
-  if (aiMode && !ended) requestAI();
+  if (aiMode && !ended) { if (builtinAI) builtinAIStep(); else requestAI(); }
   draw();
-};
+}
 function placePracticeOrder(side, exits = null) {
   const notice = document.querySelector("#orderNotice");
   if (ended || sim.S.locked) {
@@ -193,7 +219,7 @@ function finish() {
   sim.flatten("練習結算"); sim.cancelAll(); ended = true;
   legacyCoach?.sync();
   document.querySelector("#review").hidden = false;
-  document.querySelector("#summary").textContent = (aiMode ? "全 AI 示範 · " : teaching ? "規則教學示範 · " : "手動練習 · ") + sim.S.closed.length + " 筆平倉 · 淨損益 $" + sim.dayPnl().toFixed(2) + " · 初始停損依本局策略設定";
+  document.querySelector("#summary").textContent = (aiMode ? "AI 操盤" + (builtinAI ? "（" + AI.STRATEGIES[aiStrategy].name + "）" : "（外部模型）") + " · " : teaching ? "教練示範 · " : "手動交易 · ") + sim.S.closed.length + " 筆平倉 · 淨損益 $" + sim.dayPnl().toFixed(2) + " · 初始停損依本局策略設定";
   const stats = GoodTraderStats.summarize(sim.S.closed);
   document.querySelector("#statistics").textContent = stats.trades
     ? stats.wins + " 勝 / " + stats.losses + " 負 / " + stats.breakeven + " 打平 · 勝率 " + (stats.winRate * 100).toFixed(1) + "% · 扣費後每筆 $" + stats.avgNet.toFixed(2)
@@ -206,7 +232,7 @@ function finish() {
     ["初始停損", hasTrades ? "符合：本局每次進場附帶策略指定的止損。" : "不適用：本局沒有成交。"],
     ["最大口數", hasTrades ? "符合：新增交易前限制為 1 口。" : "不適用：本局沒有成交。"],
     ["日損控管", sim.S.locked ? "已觸發：引擎平倉並停止新增交易。跳價可能使實際損失超過上限。" : "未觸發：本局未達每日虧損上限。"],
-    ["策略確認", aiMode ? "AI 示範：請對照本局模型決策紀錄。" : teaching ? "示範規則依本局策略確認根數與方向執行。" : "無法評估：本局尚未綁定可執行的個人策略。請在反思寫下當時的確認條件。"]
+    ["策略確認", aiMode ? (builtinAI ? "AI 操盤：每根完整 5 分 K 收盤依「" + AI.STRATEGIES[aiStrategy].name + "」逐項檢查，紀錄見下方決策來源。" : "AI 示範：請對照本局模型決策紀錄。") : teaching ? "示範規則依本局策略確認根數與方向執行。" : "無法評估：本局尚未綁定可執行的個人策略。請在反思寫下當時的確認條件。"]
   ];
   for (const [label, outcome] of outcomes) {
     const item = document.createElement("li");
@@ -233,7 +259,7 @@ document.querySelector("#save").onclick = () => {
 };
 draw();
 const baseArchive = imported ? "goodTrader.importPractice." + imported.id : scenarioId === "opening" ? "goodTrader.practice.v1" : "goodTrader.practice.v1." + scenarioId;
-const archive = baseArchive + (aiMode ? ".ai" : teaching ? ".teach" : "") + (legacyKey ? "."+legacyKey : "") + (dailyLimit!==defaultDailyLimit ? ".risk"+dailyLimit : "");
+const archive = baseArchive + (aiMode ? ".ai" + (builtinAI ? "." + aiStrategy : "") : teaching ? ".teach" : "") + (legacyKey ? "."+legacyKey : "") + (dailyLimit!==defaultDailyLimit ? ".risk"+dailyLimit : "");
 const attemptsKey = archive + ".attempt";
 let attempt = 1;
 try { attempt = Math.max(1, Number(localStorage.getItem(attemptsKey)) || 1); } catch {}
@@ -363,6 +389,10 @@ function coachStep() {
   if (completed.some((bar, index) => index > 0 && bar.m - completed[index - 1].m !== 1)) { coachMessage = "確認區段有缺棒，觀望。"; return; }
   const up = completed.every(bar => bar.c > bar.o);
   const down = completed.every(bar => bar.c < bar.o);
+  coachChecks = [
+    {label:"最近 " + rule.count + " 根已完成 K 棒連續", ok:true, detail:"沒有缺棒"},
+    {label:"方向一致", ok:up || down, detail:completed.map(bar => bar.c > bar.o ? "紅" : bar.c < bar.o ? "黑" : "平").join("、")}
+  ];
   if (!up && !down) { coachMessage = "兩根完成 K 棒方向不一致，觀望。"; return; }
   placePracticeOrder(up ? 1 : -1);
   coachMessage = sim.S.pos.qty
@@ -492,7 +522,8 @@ async function requestAI() {
     aiPending = false; retryAI.disabled = false; draw(); persistPractice();
   }
 }
-document.querySelector("#aiConsentLabel").hidden = !aiMode;
+document.querySelector("#aiConsentLabel").hidden = !aiMode || builtinAI;
+retryAI.hidden = !aiMode || builtinAI;
 if (aiMode) retryAI.textContent = "5 分 K 收盤判斷／重試";
 
 const exportSession = document.createElement("button");
@@ -623,3 +654,136 @@ function addDecisionRetries() {
   }
 }
 
+
+// ── 交易台：右側面板、圖上標記、自動播放、內建 AI 操盤 ──
+var playTimer = null;
+function pilotInfo() {
+  if (aiMode && builtinAI) {
+    const strategy = AI.STRATEGIES[aiStrategy];
+    const last = aiDecisions.at(-1)?.decision;
+    const using = aiStrategy === "auto" && last?.strategy ? "　目前選用：" + AI.STRATEGIES[last.strategy].name + (last.regime ? "（" + last.regime + "）" : "") : "";
+    return {role:strategy.persona, name:"AI 操盤 · " + strategy.name, summary:strategy.summary + using};
+  }
+  if (aiMode) return {role:"策略教練", name:"AI 操盤 · 外部模型", summary:"每根完整 5 分 K 收盤，把去日期的相對價格快照送到你設定的模型服務，由程式驗證 TP／SL 後下單。"};
+  if (teaching) return legacyCoach
+    ? {role:"部位管理員", name:"教練示範 · " + legacyCoach.rule.name, summary:"原型規則教練依背景資料判斷，你只觀察它怎麼進出場。"}
+    : {role:"停利停損教練", name:"教練示範 · " + rule.name, summary:"連續 " + rule.count + " 根同方向收盤就在下一根開盤進場，TP " + rule.tp + "／SL " + rule.sl + " 點。"};
+  return {role:"你的交易台", name:"手動交易", summary:"自己判斷、自己下單：每次 1 口，進場自動附帶 TP " + rule.tp + "／SL " + rule.sl + " 點。"};
+}
+function drawPanel() {
+  const panel = document.querySelector("#panel");
+  panel.inert = watchOnly;
+  panel.classList.toggle("locked", watchOnly);
+  panel.classList.toggle("ai", aiMode);
+  const lock = document.querySelector("#panelLock");
+  lock.hidden = !watchOnly;
+  lock.textContent = aiMode ? (ended ? "AI 已結束這一場 · 面板僅供觀看" : "AI 操盤中 · 面板僅供觀看，交易全部由 AI 自己決定") : "教練示範中 · 面板僅供觀看，交易由教練依規則執行";
+  const info = pilotInfo();
+  const img = document.querySelector("#pilotImg");
+  const src = "/assets/agents/" + (PORTRAITS[info.role] || "heartbeat-reporter") + "-agent.png";
+  if (img.getAttribute("src") !== src) img.setAttribute("src", src);
+  document.querySelector("#pilotRole").textContent = info.role;
+  document.querySelector("#pilotName").textContent = info.name;
+  document.querySelector("#pilotSummary").textContent = info.summary;
+  const checks = aiMode ? aiDecisions.at(-1)?.decision?.checks : teaching ? coachChecks : null;
+  const list = document.querySelector("#aiChecks");
+  list.hidden = !watchOnly;
+  list.replaceChildren();
+  if (watchOnly && !checks?.length) {
+    const item = document.createElement("li"); item.className = "pending";
+    item.textContent = aiMode ? "等待第一根完整 5 分 K 收盤後開始逐項檢查。" : "等待已完成 K 棒，逐項檢查進場條件。";
+    list.append(item);
+  }
+  for (const check of checks || []) {
+    const item = document.createElement("li");
+    item.className = check.ok ? "ok" : "no";
+    const label = document.createElement("span"); label.textContent = (check.ok ? "✓ " : "✗ ") + check.label;
+    const detail = document.createElement("small"); detail.textContent = check.detail || "";
+    item.append(label, detail); list.append(item);
+  }
+  const pos = sim.S.pos, unrealized = sim.dayPnl() - (sim.S.realized - sim.S.commPaid);
+  const rows = [
+    ["部位", pos.qty ? (pos.qty > 0 ? "多 " : "空 ") + Math.abs(pos.qty) + " 口 " + instrument : "空手"],
+    ["均價", pos.qty ? pos.avg.toFixed(2) : "—"],
+    ["止盈／止損", pos.qty ? (pos.tp ?? "—") + "／" + (pos.sl ?? "—") : "—"],
+    ["未實現", pos.qty ? signedMoney(unrealized) : "—"],
+    ["本場淨損益", signedMoney(sim.dayPnl())],
+    ["已平倉", sim.S.closed.length + " 筆"]
+  ];
+  const card = document.querySelector("#position");
+  card.replaceChildren();
+  card.classList.toggle("long", pos.qty > 0); card.classList.toggle("short", pos.qty < 0);
+  for (const [term, value] of rows) {
+    const wrap = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = term; dd.textContent = value;
+    if (term === "未實現" || term === "本場淨損益") dd.className = value.startsWith("−") ? "loss" : value === "—" || value === "$0.00" ? "" : "gain";
+    wrap.append(dt, dd); card.append(wrap);
+  }
+  const log = document.querySelector("#deskLog");
+  const items = sim.S.events.map(event => ({t:event.t, kind:"event " + (event.kind || ""), text:event.text}));
+  for (const entry of aiDecisions) {
+    const decision = entry.decision;
+    items.push({t:bars[entry.cursor]?.m ?? 0, order:-1, kind:"decision " + decision.action, text:"第 " + (entry.cursor + 1) + " 根 · " + (ACTION_TEXT[decision.action] || decision.action) + " · 信心 " + decision.confidence + " · " + decision.reason + (entry.execution && !entry.execution.placed ? "（未下單：" + entry.execution.reason + "）" : "")});
+  }
+  items.sort((a, b) => (b.t - a.t) || ((b.order || 0) - (a.order || 0)));
+  log.replaceChildren();
+  if (!items.length) { const item = document.createElement("li"); item.textContent = watchOnly ? "還沒有動作。按「自動播放」或「下一根 K 棒」開始。" : "還沒有動作。"; log.append(item); }
+  for (const entry of items.slice(0, 14)) { const item = document.createElement("li"); item.className = entry.kind; item.textContent = entry.text; log.append(item); }
+}
+function drawMarks(ctx, canvas, y, width) {
+  const indexAt = minute => { let found = 0; for (let i = 0; i <= cursor; i++) if (bars[i].m <= minute) found = i; return found; };
+  const pos = sim.S.pos;
+  ctx.save();
+  ctx.setLineDash([6, 5]); ctx.lineWidth = 1.5; ctx.font = "13px system-ui";
+  if (pos.qty) for (const [price, color, label] of [[pos.avg,"#182e45","均價"],[pos.tp,"#297453","止盈"],[pos.sl,"#bd4b3f","止損"]]) {
+    if (!Number.isFinite(price)) continue;
+    ctx.strokeStyle = ctx.fillStyle = color;
+    ctx.beginPath(); ctx.moveTo(0, y(price)); ctx.lineTo(canvas.width, y(price)); ctx.stroke();
+    ctx.fillText(label + " " + price.toFixed(2), canvas.width - 130, y(price) - 5);
+  }
+  ctx.setLineDash([]);
+  for (const fill of sim.S.fills) {
+    const x = (indexAt(fill.t) + 1) * width, py = y(fill.price), up = fill.side > 0;
+    ctx.fillStyle = up ? "#1f6b4a" : "#a83a2f";
+    ctx.beginPath();
+    if (up) { ctx.moveTo(x, py + 4); ctx.lineTo(x - 7, py + 15); ctx.lineTo(x + 7, py + 15); }
+    else { ctx.moveTo(x, py - 4); ctx.lineTo(x - 7, py - 15); ctx.lineTo(x + 7, py - 15); }
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+function setPlaying(on) {
+  if (on && (ended || sim.S.locked)) on = false;
+  if (playTimer) clearInterval(playTimer);
+  playTimer = on ? setInterval(() => {
+    if (aiPending) return;
+    if (ended || sim.S.locked || document.querySelector("#advance").disabled) { setPlaying(false); return; }
+    document.querySelector("#advance").click();
+  }, Number(document.querySelector("#speed").value) || 900) : null;
+  playButton.textContent = on ? "❚❚ 暫停" : "▶ 自動播放";
+  playButton.setAttribute("aria-pressed", String(!!on));
+}
+playButton.onclick = () => setPlaying(!playTimer);
+document.querySelector("#speed").onchange = () => { if (playTimer) setPlaying(true); };
+window.addEventListener("pagehide", () => setPlaying(false));
+// 內建 AI：每根完整 5 分 K 收盤，只用游標之前已完成的 1 分 K 判斷，自己決定進場方向與 TP／SL。
+function builtinAIStep() {
+  if (!builtinAI || ended || sim.S.locked) return;
+  if (sim.S.pos.qty || sim.S.orders.length) { coachMessage = "AI 持有部位中，依自己設定的 TP／SL 等待出場。"; return; }
+  if (sim.S.closed.length >= 2 || sim.S.closed.some(trade => trade.pnl - trade.comm < 0)) { coachMessage = "AI 已達兩筆上限或虧損停手條件，停止新增交易。"; return; }
+  if (cursor < 1 || bars[cursor].m % 5 !== 0) { coachMessage = "觀察中：等待 5 分 K 收盤（再 " + (5 - bars[cursor].m % 5) + " 根）。"; return; }
+  if (aiDecisions.some(item => item.cursor === cursor)) return;
+  const remainingRisk = Math.max(0, dailyLimit + Math.min(0, sim.dayPnl()));
+  const decision = AI.decide({strategy:aiStrategy, bars:bars.slice(0, cursor), instrument, remainingRisk});
+  const entry = {id:crypto.randomUUID(), sessionId, cursor, intervalMinutes:5, strategy:{key:aiStrategy, name:AI.STRATEGIES[aiStrategy].name}, decision,
+    meta:{provider:"good-trader-builtin", model:AI.VERSION + "/" + (decision.strategy || aiStrategy), effort:"rules", promptVersion:AI.VERSION}, retryable:false};
+  aiDecisions.push(entry);
+  coachMessage = ACTION_TEXT[decision.action] + "（信心 " + decision.confidence + "）：" + decision.reason;
+  if (decision.action !== "wait") {
+    const order = placePracticeOrder(decision.action === "long" ? 1 : -1, decision);
+    entry.execution = {placed:!!order?.ok, reason:document.querySelector("#orderNotice").textContent};
+    coachMessage += " TP " + decision.tpPoints + "／SL " + decision.slPoints + " 點。" + (order?.ok ? "" : "未下單：" + entry.execution.reason);
+  }
+}
+if (builtinAI && aiDecisions.length && !ended) { const last = aiDecisions.at(-1).decision; coachMessage = ACTION_TEXT[last.action] + "（信心 " + last.confidence + "）：" + last.reason; }
+draw();
