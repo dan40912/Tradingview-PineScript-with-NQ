@@ -128,6 +128,7 @@ function draw() {
   ctx.fillStyle = "#182e45"; ctx.fillText("當根開盤 " + bars[cursor].o.toFixed(2), 15, 20);
   document.querySelector("#state").textContent = (imported ? marketTime(bars[cursor].m) + " · " : "") + "第 " + (cursor + 1) + " 根 · 部位 " + sim.S.pos.qty + " · 淨損益 $" + sim.dayPnl().toFixed(2) + (sim.S.locked ? " · 已觸及日損上限" : "");
   for (const id of ["advance", "buy", "sell", "flat", "finish"]) document.getElementById(id).disabled = ended || aiPending || (sim.S.locked && id !== "finish");
+  updateLiveLadder();
 }
 document.querySelector("#advance").onclick = () => {
   if (aiPending || ended || aiAbandoned) return;
@@ -300,6 +301,7 @@ restart.onclick = () => {
   if (!confirm("重新練習會重設本局進度。繼續？")) return;
   localStorage.setItem(attemptsKey, String(attempt + 1));
   localStorage.removeItem(archive);
+  GoodTraderLadder.clearLive(localStorage, archive);
   location.reload();
 };
 document.querySelector("#review").append(restart);
@@ -524,26 +526,56 @@ exportSession.onclick = async () => {
 document.querySelector("#review").append(exportSession);
 const compareLink=document.createElement("a");compareLink.href="/results/";compareLink.textContent="匯入紀錄比較各模式 →";
 document.querySelector("#review").append(compareLink);
-const ladderLink=document.createElement("a");ladderLink.href="/ladder/";ladderLink.textContent="查看我的個人天梯 →";
+const ladderLink=document.createElement("a");ladderLink.href="/ladder/";ladderLink.textContent="看我的練習天梯 →";
 document.querySelector("#review").append(ladderLink);
 var ladderRecorded=false;
 async function recordLadder() {
   if (ladderRecorded || !ended) return;
   ladderRecorded=true;
   const status=document.querySelector("#ladderStatus");
-  if (mode!=="exam") { status.textContent="個人天梯：教學與全 AI 是示範，不計入。"; return; }
+  if (mode!=="exam") { status.textContent="練習天梯：教學與全 AI 是示範，不計入。"; return; }
   try {
+    GoodTraderLadder.clearLive(localStorage,archive);
+    document.querySelector("#ladderLive").textContent="";
     const result=GoodTraderLadder.record(localStorage,await buildSessionRecord());
-    if (!result.saved) { status.textContent="個人天梯："+result.reason; return; }
+    if (!result.saved) { status.textContent="練習天梯："+result.reason; return; }
+    if (result.blownUp) { status.textContent="已爆倉：本局觸發日損上限 $"+dailyLimit+"，不列入練習天梯。"; status.className="loss"; return; }
     const place=result.placement;
-    status.textContent="個人天梯："+(place.board==="first"?"首次練習榜":"重練榜（已知結局）")+"第 "+place.rank+" 名，共 "+place.total+" 場"+(place.personalBest&&place.total>1?" · 個人最佳！":"")+"。只記在這個瀏覽器。";
+    status.textContent="已記入練習天梯："+(place.board==="first"?"首次練習":"重練（已知結局）")+"第 "+place.rank+" 名，共 "+place.total+" 場"+(place.personalBest&&place.total>1?" · 個人最佳":"")+"。只存在這個瀏覽器。";
   } catch {
     ladderRecorded=false;
-    status.textContent="個人天梯：無法寫入這個瀏覽器，請匯出本局紀錄保存。";
+    status.textContent="練習天梯：無法寫入這個瀏覽器，請匯出本局紀錄保存。";
   }
 }
+var ladderDatasetHash=null;
+function liveSessionRecord() {
+  return {type:"good-trader-session",version:1,ended:false,mode,sessionId,parentSessionId,scenario:scenarioId,scenarioTitle:scenario.title,attempt,repeat:attempt>1,
+    instrument,dataset:{hash:ladderDatasetHash,source:{type:imported?"user-file":"synthetic"}},
+    simulation:{version:1,quantity:1,dailyLimit,commissionPerSide:sim.S.comm[instrument]},
+    closed:sim.S.closed,maxDrawdown:sim.S.maxDD,dailyLossHit:!!sim.S.locked,equity:sim.dayPnl()};
+}
+// 即時天梯：每次畫面更新時，把進行中的手動練習（含未平倉損益）寫入天梯；爆倉立即移出。
+function updateLiveLadder() {
+  if (!ladderReady || mode!=="exam" || ended) return;
+  const status=document.querySelector("#ladderLive");
+  try {
+    if (!started) { GoodTraderLadder.clearLive(localStorage,archive); status.textContent="練習天梯：開始交易後，這裡即時顯示你目前的位置。"; return; }
+    if (!ladderDatasetHash) return;
+    const result=GoodTraderLadder.setLive(localStorage,archive,liveSessionRecord());
+    if (result.blownUp) { status.textContent="已爆倉：觸發本局日損上限 $"+dailyLimit+"，本局已移出練習天梯。"; status.className="loss"; return; }
+    const place=result.placement;
+    status.className="";
+    status.textContent=place ? "練習天梯即時："+(place.board==="first"?"首次練習":"重練（已知結局）")+"暫列第 "+place.rank+" 名，共 "+place.total+" 場 · 目前 $"+sim.dayPnl().toFixed(2)+"（含未平倉）" : "";
+  } catch { status.textContent="練習天梯：無法寫入這個瀏覽器。"; }
+}
 var ladderReady=true;
+if (mode==="exam") GoodTraderContracts.dataset({
+  id:imported?.id || "synthetic-"+scenarioId+"-v1",bars,instrument,
+  source:imported ? {type:"user-file",license:"user-supplied-unverified"} : {type:"synthetic",generator:scenarioId,version:1},
+  warnings:imported?.warnings || []
+}).then(dataset=>{ladderDatasetHash=dataset.hash;updateLiveLadder();}).catch(()=>{});
 if (ended) recordLadder();
+else updateLiveLadder();
 
 function addDecisionRetries() {
   const list = document.querySelector("#decisionRetries");

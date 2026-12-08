@@ -296,7 +296,7 @@ test("ladder records only settled manual sessions and ranks first attempts apart
   assert.equal(group.latestRepeat.net,38.5);
 });
 
-test("ladder separates risk settings and breaks ties by daily-loss, drawdown, then time",()=>{
+test("ladder separates risk settings, drops blown-up sessions and breaks ties by drawdown, then time",()=>{
   const storage=memoryStorage();
   GoodTraderLadder.record(storage,ladderRecord({simulation:{version:1,quantity:1,dailyLimit:300,commissionPerSide:0.75}}),"2026-12-08T01:00:00.000Z");
   GoodTraderLadder.record(storage,ladderRecord({n:2}),"2026-12-08T01:00:00.000Z");
@@ -307,7 +307,8 @@ test("ladder separates risk settings and breaks ties by daily-loss, drawdown, th
     ladderRecord({...base,n:5,maxDrawdown:2}),ladderRecord({...base,n:6,maxDrawdown:2})
   ].map((r,i)=>GoodTraderLadder.entryFromRecord(r,"2026-12-08T0"+(5-i)+":00:00.000Z").entry);
   const [group]=GoodTraderLadder.board(entries);
-  assert.deepEqual(group.repeat.map(e=>e.sessionId.at(-1)),["6","5","4","3"]);
+  assert.deepEqual(group.repeat.map(e=>e.sessionId.at(-1)),["6","5","4"]);
+  assert.equal(group.blownUp,1);
 });
 
 test("ladder import validates, de-duplicates, keeps existing on conflict and refuses corrupt storage",()=>{
@@ -324,4 +325,33 @@ test("ladder import validates, de-duplicates, keeps existing on conflict and ref
   const result=GoodTraderLadder.record(storage,ladderRecord());
   assert.equal(result.saved,false);
   assert.equal(storage.getItem(GoodTraderLadder.KEY),"not json");
+});
+
+test("live ladder ranks in-progress sessions with open P&L and removes them on blow-up",()=>{
+  const storage=memoryStorage();
+  GoodTraderLadder.record(storage,ladderRecord({attempt:1}),"2026-12-08T01:00:00.000Z");
+  GoodTraderLadder.record(storage,ladderRecord({n:2,attempt:2,repeat:true}),"2026-12-08T02:00:00.000Z");
+  const now="2026-12-08T03:00:00.000Z";
+  const live=GoodTraderLadder.setLive(storage,"slot-a",ladderRecord({n:3,attempt:3,repeat:true,ended:false,closed:[],equity:55}),now);
+  assert.deepEqual([live.live,live.placement.board,live.placement.rank,live.placement.total],[true,"repeat",1,2]);
+  const [group]=GoodTraderLadder.board(GoodTraderLadder.load(storage).entries,GoodTraderLadder.loadLive(storage,Date.parse(now)));
+  assert.deepEqual([group.live,group.repeat[0].live,group.repeat[0].net],[1,true,55]);
+  assert.equal(group.latestRepeat.sessionId.at(-1),"2");
+  // 重新整理同一欄位只保留一筆
+  GoodTraderLadder.setLive(storage,"slot-a",ladderRecord({n:3,attempt:3,repeat:true,ended:false,closed:[],equity:-5}),now);
+  assert.equal(GoodTraderLadder.loadLive(storage,Date.parse(now)).length,1);
+  // 爆倉：立即移出
+  const blown=GoodTraderLadder.setLive(storage,"slot-a",ladderRecord({n:3,attempt:3,repeat:true,ended:false,closed:[],equity:-100,dailyLossHit:true}),now);
+  assert.deepEqual([blown.live,blown.blownUp],[false,true]);
+  assert.equal(GoodTraderLadder.loadLive(storage,Date.parse(now)).length,0);
+  // 結算後的爆倉場次保存但不排名
+  const settled=GoodTraderLadder.record(storage,ladderRecord({n:3,attempt:3,repeat:true,dailyLossHit:true}),now);
+  assert.deepEqual([settled.saved,settled.blownUp,settled.placement],[true,true,null]);
+  const [after]=GoodTraderLadder.board(GoodTraderLadder.load(storage).entries);
+  assert.deepEqual([after.repeat.length,after.blownUp],[1,1]);
+  // 過期的進行中紀錄不顯示；已結算的 session 不重複
+  GoodTraderLadder.setLive(storage,"slot-b",ladderRecord({n:4,attempt:4,repeat:true,ended:false,closed:[],equity:1}),"2026-12-07T01:00:00.000Z");
+  assert.equal(GoodTraderLadder.loadLive(storage,Date.parse(now)).length,0);
+  GoodTraderLadder.clearLive(storage,"slot-b");
+  assert.equal(storage.getItem(GoodTraderLadder.LIVE_KEY),null);
 });
