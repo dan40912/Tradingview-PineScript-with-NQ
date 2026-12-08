@@ -1,0 +1,2 @@
+const roles=[["master-policy","策略教練"],["safety","安全守門員"],["authorization","授權確認員"],["market-scan","市場觀察員"],["risk-manager","風控主管"],["tp-sl","停利停損教練"],["position-manager","部位管理員"],["execution","執行審查員"],["heartbeat-reporter","複盤教練"]];
+for(const [id,label] of roles){const card=document.createElement("div");card.className="portrait";const img=document.createElement("img");img.src="/assets/agents/"+id+"-agent.png";img.alt="";const text=document.createElement("span");text.textContent=label;card.append(img,text);document.querySelector("#portraits").append(card);}

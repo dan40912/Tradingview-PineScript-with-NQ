@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.wrangler/
+.sites-runtime/
+outputs/
+.env*
+.dev.vars*
+worker/assets.generated.js
+public/contest/audit.js
