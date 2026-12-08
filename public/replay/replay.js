@@ -1,6 +1,13 @@
 const scenarios = {...GoodTraderScenarios};
-const requestedScenario = new URLSearchParams(location.search).get("scenario");
+const requestedScenario = new URLSearchParams(location.search).get("scenario") || "history";
 let imported = null;
+if(requestedScenario === "history"){
+  imported=globalThis.GoodTraderHistorical;
+  if(!imported?.bars?.length)throw Error("缺少真實歷史行情，未改用合成資料。");
+  scenarios.history={title:imported.date+" · "+imported.contract+" 歷史回測",question:"使用真實歷史行情，檢查進場、出場與停手規則。"};
+  document.querySelector(".eyebrow").textContent="真實 NQ 歷史行情 · 虛擬資金";
+}
+else if(requestedScenario!=="import"){document.getElementById("historySource").textContent="合成教學情境，非真實歷史回測。";}
 if (requestedScenario === "import") {
   try {
     imported = JSON.parse(sessionStorage.getItem("goodTrader.import"));
@@ -21,6 +28,7 @@ const marketTime = minute => exchangeTime.format(new Date(minute * 60000)) + " /
 
 const scenarioId = Object.hasOwn(scenarios, requestedScenario) ? requestedScenario : "opening";
 const scenario = scenarios[scenarioId];
+const datasetSource=imported && typeof imported.source==="object" ? imported.source : imported ? {type:"user-file",license:"user-supplied-unverified"} : {type:"synthetic",generator:scenarioId,version:1};
 const requestedMode = new URLSearchParams(location.search).get("mode");
 const mode = ["teach","ai"].includes(requestedMode) ? requestedMode : "exam";
 const aiMode = mode === "ai";
@@ -67,7 +75,7 @@ for (const key of ["hf","i2","rr"]) coachSelector.querySelector('[value="'+key+'
 coachSelector.value = legacyKey || "demo";
 coachSelector.onchange = () => {const url=new URL(location.href);url.searchParams.set("coach",coachSelector.value);location.href=url.href;};
 const strategyKey = "goodTrader.rule.v1";
-const defaultRule = { version: 1, model: "consecutive-candles", name: "同方向 K 棒", count: 2, tp: 10, sl: 10, author:"Good Trader",source:"內建合成教學範本",license:"待持有人設定",revision:"1",instruments:["NQ","MNQ"] };
+const defaultRule = { version: 1, model: "consecutive-candles", name: "同方向 K 棒", count: 2, tp: 10, sl: 10, author:"Good Trader",source:"內建同方向 K 棒規則",license:"待持有人設定",revision:"1",instruments:["NQ","MNQ"] };
 function validateRule(rule) {
   const result = GoodTraderStrategy.validate(rule);
   if (!result.instruments.includes(instrument)) throw Error("策略不適用目前商品。");
@@ -82,9 +90,9 @@ if (imported) document.querySelector("#instrumentInfo").textContent = "固定 1 
 document.querySelector("#scenarioQuestion").textContent = scenario.question;
 document.querySelector("#scenario").value = scenarioId;
 document.querySelector("#scenario").onchange = event => {
-  location.href = "/replay/?scenario=" + encodeURIComponent(event.target.value) + "&mode=" + mode;
+  const url=new URL(location.href);url.searchParams.set("scenario",event.target.value);url.searchParams.set("mode",mode);location.href=url.href;
 };
-const bars = imported ? imported.bars.map(bar => ({ m: bar.timestamp / 60000, o: bar.open, h: bar.high, l: bar.low, c: bar.close })) : GoodTraderSyntheticBars(scenarioId);
+const bars = imported ? imported.bars.map(bar => ({ m: bar.timestamp / 60000, o: bar.open, h: bar.high, l: bar.low, c: bar.close, v:bar.volume })) : GoodTraderSyntheticBars(scenarioId);
 const defaultDailyLimit = instrument === "NQ" ? 1000 : 100;
 const requestedRisk = Number(new URLSearchParams(location.search).get("risk"));
 const dailyLimit = Number.isFinite(requestedRisk) && requestedRisk>=1 && requestedRisk<=10000 ? requestedRisk : defaultDailyLimit;
@@ -172,7 +180,8 @@ function draw() {
   for (const [i, bar] of visible.entries()) {
     ctx.strokeStyle = ctx.fillStyle = bar.c >= bar.o ? "#297453" : "#bd4b3f";
     ctx.beginPath(); ctx.moveTo((i + 1) * width, y(bar.h)); ctx.lineTo((i + 1) * width, y(bar.l)); ctx.stroke();
-    ctx.fillRect((i + 1) * width - 4, Math.min(y(bar.o), y(bar.c)), 8, Math.max(2, Math.abs(y(bar.c) - y(bar.o))));
+    const bodyWidth=Math.min(8,width*0.65);
+    ctx.fillRect((i + 1) * width - bodyWidth/2, Math.min(y(bar.o), y(bar.c)), bodyWidth, Math.max(2, Math.abs(y(bar.c) - y(bar.o))));
   }
   drawMarks(ctx, canvas, y, width);
   ctx.fillStyle = "#182e45"; ctx.fillText("當根開盤 " + bars[cursor].o.toFixed(2), 15, 20);
@@ -558,7 +567,7 @@ exportSession.textContent = "匯出本局紀錄";
 async function buildSessionRecord() {
   const dataset = await GoodTraderContracts.dataset({
     id:imported?.id || "synthetic-"+scenarioId+"-v1",bars,instrument,
-    source:imported ? {type:"user-file",license:"user-supplied-unverified"} : {type:"synthetic",generator:scenarioId,version:1},
+    source:imported ? datasetSource : {type:"synthetic",generator:scenarioId,version:1},
     warnings:imported?.warnings || []
   });
   const record = {
@@ -568,7 +577,7 @@ async function buildSessionRecord() {
     strategyContext:imported?.strategyContext || null,
     fills:sim.S.fills.map(fill=>({...fill,id:sessionId+":fill:"+fill.id,sessionId})),
     events:sim.S.events,
-    source:imported ? {type:"user-file",datasetId:imported.id} : {type:"synthetic",version:1},
+    source:imported ? {...datasetSource,datasetId:imported.id} : {type:"synthetic",version:1},
     mode,rule,cursor,ended,aiDecisions,
     legacyStrategy:legacyKey ? {key:legacyKey,sourceCommit:"44d55182a5d2500c0bd758c0ba0b010a1e58f6f3",rule:legacyCoach.rule,state:legacyCoach.state} : null,
     closed:sim.S.closed,statistics:GoodTraderStats.summarize(sim.S.closed),reflection:document.querySelector("#reflection").value,
@@ -614,7 +623,7 @@ async function recordLadder() {
 var ladderDatasetHash=null;
 function liveSessionRecord() {
   return {type:"good-trader-session",version:1,ended:false,mode,sessionId,parentSessionId,scenario:scenarioId,scenarioTitle:scenario.title,attempt,repeat:attempt>1,
-    instrument,dataset:{hash:ladderDatasetHash,source:{type:imported?"user-file":"synthetic"}},
+    instrument,dataset:{hash:ladderDatasetHash,source:{type:datasetSource.type}},
     simulation:{version:1,quantity:1,dailyLimit,commissionPerSide:sim.S.comm[instrument]},
     closed:sim.S.closed,maxDrawdown:sim.S.maxDD,dailyLossHit:!!sim.S.locked,equity:sim.dayPnl(),accountId:sessionAccountId,player,lane};
 }
@@ -649,7 +658,7 @@ function updateLiveLadder() {
 var ladderReady=true;
 if (sessionAccountId) GoodTraderContracts.dataset({
   id:imported?.id || "synthetic-"+scenarioId+"-v1",bars,instrument,
-  source:imported ? {type:"user-file",license:"user-supplied-unverified"} : {type:"synthetic",generator:scenarioId,version:1},
+  source:imported ? datasetSource : {type:"synthetic",generator:scenarioId,version:1},
   warnings:imported?.warnings || []
 }).then(dataset=>{ladderDatasetHash=dataset.hash;updateLiveLadder();}).catch(()=>{});
 if (ended) recordLadder();

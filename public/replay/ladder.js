@@ -59,7 +59,7 @@
     if (!Object.hasOwn(LANES, entry.lane)) throw Error("天梯紀錄模式無效。");
     if (!text(entry.scenario, 100) || !entry.scenario || !text(entry.scenarioTitle, 200)) throw Error("天梯紀錄情境無效。");
     if (typeof entry.repeat !== "boolean" || !Number.isInteger(entry.attempt) || entry.attempt < 1 || entry.repeat !== entry.attempt > 1) throw Error("天梯紀錄的首次／重練標示不一致。");
-    if (!["NQ","MNQ"].includes(entry.instrument) || !HASH.test(entry.datasetHash || "") || !["synthetic","user-file"].includes(entry.datasetSource)) throw Error("天梯紀錄商品或行情來源無效。");
+    if (!["NQ","MNQ"].includes(entry.instrument) || !HASH.test(entry.datasetHash || "") || !["synthetic","user-file","historical"].includes(entry.datasetSource)) throw Error("天梯紀錄商品或行情來源無效。");
     if (!finite(entry.dailyLimit) || entry.dailyLimit <= 0 || !finite(entry.commissionPerSide) || entry.commissionPerSide < 0) throw Error("天梯紀錄風控或成本無效。");
     if (![entry.trades,entry.wins,entry.losses,entry.breakeven].every(count) || entry.wins + entry.losses + entry.breakeven !== entry.trades) throw Error("天梯紀錄筆數不一致。");
     if (!finite(entry.net) || !finite(entry.maxDrawdown) || entry.maxDrawdown < 0 || typeof entry.dailyLossHit !== "boolean") throw Error("天梯紀錄損益無效。");

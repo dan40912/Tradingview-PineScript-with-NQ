@@ -1,4 +1,5 @@
 import '../public/replay/sim.js';
+import {historicalDays,decodeDay} from './history.js';
 import '../public/replay/ai-traders.js';
 import '../public/replay/ai-risk.js';
 import { createEngine, completeBar, order } from '../contest/server/engine.mjs';
@@ -16,12 +17,11 @@ export async function newRound(secret,now){
   const id=crypto.randomUUID();
   const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
   const bytes=new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(id)));
-  let seed=new DataView(bytes.buffer).getUint32(0,true)||1;
-  const random=()=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return(seed>>>0)/4294967296;};
-  const snap=n=>Math.round(n*4)/4;let price=20000;
-  const bars=Array.from({length:RULES.bars},(_,i)=>{const o=price,c=snap(o+(random()-.5)*40);price=c;return{m:570+i,o,h:snap(Math.max(o,c)+random()*15),l:snap(Math.min(o,c)-random()*15),c};});
+  const index=new DataView(bytes.buffer).getUint32(0,true)%historicalDays.length;
+  const day=historicalDays[index];
+  const bars=decodeDay(day).slice(0,RULES.bars);
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(bars))))).map(b=>b.toString(16).padStart(2,'0')).join('');
-  return{id,startsAt:nextStart(now),status:'scheduled',bar:0,bars,marketHash:hash,entries:{}};
+  return{id,startsAt:nextStart(now),status:'scheduled',bar:0,bars,marketHash:hash,market:{type:'historical',version:'original-nq-rth-v1',tradingDate:day.td,contract:day.contract,source:day.src,underlyingSymbol:'NQ'},entries:{}};
 }
 function restore(entry){const sim=createEngine(entry.instrument);Object.assign(sim.S,entry.sim);entry.sim=sim.S;return sim;}
 export function advance(state,now){
@@ -102,12 +102,12 @@ export function board(state){
 }
 export function view(state,id){
   const r=state.round,user=state.users[id];
-  return{serverTime:Date.now(),rules:RULES,lanes:LANES,me:id?{nickname:user?.nickname||null}:null,leaderboard:board(state),round:r?{id:r.id,status:r.status,startsAt:r.startsAt,bar:r.bar,total:RULES.bars,bars:r.bars.slice(0,r.bar),open:r.status==='finished'?null:r.bars[r.bar].o}:null,accounts:id?Object.values(state.accounts).filter(a=>a.userId===id).map(a=>{
+  return{serverTime:Date.now(),rules:RULES,lanes:LANES,me:id?{nickname:user?.nickname||null}:null,leaderboard:board(state),round:r?{id:r.id,status:r.status,startsAt:r.startsAt,market:r.market||{type:'synthetic'},bar:r.bar,total:RULES.bars,bars:r.bars.slice(0,r.bar),open:r.status==='finished'?null:r.bars[r.bar].o}:null,accounts:id?Object.values(state.accounts).filter(a=>a.userId===id).map(a=>{
     const e=r?.entries[a.id];
     return{id:a.id,lane:a.lane,blownAt:a.blownAt,profit:a.profit,tradingDays:a.tradingDays,...(e?{instrument:e.instrument,position:e.sim.pos,orders:e.sim.orders,fills:e.sim.fills,dayPnl:restore(e).dayPnl(),decisions:e.decisions}:{} )};
   }):[]};
 }
 export function replay(state){
   const r=state.round;if(!r||r.status!=='finished')throw Error('場次尚未結束');
-  return{id:r.id,marketHash:r.marketHash,bars:r.bars,rules:RULES,entries:Object.fromEntries(Object.entries(r.entries).map(([id,e])=>[id,{lane:state.accounts[id].lane,instrument:e.instrument,joinedBar:e.joinedBar,commands:e.commands,decisions:e.decisions,fills:e.sim.fills,net:e.sim.realized-e.sim.commPaid}]))};
+  return{id:r.id,marketHash:r.marketHash,market:r.market||{type:'synthetic'},bars:r.bars,rules:RULES,entries:Object.fromEntries(Object.entries(r.entries).map(([id,e])=>[id,{lane:state.accounts[id].lane,instrument:e.instrument,joinedBar:e.joinedBar,commands:e.commands,decisions:e.decisions,fills:e.sim.fills,net:e.sim.realized-e.sim.commPaid}]))};
 }

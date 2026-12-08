@@ -28,6 +28,7 @@
   "replay/ai-traders.js",
   "replay/contest-rules.js",
   "replay/contracts.js",
+  "replay/history-loader.js",
   "replay/index.html",
   "replay/ladder.js",
   "replay/legacy-adapter.js",

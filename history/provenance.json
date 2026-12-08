@@ -1,0 +1,9 @@
+{
+  "originalFile": "good-trader-site/.sites-checkout/dist/days.json",
+  "originalSha256": "d8d88b5ee3e63446f0eea15ccd18813c6190f5f001ddb2731be5bc11f753e887",
+  "source": "原有 Good Trader 真實 NQ 歷史資料",
+  "days": 120,
+  "start": "2024-02-26",
+  "end": "2026-11-19",
+  "selection": "原始每個交易日 09:30–16:00 America/New_York 的 390 根一分鐘棒；base + 整數偏移 / 4 還原價格，未改寫 OHLC。"
+}

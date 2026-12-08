@@ -1,4 +1,5 @@
 import { initialState, newRound, advance, mutate, view, replay } from './core.js';
+import {historyCatalog,historyDataset} from './history.js';
 import { assets } from './assets.generated.js';
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers});
@@ -8,6 +9,7 @@ export async function processState(db,env,id,input,now=Date.now()){
   for(let attempt=0;attempt<64;attempt++){
     const row=await db.prepare('SELECT revision,data FROM contest_state WHERE id=1').first();
     const state=JSON.parse(row.data);let changed=false,archive=null;
+    if(state.round&&!state.round.market&&state.round.status==='scheduled'&&Object.values(state.round.entries).every(e=>!e.sim.fills.length&&!e.sim.pos.qty&&!e.sim.orders.length)){const old=state.round;state.round=await newRound(env.MARKET_SEED_SECRET,now);state.round.id=old.id;state.round.startsAt=old.startsAt;state.round.entries=old.entries;for(const entry of Object.values(state.round.entries)){entry.sim.last=state.round.bars[0].o;entry.sim.t=state.round.bars[0].m;}changed=true;}
     if(!state.round){state.round=await newRound(env.MARKET_SEED_SECRET,now);changed=true;}
     else if(state.round.status==='finished'){
       state.lastRoundId=state.round.id;state.round=await newRound(env.MARKET_SEED_SECRET,now);changed=true;
@@ -34,6 +36,8 @@ export default {async fetch(request,env){
       if(!env.DB||!env.MARKET_SEED_SECRET)return json({error:'服務尚未設定完成'},503);
       const db=env.DB.withSession?env.DB.withSession('first-primary'):env.DB;
       const id=request.headers.get('oai-authenticated-user-id');
+      if(url.pathname==='/api/history/catalog'&&request.method==='GET')return json(historyCatalog());
+      if(url.pathname==='/api/history/day'&&request.method==='GET'){const day=await historyDataset(url.searchParams.get('date'));return day?json(day):json({error:'找不到歷史交易日'},404);}
       if(url.pathname==='/api/health'){await db.prepare('SELECT 1').first();return json({ok:true,storage:'D1',refreshMs:1000});}
       if(request.method==='POST'){
         if(request.headers.get('Origin')!==url.origin||request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return json({error:'請從本站送出 JSON 操作'},403);

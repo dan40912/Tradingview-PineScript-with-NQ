@@ -14,6 +14,8 @@ test('D1 Worker: concurrent users, privacy, authorization, duplicate orders, sha
       const res=await mf.dispatchFetch('http://localhost'+(input?'/api/command':'/api/state'),{...(input?{method:'POST',body:JSON.stringify(input)}:{}),headers:{Origin:'http://localhost','Content-Type':'application/json',...(user?{'oai-authenticated-user-id':user}:{})}});
       return{status:res.status,data:await res.json()};
     };
+    const catalog=await (await mf.dispatchFetch('http://localhost/api/history/catalog')).json();assert.equal(catalog.length,120);
+    const historical=await (await mf.dispatchFetch('http://localhost/api/history/day?date=2026-11-19')).json();assert.equal(historical.bars[0].open,27663.75);assert.equal(historical.bars.length,390);assert.equal(historical.source.type,'historical');
     assert.equal((await call(null,{type:'nickname',nickname:'Anonymous'})).status,401);
     const names=await Promise.all(Array.from({length:10},(_,i)=>call('user-'+i,{type:'nickname',nickname:'Player'+i})));
     assert.ok(names.every(r=>r.status===200),JSON.stringify(names.filter(r=>r.status!==200)));
@@ -22,7 +24,11 @@ test('D1 Worker: concurrent users, privacy, authorization, duplicate orders, sha
     await call('user-0',{type:'round.join',accountId:id,roundId:a.data.round.id,instrument:'MNQ'});
     const coach=await call('user-0',{type:'account.join',lane:'teach'}),coachId=coach.data.result.accountId;
     await call('user-0',{type:'round.join',accountId:coachId,roundId:coach.data.round.id,instrument:'MNQ'});
-    let stored=JSON.parse((await db.prepare('SELECT data FROM contest_state').first()).data);stored.round.startsAt=Date.now()-100;
+    let stored=JSON.parse((await db.prepare('SELECT data FROM contest_state').first()).data);
+    const queuedRound=stored.round.id;delete stored.round.market;for(const e of Object.values(stored.round.entries))e.sim.last=20000;
+    await db.prepare('UPDATE contest_state SET data=?').bind(JSON.stringify(stored)).run();
+    const upgraded=await call('user-0');assert.equal(upgraded.data.round.id,queuedRound);assert.equal(upgraded.data.round.market.type,'historical');assert.equal(upgraded.data.accounts.find(a=>a.id===id).dayPnl,0);assert.ok(upgraded.data.accounts.find(a=>a.id===coachId));
+    stored=JSON.parse((await db.prepare('SELECT data FROM contest_state').first()).data);stored.round.startsAt=Date.now()-100;
     await db.prepare('UPDATE contest_state SET data=?').bind(JSON.stringify(stored)).run();
     const input={type:'order.place',accountId:id,clientOrderId:'one-order',side:1,orderType:'MKT',qty:1,tpPoints:10,slPoints:10};
     assert.equal((await call('user-1',input)).status,400);

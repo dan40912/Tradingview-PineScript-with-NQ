@@ -3,7 +3,7 @@ const canonical=value=>Array.isArray(value)?value.map(canonical):value && typeof
 export const fingerprint=value=>JSON.stringify(canonical(value));
 export function validateRecord(record) {
   if (record?.type!=="good-trader-session" || record.version!==1 || record.ended!==true || !/^[a-f0-9-]{36}$/i.test(record.sessionId || "")) throw Error("需匯入已結算的新版本場次紀錄。");
-  if (!["exam","teach","ai"].includes(record.mode) || !["synthetic","user-file"].includes(record.dataset?.source?.type) || !/^[a-f0-9]{64}$/i.test(record.dataset?.hash || "")) throw Error("缺少可比較的模式或行情來源。");
+  if (!["exam","teach","ai"].includes(record.mode) || !["synthetic","user-file","historical"].includes(record.dataset?.source?.type) || !/^[a-f0-9]{64}$/i.test(record.dataset?.hash || "")) throw Error("缺少可比較的模式或行情來源。");
   const dataset=record.dataset;
   if (!Number.isInteger(dataset.barCount) || dataset.barCount<1 || !Number.isFinite(dataset.firstBar) || !Number.isFinite(dataset.lastBar) || dataset.lastBar<dataset.firstBar || !["scenario-minute","unix-minute-utc"].includes(dataset.timeBasis)) throw Error("行情期間或筆數資訊不足。");
   if (!["NQ","MNQ"].includes(record.instrument) || record.dataset.instrument?.symbol!==record.instrument) throw Error("商品資訊不一致。");
