@@ -1,6 +1,6 @@
 # Good Trader 線上比賽：部署規格與安裝說明
 
-版本 v0.2 · 2026-12-08（依持有人決定：一場＝一天、看盈利排名、可無限重開、NQ／MNQ 皆可、DEMO 無報名費）。設計理由見 `ONLINE-LADDER-DESIGN.md`；本文件是給開發／部署代理（例如 Codex）照著做的規格。標「預設」的項目是持有人尚未決定時採用的值，改動時只改環境變數或本文件，不改程式邏輯。
+版本 v0.3 · 2026-12-08（依持有人決定：一場＝一天、看盈利排名、可無限重開、NQ／MNQ 皆可、DEMO 無報名費；v0.3 新增：三種模式都參賽、玩家名字、天梯標示「名字-模式」）。設計理由見 `ONLINE-LADDER-DESIGN.md`；本文件是給開發／部署代理（例如 Codex）照著做的規格。標「預設」的項目是持有人尚未決定時採用的值，改動時只改環境變數或本文件，不改程式邏輯。
 
 ---
 
@@ -8,12 +8,18 @@
 
 做出可公開上線的多人比賽 MVP：
 
-1. 參賽者登入，報名賽季，取得一個 $50,000 的比賽帳戶。
-2. 依排程開場。所有人同時看同一段行情，伺服器按固定速度推進 K 棒。
-3. 參賽者下單；伺服器撮合、計算損益、判定爆倉。
-4. 即時排行榜：每推進一根更新；爆倉的帳戶立刻從榜上消失、不能再交易。
+1. 參賽者登入，第一次進來先登記名字（暱稱），報名賽季。
+2. 每位參賽者可以用三種模式參賽，**每種模式各是一個 $50,000 帳戶**，排行榜顯示為「名字-模式」，例如 `Jay-手動交易`、`Jay-教練示範`、`Jay-AI趨勢跟隨`：
+   - **手動交易**：參賽者自己下單。
+   - **教練示範**：伺服器上的教練依固定規則自己下單，參賽者只能看。
+   - **AI 操盤**：伺服器上的內建 AI 依選定策略（自動選擇、趨勢跟隨、區間反轉、突破追價）自己判斷下單，參賽者只能看。
+3. 依排程開場。所有人同時看同一段行情，伺服器按固定速度推進 K 棒。
+4. 伺服器撮合、計算損益、判定爆倉；教練與 AI 的判斷也只在伺服器執行。
+5. 即時排行榜：每推進一根更新；爆倉的帳戶立刻從榜上消失、不能再交易。
 
-這是 **DEMO**：沒有報名費、沒有獎金。不在本次範圍：真實行情、金錢、AI 參賽、行動 App。
+這是 **DEMO**：沒有報名費、沒有獎金。不在本次範圍：真實行情、金錢、外部模型 AI（本機 `engine=external`，需要使用者電腦上的 CLI，不上線）、原型教練（高頻／穩健／高 RR，需要使用者自帶的背景資料）、行動 App。
+
+> 內建 AI 在 2024–2026 NQ 歷史回測沒有穩定獲利（`docs/AI-TRADERS-BACKTEST.md`）。介面與宣傳不得把 AI 帳戶描述成會賺錢的工具。
 
 ## 2. 比賽規則（伺服器強制執行）
 
@@ -23,10 +29,12 @@
 | 一天 | **一場就是一個交易日**，不看時區或日曆。參賽者可以連續交易很多天（很多場） | — |
 | 單日爆倉 | 任何一天（一場）虧損達 $3,000（已實現＋未平倉，含手續費）即爆倉 | `CONTEST_DAILY_LOSS=3000` |
 | 爆倉後 | 帳戶永久停用並從排行榜消失；參賽者**可以無限次開新帳戶**，新帳戶重新從 $50,000、第 0 天開始 | — |
-| 同時帳戶數 | 每人同一時間只有一個未爆倉的帳戶 | — |
+| 名字 | 第一次參賽先登記；1～16 字，去頭尾空白，不可含控制字元或 `<` `>`；全站唯一（不分大小寫）。排行榜只顯示名字，不顯示 email | — |
+| 模式（lane） | `exam` 手動交易、`teach` 教練示範、`ai-auto` AI自動選擇、`ai-trend` AI趨勢跟隨、`ai-reversion` AI區間反轉、`ai-breakout` AI突破追價。標籤＝`名字-模式名稱`（模式名稱沿用 `GoodTraderLadder.LANES`） | — |
+| 同時帳戶數 | 每人**每種模式**同一時間只有一個未爆倉的帳戶；不同模式的帳戶各自計算、各自爆倉，互不影響 | — |
 | 商品 | **NQ 與 MNQ 都可以**，報名每一場時選擇。NQ 每點 $20、MNQ 每點 $2，tick 0.25；單邊手續費 NQ $2.25、MNQ $0.75 | — |
-| 最大口數（預設） | NQ 1 口、MNQ 10 口（兩者曝險相同） | `CONTEST_MAX_QTY_NQ=1`、`CONTEST_MAX_QTY_MNQ=10` |
-| 排名 | **累計盈利**（權益 − $50,000，權益含未平倉）高到低；同分時交易天數多者、再早開戶者在前。排行榜同時顯示交易天數 | — |
+| 最大口數（預設） | 手動交易：NQ 1 口、MNQ 10 口（兩者曝險相同）。教練與 AI：固定 1 口 | `CONTEST_MAX_QTY_NQ=1`、`CONTEST_MAX_QTY_MNQ=10` |
+| 排名 | 所有模式的帳戶在**同一個排行榜**，依**累計盈利**（權益 − $50,000，權益含未平倉）高到低；同分時交易天數多者、再早開戶者在前。排行榜顯示「名字-模式」、累計盈利、交易天數；可依模式篩選 | — |
 | 場次長度（預設） | 120 根 1 分 K | `ROUND_BARS=120` |
 | 推進速度（預設） | 每 2 秒一根 | `BAR_INTERVAL_MS=2000` |
 | 開場時間（預設） | 每天台北 21:00、22:00 | `ROUND_SCHEDULE=21:00,22:00` |
@@ -40,9 +48,24 @@
 - 進場必須附 TP、SL（點數）。範圍：SL 1–300 點、TP 1–600 點，0.25 tick。
 - 場次結束時，所有部位以最後價平倉，原因「場次結束」。
 
+### 教練與 AI 帳戶（伺服器代為下單）
+
+和本機回放頁的規則完全一致，伺服器直接載入同一份檔案：
+
+| 模式 | 判斷 | 載入 |
+|---|---|---|
+| `teach` | 最近 2 根已完成 1 分 K 同方向收盤（都收紅或都收黑），在下一根開盤進場；TP 10 點、SL 10 點 | 依 `public/replay/replay.js` 的 `coachStep` 規則移植到 `contest/server/traders.mjs`，加測試對照本機結果 |
+| `ai-*` | 每根完整 5 分 K 收盤（1 分 K 分鐘數為 5 的倍數）呼叫 `GoodTraderAITraders.decide({strategy, bars:已完成的 1 分 K, instrument, remainingRisk})`；`action` 不是 `wait` 時，先經 `GoodTraderAIRisk.validate` 與含費風險檢查，才以市價下 1 口並附 `tpPoints`／`slPoints` | `public/replay/ai-traders.js`、`public/replay/ai-risk.js` |
+
+- 只把**目前這一根之前已完成**的 K 棒交給判斷，不可傳入當根或未來資料。
+- 持有部位或有掛單時不判斷。AI 每場最多兩筆、虧損一筆後停止新增交易（與本機相同）。
+- 每次判斷都寫入 `ai_decisions`（含 `checks`、`reason`、`confidence`、版本 `ai-traders-v1`），並送給該帳戶的觀看者顯示。
+- 教練與 AI 帳戶**拒絕**參賽者送來的 `order.place`、`order.cancel`、`position.flatten`（`order.rejected`，原因「這個帳戶由教練／AI 操作」）。前端右側面板唯讀（`inert`），與本機回放頁相同。
+- 參賽者為教練或 AI 帳戶報名一場時，只選商品（NQ／MNQ）；AI 另選策略（策略就是模式，例如 `ai-trend`）。帳戶不需要有人在線，報名後由伺服器整場代操。
+
 ### 規則模組共用
 
-`public/replay/ladder.js` 目前的 `accountState` 已實作「$50,000 起始、一場算一天、任何一天 ≤ −$3,000 爆倉、依累計盈利排名」。把純規則（日期加總、爆倉判斷、排序比較）抽成 `shared/contest-rules.js`，讓瀏覽器版和伺服器共用，並保留 `tests/core.test.mjs` 現有測試通過。
+`public/replay/ladder.js`（store version 3）已實作「玩家＋模式帳戶、$50,000 起始、一場算一天、任何一天 ≤ −$3,000 爆倉、所有模式同榜依累計盈利排名、名字驗證 `cleanPlayer`、標籤 `accountLabel`」。把純規則（模式清單、名字驗證、標籤、爆倉判斷、排序比較）抽成 `shared/contest-rules.js`，讓瀏覽器版和伺服器共用，並保留 `tests/core.test.mjs` 現有測試通過。
 
 ## 3. 平台需求檢查表（先確認「GPT SITE」能做到哪些）
 
@@ -88,24 +111,26 @@ contest/
     rounds.mjs         賽季／場次排程、場次時鐘
     market.mjs         合成行情產生器（以 HMAC(MARKET_SEED_SECRET, roundId) 為種子）
     engine.mjs         載入 public/replay/sim.js，每帳戶每場一個實例
+    traders.mjs        教練規則與內建 AI（載入 ai-traders.js、ai-risk.js），每根推進後代為下單
     leaderboard.mjs    排名計算與廣播（每秒最多一次）
     protocol.mjs       WebSocket 訊息格式驗證
   migrations/
     001_init.sql
   test/
     engine.test.mjs    與 sim.js 逐筆一致、爆倉、場次結束平倉
+    traders.test.mjs   教練與 AI 只看已完成 K 棒、與本機回放結果一致、拒絕手動委託
     protocol.test.mjs  訊息驗證、重複 clientOrderId
     e2e.mjs            兩個瀏覽器同場比賽、排行榜、爆倉消失
 shared/
-  contest-rules.js     起始資金、日期加總、爆倉判斷、排序（瀏覽器與伺服器共用）
+  contest-rules.js     起始資金、模式、名字驗證、標籤、爆倉判斷、排序（瀏覽器與伺服器共用）
 public/contest/
-  index.html           大廳：下一場倒數、報名、我的帳戶
-  play.html            比賽畫面：行情、下單、帳戶、即時排行榜
+  index.html           大廳：登記名字、下一場倒數、選模式報名、我的各模式帳戶
+  play.html            比賽畫面：沿用回放交易台（模式分頁、行情與播放列、右側面板）；手動可下單，教練／AI 面板唯讀並顯示逐項檢查與決策紀錄；即時排行榜
   contest.js
   config.js            API_ORIGIN（方案 A 留空）
 ```
 
-`scripts/serve.mjs` 和 `server/decide.mjs` 是**本機 AI 工具**，只接受本機連線，並會呼叫使用者電腦上的 Codex CLI。**不要部署到公開主機**，比賽伺服器也不要 import 它們。
+`research/`（含 `ai-traders-backtest.mjs`）與任何歷史行情檔是**本機研究工具**，不部署、不放進 `public/`。`scripts/serve.mjs` 和 `server/decide.mjs` 是**本機 AI 工具**，只接受本機連線，並會呼叫使用者電腦上的 Codex CLI。**不要部署到公開主機**，比賽伺服器也不要 import 它們。
 
 ## 6. 安裝套件
 
@@ -164,10 +189,11 @@ create table users (
   id uuid primary key default gen_random_uuid(),
   oauth_provider text not null,
   oauth_subject text not null,
-  nickname text not null check (char_length(nickname) between 2 and 20),
+  nickname text check (char_length(nickname) between 1 and 16),   -- 第一次參賽前登記；未登記為 null
   created_at timestamptz not null default now(),
   unique (oauth_provider, oauth_subject)
 );
+create unique index users_nickname_unique on users (lower(nickname)) where nickname is not null;
 create table seasons (
   id uuid primary key default gen_random_uuid(),
   name text not null,
@@ -194,14 +220,15 @@ create table accounts (
   id uuid primary key default gen_random_uuid(),
   season_id uuid not null references seasons(id),
   user_id uuid not null references users(id),
+  lane text not null check (lane in ('exam','teach','ai-auto','ai-trend','ai-reversion','ai-breakout')),
   status text not null check (status in ('active','blown')),
   blown_at timestamptz,
   blown_reason text,
   trading_days int not null default 0,   -- 一場算一天
   created_at timestamptz not null default now()
 );
--- 爆倉後可以無限次開新帳戶，但同一時間只能有一個未爆倉帳戶
-create unique index one_active_account on accounts (season_id, user_id) where status = 'active';
+-- 爆倉後可以無限次開新帳戶；每種模式同一時間只能有一個未爆倉帳戶
+create unique index one_active_account on accounts (season_id, user_id, lane) where status = 'active';
 create table round_entries (
   round_id uuid not null references rounds(id),
   account_id uuid not null references accounts(id),
@@ -238,6 +265,20 @@ create table fills (
   reason text not null,
   created_at timestamptz not null default now()
 );
+create table ai_decisions (
+  id uuid primary key default gen_random_uuid(),
+  round_id uuid not null references rounds(id),
+  account_id uuid not null references accounts(id),
+  bar int not null,                -- 判斷時的 bar 序號；只用了這之前已完成的 K 棒
+  version text not null,           -- ai-traders-v1 或 coach-consecutive-v1
+  strategy text not null,          -- 實際使用的策略（自動選擇時為被選中的那一個）
+  action text not null check (action in ('wait','long','short')),
+  confidence int not null,
+  decision jsonb not null,         -- reason、checks、tpPoints、slPoints、regime、metrics
+  order_id uuid references orders(id),
+  created_at timestamptz not null default now(),
+  unique (round_id, account_id, bar)
+);
 create table equity_snapshots (
   round_id uuid not null references rounds(id),
   account_id uuid not null references accounts(id),
@@ -268,11 +309,12 @@ create index on account_events (account_id, created_at);
 | GET | `/api/auth/login` | 轉到 Google 登入 |
 | GET | `/api/auth/callback` | OAuth 回呼，建立 Session Cookie（`HttpOnly; Secure; SameSite=Lax`） |
 | POST | `/api/auth/logout` | 登出 |
-| GET | `/api/me` | 目前使用者、暱稱、本賽季帳戶 |
-| POST | `/api/nickname` | 設定暱稱（2–20 字、過濾不當字） |
-| GET | `/api/season` | 目前賽季規則與下一場時間 |
-| POST | `/api/season/join` | 取得目前帳戶；沒有或已爆倉時開新的 $50,000 帳戶 |
-| GET | `/api/leaderboard?season=` | 目前排行（未爆倉帳戶） |
+| GET | `/api/me` | 目前使用者、名字、本賽季各模式帳戶 |
+| POST | `/api/nickname` | 登記或更換名字（1～16 字、全站唯一、過濾不當字）；更換後排行榜標籤跟著改 |
+| GET | `/api/season` | 目前賽季規則、模式清單與下一場時間 |
+| POST | `/api/season/join` | body `{lane}`：取得這個模式的目前帳戶；沒有或已爆倉時開新的 $50,000 帳戶。未登記名字回 409 |
+| GET | `/api/leaderboard?season=&lane=` | 目前排行（未爆倉帳戶，含 label、lane）；`lane` 省略為全部模式 |
+| GET | `/api/accounts/:id/decisions?round=` | 教練／AI 帳戶在某場的判斷紀錄（場次結束後公開；進行中只有帳戶擁有者可看） |
 | GET | `/api/rounds/:id/replay` | 場次結束後：行情雜湊、全部成交，供重算驗證 |
 
 所有寫入 API 檢查 Origin 與 Session，並限制頻率。
@@ -290,22 +332,23 @@ create index on account_events (account_id, created_at);
 | `account.update` | 權益、累計盈利、交易天數、本場損益、本場距爆倉剩多少、部位、掛單 |
 | `fill` | 成交明細 |
 | `order.rejected` | clientOrderId、原因 |
-| `leaderboard` | 前 50 名 {rank, nickname, profit, equity, tradingDays, dayPnl}、我的名次、在線人數；每秒最多一次 |
-| `account.blown` | 時間、原因；前端停用所有交易按鈕 |
-| `leaderboard.remove` | 爆倉帳戶的 nickname，前端從榜上移除 |
+| `leaderboard` | 前 50 名 {rank, accountId, label（名字-模式）, nickname, lane, profit, equity, tradingDays, dayPnl, live}、我的各帳戶名次、在線人數；每秒最多一次 |
+| `trader.decision` | 只送給帳戶擁有者：accountId、bar、action、confidence、reason、checks、tpPoints、slPoints、是否下單 |
+| `account.blown` | accountId、時間、原因；前端停用該帳戶的交易按鈕 |
+| `leaderboard.remove` | 爆倉帳戶的 accountId 與 label，前端從榜上移除 |
 
 瀏覽器 → 伺服器：
 
 | type | 內容 |
 |---|---|
-| `round.join` | roundId、instrument（NQ／MNQ） |
+| `round.join` | roundId、lane、instrument（NQ／MNQ）。教練與 AI 帳戶報名後由伺服器代操 |
 | `order.place` | clientOrderId、side（1／−1）、orderType（MKT／LMT／STP）、qty、price（LMT／STP 必填）、tpPoints、slPoints |
 | `order.cancel` | clientOrderId |
 | `position.flatten` | clientOrderId |
 
 - 同一個 `clientOrderId` 只處理一次。
 - 未來的 K 棒永遠不送到前端；`market_hash` 在場次結束後才公開。
-- 帳戶已爆倉、場次未開或已結束、超過口數、缺 TP／SL：回 `order.rejected`。
+- 帳戶已爆倉、場次未開或已結束、超過口數、缺 TP／SL、帳戶是教練或 AI 模式：回 `order.rejected`。
 
 ## 11. 本機開發與測試
 
@@ -349,7 +392,7 @@ npm run contest:e2e
 
 | 編號 | 必過情境 |
 |---|---|
-| O01 | 未登入只能看排行榜；登入後設定暱稱、報名，帳戶 $50,000 |
+| O01 | 未登入只能看排行榜；登入後先登記名字（重複、空白、超過 16 字、含 `<>` 被拒）才能報名，帳戶 $50,000 |
 | O02 | 兩個不同使用者同場：同一時間收到同一根 K 棒，前端拿不到未來 K 棒（檢查網路紀錄） |
 | O03 | 同一組委託在伺服器與本機 `sim.js` 重算，成交價、損益逐筆一致 |
 | O04 | 帳戶在一場（一天）內虧到 −$3,000：伺服器強制平倉、狀態 blown、`account.blown` 送出、排行榜立刻移除、之後的委託全部拒絕、重新整理後仍是 blown |
@@ -360,7 +403,10 @@ npm run contest:e2e
 | O09 | 場次結束後 `/api/rounds/:id/replay` 公開行情雜湊與全部成交，用公開工具可重算排名 |
 | O10 | 公開檔案掃描（`npm run check` 擴充）：前端與 Git 沒有金鑰、資料庫連線字串或 `MARKET_SEED_SECRET` |
 | O11 | 桌機 1440 px、手機 390 px：大廳、比賽、排行榜可操作，無橫向溢出，鍵盤可用 |
+| O12 | 同一人同時持有 `exam`、`teach`、`ai-trend` 三個未爆倉帳戶，排行榜顯示 `名字-手動交易`、`名字-教練示範`、`名字-AI趨勢跟隨`；其中一個爆倉只移除那一個 |
+| O13 | 教練與 AI 帳戶：判斷只用已完成 K 棒（測試改動未來 K 棒不影響判斷）；同一段行情在伺服器與本機 `ai-traders.js`／回放頁得到相同的判斷、成交與損益；參賽者對這些帳戶送 `order.place` 被拒；面板唯讀 |
+| O14 | 每次教練／AI 判斷寫入 `ai_decisions`，場次結束後可從 `/api/accounts/:id/decisions` 取回並與成交對照 |
 
 ## 14. 持有人仍可調整的預設
 
-口數上限、場次時間與速度、報名截止根數，都在第 2 節。目前是 DEMO，沒有報名費或獎金；若之後要涉及金錢，上線前需確認當地博弈與金融法規。
+口數上限、場次時間與速度、報名截止根數，都在第 2 節。名字全站唯一是預設；若持有人想允許同名，改為顯示「名字#短碼」。目前是 DEMO，沒有報名費或獎金；若之後要涉及金錢，上線前需確認當地博弈與金融法規。
