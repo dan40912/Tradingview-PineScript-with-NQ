@@ -94,15 +94,10 @@ document.querySelector("#scenario").onchange = event => {
   const url=new URL(location.href);url.searchParams.set("scenario",event.target.value);url.searchParams.set("mode",mode);location.href=url.href;
 };
 const bars = imported.bars.map(bar => ({ m: bar.timestamp / 60000, o: bar.open, h: bar.high, l: bar.low, c: bar.close, v:bar.volume }));
-const defaultDailyLimit = instrument === "NQ" ? 1000 : 100;
+const legacyDefaultLimit = instrument === "NQ" ? 1000 : 100;
 const requestedRisk = Number(new URLSearchParams(location.search).get("risk"));
-const dailyLimit = Number.isFinite(requestedRisk) && requestedRisk>=1 && requestedRisk<=10000 ? requestedRisk : defaultDailyLimit;
-document.querySelector("#dailyRisk").value=dailyLimit;
-document.querySelector("#applyRisk").onclick=()=>{
-  const value=Number(document.querySelector("#dailyRisk").value);
-  if (!Number.isFinite(value)||value<1||value>10000) {document.querySelector("#orderNotice").textContent="日損額度需為 1 至 10000 美元。";return;}
-  const url=new URL(location.href);url.searchParams.set("risk",String(value));location.href=url.href;
-};
+const legacyRisk = requestedRisk>=1 && requestedRisk<=10000 ? requestedRisk : legacyDefaultLimit;
+const dailyLimit = GoodTraderLadder.MAX_DAILY_LOSS;
 // 練習天梯帳戶：玩家＋模式各一個帳戶，$50,000 起始，一場就是一個交易日，任何一天虧損 $3,000 爆倉。三種模式都計入。
 var player = GoodTraderLadder.getPlayer(localStorage);
 var lane = aiMode ? (builtinAI ? "ai-" + aiStrategy : "ai-external") : teaching ? "teach" : "exam";
@@ -140,7 +135,19 @@ document.querySelector("#registerMissing button").onclick = () => openRegister(f
 document.querySelector("#registerCancel").onclick = () => registerDialog.close();
 document.querySelector("#changePlayer").onclick = () => openRegister(true);
 const sessionLossLimit = ladderAccount ? Math.min(dailyLimit, ladderAccount.todaySettledRoom) : dailyLimit;
-const sim = ExamSim.create({ inst: instrument, maxLoss: sessionLossLimit, comm: { NQ: 2.25, MNQ: 0.75 } });
+let reviewFills = {};
+let reviewRankBefore = null;
+const money = value => (value < 0 ? "−$" : "$") + Math.abs(value).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const sim = ExamSim.create({
+  inst:instrument, maxLoss:sessionLossLimit, comm:{NQ:2.25,MNQ:0.75},
+  onFill(fill,order,position) {
+    const retainBracket=position.qty && Math.sign(position.qty)===fill.side && (position.tp!=null || position.sl!=null);
+    reviewFills[fill.id]={
+      orderId:order?.id ?? null, tp:position.tp, sl:position.sl,
+      entrySl:retainBracket ? position.sl : order?.slPts ? ExamSim.snap(fill.price-fill.side*order.slPts) : null
+    };
+  }
+});
 let cursor = 0;
 let ended = false;
 let started = false;
@@ -148,12 +155,13 @@ let decisionPoints = [];
 let coachMessage = aiMode ? "等待第一根完整 5 分 K 收盤，團隊開始討論。" : "等候兩根已完成 K 棒，觀察是否同方向收盤。";
 sim.tick(bars[0].o, bars[0].m, true);
 const legacyCoach = legacyKey ? GoodTraderLegacy.create({key:legacyKey,sim,bars,instrument,context:imported.strategyContext,dailyLimit,
-  beforeEntry(legacyState) {decisionPoints.push({cursor,time:sim.S.t,state:JSON.parse(JSON.stringify(sim.S)),rule:{...rule},legacyState});}
+  beforeEntry(legacyState) {decisionPoints.push({cursor,time:sim.S.t,orderId:sim.S.seq,state:JSON.parse(JSON.stringify(sim.S)),rule:{...rule},legacyState});}
 }) : null;
 if (legacyCoach) coachMessage = legacyCoach.message;
 document.querySelector("#legacyAvailability").hidden = !teaching;
 document.querySelector("#legacyAvailability").textContent = legacyKey ? "原型規則 · 背景由使用者提供，尚未驗證來源計算。" : "目前為同方向示範。原型高頻／穩健需前日價值區與同合約背景；高 RR 另需前日收盤與 ATR。資料不足的選項停用。";
 const replayChart = GoodTraderChart.create(document.querySelector("#chart"));
+const review = GoodTraderReview.create({money,retry:retryDecision});
 const fillAudio = new Audio("/assets/order-filled.mp3");
 fillAudio.preload = "auto";
 let heardFills = 0;
@@ -181,7 +189,7 @@ function draw() {
   }
   else if (aiMode) document.querySelector("#instrumentInfo").textContent = "AI 提出 TP／SL，程式驗證 · 固定 1 口 · SL ≤160 點、TP ≤320 點、TP／SL ≥0.35 · 日損 $"+dailyLimit+" · 最多兩筆，虧損後停止新增交易。"+(sim.S.pos.qty?" 持倉 TP "+sim.S.pos.tp+"／SL "+sim.S.pos.sl:"");
   for (const id of ["scenario","mode","applyRule","importRule"]) document.getElementById(id).disabled = aiPending;
-  for (const id of ["coachStrategy","aiStrategy","aiEngine","dailyRisk","applyRisk"]) document.getElementById(id).disabled = started || ended || aiPending;
+  for (const id of ["coachStrategy","aiStrategy","aiEngine"]) document.getElementById(id).disabled = started || ended || aiPending;
   document.querySelector("#ticket").hidden = watchOnly;
   document.querySelector("#workingOrders").textContent = sim.S.orders.length ? sim.S.orders.map(order => (order.side > 0 ? "買進 " : "賣出 ") + order.type + " @ " + order.price).join(" · ") : "目前沒有掛單。";
   document.querySelector("#cancelOrders").disabled = ended || !sim.S.orders.length;
@@ -266,10 +274,11 @@ function placePracticeOrder(side, exits = null) {
     notice.textContent = "委託價格必須為正數且符合 0.25 tick。";
     return;
   }
-  decisionPoints.push({cursor,time:sim.S.t,state:JSON.parse(JSON.stringify(sim.S)),rule:{...rule}});
+  const point={cursor,time:sim.S.t,orderId:sim.S.seq,state:JSON.parse(JSON.stringify(sim.S)),rule:{...rule}};
   if (!started) refreshRepeatStatus(true);
   started = true;
   const result = sim.place(side, type, qty, price, tp, sl);
+  if (result.ok) decisionPoints.push(point);
   notice.textContent = result.ok ? (result.filled ? "已成交 " : "已掛出 ") + qty + " 口 " + instrument + "。" : result.why;
   if (result.filled) pauseAfterFill();
   if (result.ok && watchOnly) setPlaying(false);
@@ -290,41 +299,17 @@ function finish() {
   refreshRepeatStatus(true);
   sim.flatten("練習結算"); sim.cancelAll(); ended = true;
   legacyCoach?.sync();
-  document.querySelector("#review").hidden = false;
   if (datasetSource.type==="historical") document.querySelector("#historySource").textContent =
     "真實 NQ 歷史行情 · "+imported.date+" · "+imported.contract+" · "+datasetSource.name;
-  document.querySelector("#summary").textContent = (aiMode ? "AI 操盤" + (builtinAI ? "（" + AI.STRATEGIES[aiStrategy].name + "）" : "（外部模型）") + " · " : teaching ? "教練示範 · " : "手動交易 · ") + sim.S.closed.length + " 筆平倉 · 淨損益 $" + sim.dayPnl().toFixed(2);
-  const stats = GoodTraderStats.summarize(sim.S.closed);
-  document.querySelector("#statistics").textContent = stats.trades
-    ? stats.wins + " 勝 / " + stats.losses + " 負 / " + stats.breakeven + " 打平 · 勝率 " + (stats.winRate * 100).toFixed(1) + "% · 扣費後每筆 $" + stats.avgNet.toFixed(2)
-    : "資料不足：本局沒有平倉交易。";
-  const assessment = document.querySelector("#assessment");
-  assessment.replaceChildren();
-  const fills = sim.S.fills;
-  const hasTrades = fills.length > 0;
-  const outcomes = [
-    ["初始停損", hasTrades ? (watchOnly ? "進場依本局策略設定。" : "手動交易由玩家決定是否設定止損。") : "本局沒有成交。"],
-    ["口數", hasTrades ? (watchOnly ? "每次進場固定 1 口。" : "依委託口數撮合。") : "本局沒有成交。"],
-    ["日損控管", sim.S.locked ? "已觸發：引擎平倉並停止新增交易。跳價可能使實際損失超過上限。" : "未觸發：本局未達每日虧損上限。"],
-    ["策略確認", aiMode ? (builtinAI ? "AI 操盤：每根完整 5 分 K 收盤依「" + AI.STRATEGIES[aiStrategy].name + "」逐項檢查，紀錄見下方決策來源。" : "AI 示範：請對照本局模型決策紀錄。") : teaching ? "示範規則依本局策略確認根數與方向執行。" : "無法評估：本局尚未綁定可執行的個人策略。請在反思寫下當時的確認條件。"]
-  ];
-  for (const [label, outcome] of outcomes) {
-    const item = document.createElement("li");
-    item.textContent = label + " · " + outcome;
-    assessment.append(item);
-  }
-  const aiReview = document.querySelector("#aiReview");
-  aiReview.replaceChildren();
-  for (const item of aiDecisions) {
-    const entry = document.createElement("li");
-    entry.textContent = "第 " + (item.cursor + 1) + " 根 · " + item.meta.provider + "／" + item.meta.model + " · " + item.decision.action + " · " + item.decision.reason;
-    aiReview.append(entry);
-  }
-  addDecisionRetries();
-  const list = document.querySelector("#trades"); list.replaceChildren();
-  for (const trade of sim.S.closed) { const item = document.createElement("li"); item.textContent = "進場 " + trade.entry + " → 出場 " + trade.exit + " · " + trade.why + " · 淨損益 $" + (trade.pnl - trade.comm).toFixed(2); list.append(item); }
+  review.render({id:sessionId,state:sim.S,points:decisionPoints,notes:reviewFills,bars:[...(imported.contextBars||[]),...bars],
+    levels:imported.levels,date:imported.date,contract:imported.contract,decisions:aiDecisions,dailyLimit});
+  document.querySelector("#ladderStatus").textContent = "本場 " + money(sim.dayPnl());
+  renderAccountReview();
   draw();
-  if (typeof recordLadder === "function" && ladderReady) recordLadder();
+  if (ladderReady) {
+    settleReview();
+    revealReview();
+  }
 }
 document.querySelector("#finish").onclick = finish;
 document.querySelector("#save").onclick = () => {
@@ -333,7 +318,7 @@ document.querySelector("#save").onclick = () => {
 };
 draw();
 const baseArchive = "goodTrader.importPractice." + imported.id;
-const archive = baseArchive + (aiMode ? ".ai" + (builtinAI ? "." + aiStrategy : "") : teaching ? ".teach" : "") + (legacyKey ? "."+legacyKey : "") + (dailyLimit!==defaultDailyLimit ? ".risk"+dailyLimit : "");
+const archive = baseArchive + (aiMode ? ".ai" + (builtinAI ? "." + aiStrategy : "") : teaching ? ".teach" : "") + (legacyKey ? "."+legacyKey : "") + (legacyRisk!==legacyDefaultLimit ? ".risk"+legacyRisk : "");
 const attemptsKey = archive + ".attempt";
 let attempt = 1;
 try { attempt = Math.max(1, Number(localStorage.getItem(attemptsKey)) || 1); } catch {}
@@ -352,7 +337,7 @@ function refreshRepeatStatus(mark=false) {
 document.querySelector("#scenarioTitle").after(attemptNotice);
 function persistPractice() {
   try {
-    localStorage.setItem(archive, JSON.stringify({version:1,sessionId,parentSessionId,accountId:sessionAccountId,cursor,ended,rule,legacyKey,legacyState:legacyCoach?.state,started,aiDecisions,decisionPoints,state:sim.S,reflection:document.querySelector("#reflection").value}));
+    localStorage.setItem(archive, JSON.stringify({version:1,sessionId,parentSessionId,accountId:sessionAccountId,cursor,ended,rule,legacyKey,legacyState:legacyCoach?.state,started,aiDecisions,decisionPoints,reviewFills,reviewRankBefore,state:sim.S,reflection:document.querySelector("#reflection").value}));
   } catch {
     document.querySelector("#saved").textContent = "無法保存進度，請先複製反思內容。";
   }
@@ -379,7 +364,7 @@ try {
         !["realized","commPaid","seq","peak","maxDD","last","t"].every(key => Number.isFinite(state[key])) ||
         !state.comm || !Number.isFinite(state.comm[instrument]) ||
         !Number.isFinite(state.pos.avg) || (state.pos.qty && (!Number.isFinite(state.pos.t) || ![state.pos.tp,state.pos.sl].every(value => value === null || Number.isFinite(value)))) ||
-        !(state.maxLoss > 0 && state.maxLoss <= dailyLimit)) throw Error("帳本資料不完整。");
+        !(state.maxLoss > 0 && state.maxLoss <= 10000)) throw Error("帳本資料不完整。");
     if (saved.rule) rule = validateRule(saved.rule);
     started = saved.started ?? true;
     aiDecisions = Array.isArray(saved.aiDecisions) ? saved.aiDecisions : [];
@@ -388,7 +373,10 @@ try {
     if (typeof saved.accountId === "string") sessionAccountId = saved.accountId;
     decisionPoints = Array.isArray(saved.decisionPoints) ? saved.decisionPoints : [];
     cursor = saved.cursor;
+    reviewFills = saved.reviewFills && typeof saved.reviewFills==="object" ? saved.reviewFills : {};
+    reviewRankBefore = saved.reviewRankBefore ?? null;
     Object.assign(sim.S, saved.state);
+    if (!saved.ended) sim.S.maxLoss=dailyLimit;
     heardFills = sim.S.fills.length;
     if (legacyCoach && saved.legacyState) {legacyCoach.restore(saved.legacyState);coachMessage=legacyCoach.message;}
     ended = false;
@@ -400,7 +388,7 @@ try {
 } catch {
   Object.assign(sim.S, initialState);
   legacyCoach?.reset();
-  rule = initialRule; cursor = 0; ended = false; started = false; aiDecisions = [];
+  rule = initialRule; cursor = 0; ended = false; started = false; aiDecisions = []; reviewFills={}; reviewRankBefore=null;
   draw();
   document.querySelector("#saved").textContent = "舊進度無法讀取，已開始新練習。可先匯出原始紀錄。";
   if (recoveryData) {
@@ -419,58 +407,25 @@ for (const id of ["advance","buy","sell","flat","finish","save"]) {
   document.getElementById(id).addEventListener("click", persistPractice);
 }
 document.querySelector("#reflection").addEventListener("input", persistPractice);
-const restart = document.createElement("button");
-restart.textContent = "重新練習";
-restart.onclick = () => {
-  if (!confirm("重新練習會重設本局進度。繼續？")) return;
-  localStorage.setItem(attemptsKey, String(attempt + 1));
-  localStorage.removeItem(archive);
-  GoodTraderLadder.clearLive(localStorage, archive);
-  location.reload();
+const retryDay=document.querySelector("#retryDay");
+const nextDay=document.querySelector("#nextDay");
+nextDay.hidden=datasetSource.type!=="historical";
+nextDay.onclick=()=>document.querySelector("#newHistory").click();
+retryDay.onclick=()=>{
+  try {
+    localStorage.setItem(attemptsKey,String(attempt+1));
+    localStorage.removeItem(archive);
+    GoodTraderLadder.clearLive(localStorage,archive);
+    location.reload();
+  } catch {
+    document.querySelector("#saved").textContent="無法開始重練，請先匯出本局紀錄。";
+  }
 };
-document.querySelector("#review").append(restart);
-const reviewCanvas = document.createElement("canvas");
-reviewCanvas.width = 1000;
-reviewCanvas.height = 280;
-reviewCanvas.style.width = "100%";
-reviewCanvas.setAttribute("aria-label", "結算後交易時點回看");
-const reviewStatus = document.createElement("p");
-reviewStatus.setAttribute("role", "status");
-document.querySelector("#trades").after(reviewStatus, reviewCanvas);
-function showReviewMinute(minute) {
-  const found = bars.findIndex(bar => bar.m > minute);
-  const index = Math.max(0, Math.min(cursor, found < 0 ? bars.length - 1 : found - 1));
-  const context = reviewCanvas.getContext("2d");
-  const visible = bars.slice(0, index + 1);
-  const low = Math.min(...visible.map(bar => bar.l)) - 2;
-  const high = Math.max(...visible.map(bar => bar.h)) + 2;
-  const y = price => 255 - (price - low) / (high - low) * 230;
-  context.clearRect(0, 0, 1000, 280);
-  context.strokeStyle = "#297453";
-  context.beginPath();
-  visible.forEach((bar, i) => {
-    const x = 20 + i * 15;
-    if (i === 0) context.moveTo(x, y(bar.c));
-    else context.lineTo(x, y(bar.c));
-  });
-  context.stroke();
-  reviewStatus.textContent = "結算後回看 · 第 " + (index + 1) + " 根 · " + (imported ? marketTime(bars[index].m) + " · " : "") + "收盤 " + bars[index].c;
+function revealReview() {
+  const heading=document.querySelector("#reviewHeading");
+  heading.focus({preventScroll:true});
+  heading.scrollIntoView({block:"start"});
 }
-function addReviewLinks() {
-  document.querySelectorAll("#trades li").forEach((item, index) => {
-    const trade = sim.S.closed[index];
-    for (const [label, minute] of [["回看進場", trade.tIn], ["回看出場", trade.tOut]]) {
-      const button = document.createElement("button");
-      button.textContent = label;
-      button.onclick = () => showReviewMinute(minute);
-      item.append(button);
-    }
-  });
-  if (ended) showReviewMinute(bars[cursor].m);
-}
-document.querySelector("#finish").addEventListener("click", addReviewLinks);
-document.querySelector("#advance").addEventListener("click", () => { if (ended) addReviewLinks(); });
-if (ended) addReviewLinks();
 
 function coachStep() {
   if (sim.S.locked) { coachMessage = "日損已觸發，停止新增部位。"; return; }
@@ -618,8 +573,7 @@ document.querySelector("#aiConsentLabel").hidden = !aiMode || builtinAI;
 retryAI.hidden = !aiMode || builtinAI;
 if (aiMode) retryAI.textContent = "5 分 K 收盤判斷／重試";
 
-const exportSession = document.createElement("button");
-exportSession.textContent = "匯出本局紀錄";
+const exportSession = document.querySelector("#exportSession");
 async function buildSessionRecord() {
   const dataset = await GoodTraderContracts.dataset({
     id:imported.id,bars,instrument,
@@ -628,7 +582,7 @@ async function buildSessionRecord() {
   });
   const record = {
     type:"good-trader-session",version:1,sessionId,parentSessionId,scenario:scenarioId,attempt,repeat:attempt > 1,
-    instrument,simulation:{version:1,quantity:watchOnly ? 1 : "variable",dailyLimit,commissionPerSide:sim.S.comm[instrument]},
+    instrument,simulation:{version:1,quantity:watchOnly ? 1 : "variable",dailyLimit:sim.S.maxLoss,commissionPerSide:sim.S.comm[instrument]},
     dataset,
     strategyContext:imported?.strategyContext || null,
     fills:sim.S.fills.map(fill=>({...fill,id:sessionId+":fill:"+fill.id,sessionId})),
@@ -652,39 +606,54 @@ exportSession.onclick = async () => {
     document.querySelector("#saved").textContent = "紀錄匯出失敗，請重試。";
   } finally { exportSession.disabled = false; }
 };
-document.querySelector("#review").append(exportSession);
-const compareLink=document.createElement("a");compareLink.href="/results/";compareLink.textContent="匯入紀錄比較各模式 →";
-document.querySelector("#review").append(compareLink);
-const ladderLink=document.createElement("a");ladderLink.href="/practice-ladder/";ladderLink.textContent="查看本機練習紀錄 →";
-document.querySelector("#review").append(ladderLink);
 var ladderRecorded=false;
+function renderAccountReview(state,rankAfter) {
+  document.querySelector("#reviewEquity").textContent=state?money(state.equity):"—";
+  const rank=document.querySelector("#reviewRank");
+  rank.textContent=state?.blown?"已移出排行":rankAfter==null?"—":reviewRankBefore==null?"第 "+rankAfter+" 名":
+    reviewRankBefore===rankAfter?"第 "+rankAfter+" 名（持平）":"第 "+reviewRankBefore+" 名 → 第 "+rankAfter+" 名";
+}
+function settleReview() {
+  const controls=[nextDay,retryDay,document.querySelector("#newHistory"),
+    ...document.querySelectorAll("[data-review-retry]:enabled")];
+  for(const control of controls)control.disabled=true;
+  recordLadder().finally(()=>{
+    for(const control of controls)control.disabled=false;
+  });
+}
 async function recordLadder() {
   if (ladderRecorded || !ended) return;
   ladderRecorded=true;
   const status=document.querySelector("#ladderStatus");
-  if (!sessionAccountId) { status.textContent="練習天梯：尚未登記名字，本局不計入。"; return; }
+  const net=money(sim.dayPnl());
+  if (!sessionAccountId) { status.textContent="本場 "+net+" · 尚未登記名字，本局不計入排行"; return; }
   try {
+    const record=await buildSessionRecord();
+    const before=GoodTraderLadder.load(localStorage).store;
+    const currentRank=store=>GoodTraderLadder.board(store).active.find(entry=>entry.account.id===sessionAccountId)?.rank ?? null;
+    const alreadySettled=before.entries.some(entry=>entry.sessionId===sessionId);
+    if (!alreadySettled) reviewRankBefore=before.entries.some(entry=>entry.accountId===sessionAccountId)?currentRank(before):null;
+    const result=GoodTraderLadder.record(localStorage,record);
+    if (!result.saved) { status.textContent="本場 "+net+" · "+result.reason; return; }
     GoodTraderLadder.clearLive(localStorage,archive);
     document.querySelector("#ladderLive").textContent="";
-    const result=GoodTraderLadder.record(localStorage,await buildSessionRecord());
-    if (!result.saved) { status.textContent="練習天梯："+result.reason; return; }
-    if (result.blownUp) { status.textContent=blownText; status.className="loss"; return; }
-    const place=result.placement;
-    status.textContent=accountLine(result.account)+"。已記入練習天梯："+(place.board==="first"?"首次練習":"重練（已知結局）")+"第 "+place.rank+" 名，共 "+place.total+" 場"+(place.personalBest&&place.total>1?" · 個人最佳":"")+"。只存在這個瀏覽器。";
+    renderAccountReview(result.account,currentRank(GoodTraderLadder.load(localStorage).store));
+    status.textContent=result.account.label+" · 本場 "+net+(result.blownUp?" · 帳戶已爆倉":"");
+    status.className=result.blownUp?"loss":"";
+    persistPractice();
   } catch {
     ladderRecorded=false;
-    status.textContent="練習天梯：無法寫入這個瀏覽器，請匯出本局紀錄保存。";
+    status.textContent="本場 "+net+" · 無法保存本機成績，請匯出本局紀錄。";
   }
 }
 var ladderDatasetHash=null;
 function liveSessionRecord() {
   return {type:"good-trader-session",version:1,ended:false,mode,sessionId,parentSessionId,scenario:scenarioId,scenarioTitle:scenario.title,attempt,repeat:attempt>1,
     instrument,dataset:{hash:ladderDatasetHash,source:{type:datasetSource.type,tradingDate:imported.date}},
-    simulation:{version:1,quantity:watchOnly ? 1 : "variable",dailyLimit,commissionPerSide:sim.S.comm[instrument]},
+    simulation:{version:1,quantity:watchOnly ? 1 : "variable",dailyLimit:sim.S.maxLoss,commissionPerSide:sim.S.comm[instrument]},
     closed:sim.S.closed,maxDrawdown:sim.S.maxDD,dailyLossHit:!!sim.S.locked,equity:sim.dayPnl(),accountId:sessionAccountId,player,lane};
 }
 // 即時天梯：每次畫面更新時，把進行中的手動練習（含未平倉損益）寫入天梯；爆倉立即移出。
-const money = value => (value < 0 ? "−$" : "$") + Math.abs(value).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
 const blownText = "帳戶已爆倉：這一天（本場）虧損達 $"+GoodTraderLadder.MAX_DAILY_LOSS.toLocaleString("en-US")+"，這個帳戶已從天梯移除，不能再交易。下一場會開新帳戶（$"+GoodTraderLadder.STARTING_BALANCE.toLocaleString("en-US")+"）。";
 function accountLine(state) {
   return state.label+" · 帳戶 "+money(state.equity)+" · 累計盈利 "+money(state.profit)+" · 第 "+Math.max(1,state.tradingDays+(started||ended?0:1))+" 天 · 本場 "+money(state.todayPnl)+" · 本場再虧 "+money(state.todayRoom)+" 就爆倉";
@@ -721,35 +690,26 @@ function initializeLadderDataset() {
   }).then(dataset=>{ladderDatasetHash=dataset.hash;updateLiveLadder();}).catch(()=>{});
 }
 initializeLadderDataset();
-if (ended) recordLadder();
+if (ended) settleReview();
 else updateLiveLadder();
 
-function addDecisionRetries() {
-  const list = document.querySelector("#decisionRetries");
-  list.replaceChildren();
-  for (const [index, point] of decisionPoints.entries()) {
-    const button = document.createElement("button");
-    button.textContent = "從第 " + (point.cursor + 1) + " 根進場前重練";
-    button.onclick = () => {
-      if (!confirm("這會建立已看過結果的重練，恢復此決策前的帳本。繼續？")) return;
-      const next = {
-        version:1,sessionId:crypto.randomUUID(),parentSessionId:sessionId,accountId:sessionAccountId,cursor:point.cursor,ended:false,rule:point.rule,started:true,
-        aiDecisions:aiDecisions.filter(item=>item.cursor < point.cursor),
-        decisionPoints:decisionPoints.slice(0,index),
-        state:point.state,legacyKey,legacyState:point.legacyState,reflection:document.querySelector("#reflection").value
-      };
-      try {
-        localStorage.setItem(archive,JSON.stringify(next));
-        localStorage.setItem(attemptsKey,String(attempt+1));
-        location.reload();
-      } catch {
-        document.querySelector("#saved").textContent = "無法保存重練進度，請先匯出本局紀錄。";
-      }
-    };
-    list.append(button);
+function retryDecision(point) {
+  if (!point || !confirm("從這筆進場前繼續重練？")) return;
+  const index=decisionPoints.indexOf(point);
+  const next = {
+    version:1,sessionId:crypto.randomUUID(),parentSessionId:sessionId,accountId:ladderAccount?.account.id??sessionAccountId,cursor:point.cursor,ended:false,
+    rule:point.rule,started:true,aiDecisions:aiDecisions.filter(item=>item.cursor < point.cursor),
+    decisionPoints:decisionPoints.slice(0,index),reviewFills:Object.fromEntries(point.state.fills.map(fill=>[fill.id,reviewFills[fill.id]])),
+    state:point.state,legacyKey,legacyState:point.legacyState,reflection:document.querySelector("#reflection").value
+  };
+  try {
+    localStorage.setItem(archive,JSON.stringify(next));
+    localStorage.setItem(attemptsKey,String(attempt+1));
+    location.reload();
+  } catch {
+    document.querySelector("#saved").textContent = "無法保存重練進度，請先匯出本局紀錄。";
   }
 }
-
 
 // ── 交易台：右側面板、圖上標記、自動播放、內建 AI 操盤 ──
 var playTimer = null;
@@ -848,7 +808,6 @@ function playbackFrame(now) {
   }
   if (advanced) {
     if (!ended) draw();
-    else addReviewLinks();
     persistPractice();
   }
   if (playTimer !== null) playTimer = requestAnimationFrame(playbackFrame);

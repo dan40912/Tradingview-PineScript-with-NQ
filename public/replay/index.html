@@ -3,6 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>回放練習｜Good Trader</title>
+<link rel="icon" type="image/png" href="/assets/agents/heartbeat-reporter-agent.png">
 <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/chart/chart.css">
 <body>
 <header><a class="brand" href="/">GOOD TRADER<span>交易練習室</span></a><nav aria-label="主要導覽"><a href="/contest/">線上比賽</a><a href="/replay/" aria-current="page">回放練習</a><a href="/practice-ladder/">本機練習紀錄</a><a href="/plan/">交易計畫</a><a href="/results/">成績比較</a><a href="/data/">匯入行情</a><a href="/settings/">AI 設定</a><a href="/help/">說明</a></nav></header>
@@ -35,7 +36,6 @@
   <label class="compact" hidden>教練規則<select id="coachStrategy"><option value="demo">同方向 K 棒示範</option><option value="hf">高頻（原型）</option><option value="i2">穩健（原型）</option><option value="rr">高 RR（原型／實驗）</option></select></label>
   <label class="compact" id="aiStrategyLabel" hidden>AI 策略<select id="aiStrategy"><option value="auto">自動選擇（先判斷盤勢）</option><option value="trend">趨勢跟隨</option><option value="reversion">區間反轉</option><option value="breakout">突破追價</option></select></label>
   <label class="compact" id="aiEngineLabel" hidden>AI 引擎<select id="aiEngine"><option value="builtin">內建策略 AI（瀏覽器內執行）</option><option value="external">外部模型服務（需本機伺服器）</option></select></label><p id="externalAvailability" hidden>外部模型服務僅本機版可用。</p>
-  <label class="compact">本局日損額度（美元）<span class="inline-field"><input id="dailyRisk" type="number" min="1" max="10000" step="0.5"><button id="applyRisk" type="button">套用</button></span></label>
   <p id="legacyAvailability" class="setup-note" hidden></p>
   <label id="aiConsentLabel" class="setup-note" hidden><input id="aiConsent" type="checkbox" style="display:inline;width:auto">同意把本局去日期、相對價格快照傳送到已設定的模型服務。</label>
   <button id="retryAI" type="button" hidden>本根 AI 判斷／重試</button>
@@ -108,19 +108,56 @@
     <ol id="deskLog" class="desk-log" aria-label="操作紀錄"></ol>
   </aside>
 </div>
-<section id="review" hidden>
-  <h2>這一場的決策</h2>
-  <p id="summary"></p>
-  <p id="statistics"></p>
-  <p id="ladderStatus" role="status"></p>
-  <ul id="assessment" aria-label="逐項風控評量"></ul>
-  <ol id="trades"></ol>
-  <div id="decisionRetries" class="actions"></div>
-  <ul id="aiReview" aria-label="AI 決策來源"></ul>
-  <label>下一次要改善什麼<textarea id="reflection"></textarea></label>
-  <button id="save" type="button">儲存反思</button>
-  <p id="saved" role="status"></p>
-  <a id="planFromReview" href="/plan/?from=review">把發現寫進交易計畫 →</a>
+<section id="review" aria-labelledby="reviewHeading" hidden>
+  <article class="panel review-score">
+    <div class="review-score-top"><div>
+      <h2 id="reviewHeading" tabindex="-1">這一場的決策</h2>
+      <p id="reviewDate"></p>
+    </div><div class="review-next">
+      <button id="nextDay" class="primary" type="button">下一天</button>
+      <button id="retryDay" type="button">重新練習這一天</button>
+    </div></div>
+    <p class="review-total"><span>今日淨損益</span><strong id="summary"></strong></p>
+    <dl id="statistics" class="review-metrics"></dl>
+    <p id="ladderStatus" role="status"></p>
+  </article>
+  <article class="panel" id="reviewChartPanel">
+    <h3>複盤圖</h3>
+    <p id="reviewFocus" role="status" tabindex="-1">整日行情</p>
+    <div class="market-chart">
+      <div class="chart-tools">
+        <label>週期<select data-timeframe><option value="1">1m</option><option value="5">5m</option><option value="15">15m</option></select></label>
+        <label><input type="checkbox" data-layer="volume" checked>成交量</label>
+        <label><input type="checkbox" data-layer="vwap" checked>VWAP</label>
+        <label><input type="checkbox" data-layer="levels">參考價位</label>
+        <button type="button" data-chart-current>整日行情</button>
+      </div>
+      <p data-ohlc></p>
+      <canvas id="reviewChart" aria-label="整日 K 棒、成交量、VWAP 與交易進出場"></canvas>
+    </div>
+  </article>
+  <article class="panel">
+    <h3>交易清單</h3>
+    <p id="reviewEmpty" hidden>本場沒有已平倉交易。</p>
+    <table class="review-table" aria-label="本場交易清單" role="table">
+      <thead role="rowgroup"><tr role="row"><th scope="col">#</th><th scope="col">方向</th><th scope="col">進場時間</th><th scope="col">進場價</th><th scope="col">出場時間</th><th scope="col">出場價</th><th scope="col">出場原因</th><th scope="col">淨損益</th><th scope="col">複盤</th></tr></thead>
+      <tbody id="trades" role="rowgroup"></tbody>
+    </table>
+  </article>
+  <article class="panel review-notes">
+    <h3>反思</h3>
+    <ul id="assessment" aria-label="本場紀律"></ul>
+    <details id="reviewDetails" hidden><summary>詳細決策</summary><ul id="aiReview"></ul></details>
+    <label for="reflection">下一次要改善什麼？</label>
+    <textarea id="reflection"></textarea>
+    <div class="review-save"><p id="saved" role="status"></p><button id="save" type="button">儲存反思</button></div>
+    <div class="review-links" aria-label="其他複盤動作">
+      <a id="planFromReview" href="/plan/?from=review">寫進交易計畫</a>
+      <button id="exportSession" type="button">匯出本局紀錄</button>
+      <a href="/results/">比較各模式</a>
+      <a href="/practice-ladder/">本機練習紀錄</a>
+    </div>
+  </article>
 </section>
 </main>
 <footer><nav aria-label="頁尾導覽"><a href="/contest/">線上比賽</a><a href="/replay/" aria-current="page">回放練習</a><a href="/practice-ladder/">本機練習紀錄</a><a href="/plan/">交易計畫</a><a href="/results/">成績比較</a><a href="/data/">匯入行情</a><a href="/settings/">AI 設定</a><a href="/help/">說明</a></nav><p>Good Trader · 交易訓練與紙上回放 · 歷史回放與虛擬資金 · 不會替你下單</p></footer>
@@ -138,5 +175,5 @@
 <script src="/replay/ai-risk.js"></script>
 <script src="/replay/ai-traders.js"></script>
 <script type="module" src="/replay/history-loader.js"></script>
-<script src="/chart/chart.js"></script></body>
+<script src="/chart/chart.js"></script><script src="/replay/review.js"></script></body>
 </html>

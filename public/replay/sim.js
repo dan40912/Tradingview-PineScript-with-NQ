@@ -56,10 +56,12 @@
     }
     const dayPnl = () => S.realized - S.commPaid + unrealized();
 
-    function applyFill(side, qty, price, why) {
+    function applyFill(side, qty, price, why, order = null) {
       const c = S.comm[S.inst] * qty;
       S.commPaid += c;
-      S.fills.push({ id: S.seq++, t: S.t, side, qty, price, inst: S.inst, comm: c, why });
+      const fill = { id: S.seq++, t: S.t, side, qty, price, inst: S.inst, comm: c, why };
+      S.fills.push(fill);
+      o.onFill?.(fill, order, S.pos);
       const p = S.pos; const signed = side * qty;
       if (p.qty === 0 || Math.sign(p.qty) === side) {               // 開倉或加碼
         const nq = p.qty + signed;
@@ -88,7 +90,7 @@
     function fillOrder(ord, price) {
       S.orders = S.orders.filter(x => x !== ord);
       const wasFlat = S.pos.qty === 0 || Math.sign(S.pos.qty) !== ord.side;
-      applyFill(ord.side, ord.qty, price, ord.type === "MKT" ? "市價" : ord.type === "LMT" ? "限價" : "停損單");
+      applyFill(ord.side, ord.qty, price, ord.type === "MKT" ? "市價" : ord.type === "LMT" ? "限價" : "停損單", ord);
       ev(`${ord.side > 0 ? "買" : "賣"} ${ord.qty} ${S.inst} ${ord.type === "MKT" ? "市價" : ord.type === "LMT" ? "限價" : "停損單"}成交 ${price.toFixed(2)}`, "fill");
       if (S.pos.qty && (ord.tpPts || ord.slPts) && (wasFlat || !S.pos.tp && !S.pos.sl)) setBracket(ord.tpPts, ord.slPts);
     }

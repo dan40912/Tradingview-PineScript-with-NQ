@@ -39,6 +39,10 @@
     const current = root.querySelector('[data-chart-current]');
     const layers = Object.fromEntries([...root.querySelectorAll('[data-layer]')].map(input=>[input.dataset.layer,input]));
     let frame = {}, tf = 1, all = [], count = 110, offset = 0, hover, drag, geometry;
+    let reviewCenter = null, reviewCount = null, selection = null;
+    function reviewIndex(minute) {
+      return all.findIndex(bar => bar.m <= minute && minute < bar.m + tf);
+    }
     function line(x1,y1,x2,y2,color,dash=[]) {
       ctx.strokeStyle=color;ctx.setLineDash(dash);ctx.beginPath();
       ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([]);
@@ -57,12 +61,16 @@
       ctx.fillStyle=colors.bg;ctx.fillRect(0,0,w,h);
       const plot=w-78, axis=22, priceH=h-axis-(layers.volume.checked?56:0);
       offset=Math.min(offset,Math.max(0,all.length-1));
-      const last=all.length-1-offset, slot=plot/count;
-      const right=(Math.min(count-4,Math.max(12,last+1))+.5)*slot;
-      const x=i=>right+(i-last)*slot;
-      const first=Math.max(0,last-Math.floor(right/slot));
+      const slots=frame.review ? reviewCount ?? Math.max(12,all.length+2) : count;
+      const slot=plot/slots;
+      const end=all.length-1-offset;
+      const right=(Math.min(count-4,Math.max(12,end+1))+.5)*slot;
+      const start=frame.review ? (reviewCenter ?? (all.length-1)/2)-slots/2 : end-right/slot;
+      const first=Math.max(0,Math.ceil(start));
+      const last=frame.review ? Math.min(all.length-1,Math.floor(start+slots)) : end;
+      const x=i=>(i-start)*slot;
       const visible=all.slice(first,last+1), latest=visible.at(-1);
-      geometry={plot,slot,last,right};
+      geometry={plot,slot,start};
       ctx.font='11px ui-monospace, monospace';ctx.textBaseline='middle';ctx.textAlign='left';
       if (!latest && !Number.isFinite(frame.price)) {
         label('等待已完成的 '+tf+' 分 K 棒',12,priceH/2);
@@ -73,6 +81,8 @@
       const positions=position?.qty ? [['均價',position.avg,colors.level],['TP',position.tp,colors.buy],['SL',position.sl,colors.sell]].filter(item=>Number.isFinite(item[1])) : [];
       const values=visible.flatMap(b=>[b.h,b.l]);
       if (!offset && Number.isFinite(frame.price)) values.push(frame.price);
+      const selectedTrade=frame.trades?.find(trade=>trade.id===selection?.tradeId);
+      if (selectedTrade?.brackets) values.push(...Object.values(selectedTrade.brackets).filter(Number.isFinite));
       if (!values.length) return;
       let lo=Math.min(...values),hi=Math.max(...values);
       const range=Math.max(8,hi-lo);
@@ -86,6 +96,13 @@
       const timeStep=[15,30,60,120,240].find(step=>step/tf*slot>70)||240;
       const bw=Math.max(1,Math.min(14,slot*.68));
       const maxVol=Math.max(1,...visible.map(b=>b.v));
+      const selected=selection ? reviewIndex(selection.minute) : -1;
+      if (selected>=first && selected<=last) {
+        const highlight=x(selected);
+        ctx.fillStyle='#e5e9c8';
+        ctx.fillRect(highlight-Math.max(2,slot*.48),0,Math.max(4,slot*.96),h-axis);
+        line(highlight,0,highlight,h-axis,colors.accent,[3,3]);
+      }
       visible.forEach((bar,k)=>{
         const px=snap(x(first+k)), time=clock.format(stamp(bar.m));
         const [hour,minute]=time.split(':').map(Number);
@@ -120,10 +137,29 @@
         if(value<lo||value>hi)continue;
         line(0,y(value),plot,y(value),color,[5,4]);label(name+' '+number.format(value),Math.max(4,plot-115),y(value)-7,color);
       }
+      for(const trade of frame.trades||[]){
+        if (!trade.brackets || (selection && selection.tradeId!==trade.id)) continue;
+        const entry=reviewIndex(trade.tIn), exit=reviewIndex(trade.tOut);
+        if(entry<0||exit<first||entry>last)continue;
+        const left=Math.max(0,x(entry)), right=Math.min(plot,x(exit)+slot/2);
+        for(const [name,value,color] of [['TP',trade.brackets.tp,colors.buy],['SL',trade.brackets.sl,colors.sell]]){
+          if(!Number.isFinite(value)||value<lo||value>hi)continue;
+          line(left,y(value),right,y(value),color,[4,3]);
+          if(selection){
+            const tag=name+' '+number.format(value);
+            label(tag,Math.max(4,Math.min(plot-ctx.measureText(tag).width-4,left)),Math.max(8,y(value)-7),color);
+          }
+        }
+      }
       for(const fill of frame.fills||[]){
-        const i=all.findIndex(b=>b.m<=fill.t&&fill.t<b.m+tf);
+        const i=reviewIndex(fill.t);
         if(i<first||i>last||fill.price<lo||fill.price>hi)continue;
         const px=x(i),py=y(fill.price),dy=fill.side>0?1:-1;
+        const emphasized=selection?.tradeId===fill.tradeId && !!selection;
+        if(emphasized){
+          ctx.beginPath();ctx.arc(px,py,8,0,2*Math.PI);
+          ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle=colors.accent;ctx.stroke();
+        }
         ctx.fillStyle=dy>0?colors.buy:colors.sell;ctx.beginPath();
         ctx.moveTo(px,py+dy*2);ctx.lineTo(px-5,py+dy*10);ctx.lineTo(px+5,py+dy*10);ctx.fill();
       }
@@ -133,9 +169,9 @@
         ctx.fillStyle=colors.accent;ctx.fillRect(plot+1,py-10,76,20);
         label(number.format(frame.price),plot+6,py,colors.accentInk);
       }
-      let bar=latest;
+      let bar=selected>=0 ? all[selected] : latest;
       if(hover && hover.x>=0 && hover.x<plot && hover.y>=0 && hover.y<h-axis){
-        const index=Math.round(last+(hover.x-right)/slot);
+        const index=Math.round(start+hover.x/slot);
         if(index>=first&&index<=last)bar=all[index];
         line(snap(hover.x),0,snap(hover.x),h-axis,colors.muted,[3,3]);
         if(hover.y<priceH){
@@ -145,29 +181,58 @@
         }
       }
       readout.textContent=bar ? [frame.revealDate?date.format(stamp(bar.m)):null,clock.format(stamp(bar.m))+' ET',...['o','h','l','c'].map(k=>k.toUpperCase()+' '+number.format(bar[k])),'V '+bar.v.toLocaleString()].filter(Boolean).join('　') : '等待已完成的 '+tf+' 分 K 棒';
-      current.disabled=offset===0;
+      current.disabled=frame.review ? reviewCount===null && selection===null : offset===0;
     }
     const update = () => {all=series(frame.bars||[],tf);render();};
     const coordinates = e => {const rect=canvas.getBoundingClientRect();return {x:e.clientX-rect.left,y:e.clientY-rect.top};};
     canvas.addEventListener('pointermove',e=>{
       hover=coordinates(e);
-      if(drag)offset=Math.max(0,drag.offset+Math.round((hover.x-drag.x)/geometry.slot));
+      if(drag){
+        const moved=Math.round((hover.x-drag.x)/geometry.slot);
+        if(frame.review){reviewCenter=Math.max(0,Math.min(all.length-1,drag.center-moved));reviewCount ??= Math.max(12,all.length+2);}
+        else offset=Math.max(0,drag.offset+moved);
+      }
       render();
     });
     canvas.addEventListener('pointerdown',e=>{
       if(!geometry||e.button!==0)return;
-      drag={x:coordinates(e).x,offset};canvas.setPointerCapture(e.pointerId);
+      drag={x:coordinates(e).x,offset,center:reviewCenter ?? (all.length-1)/2};canvas.setPointerCapture(e.pointerId);
     });
     for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{drag=null;});
     canvas.addEventListener('pointerleave',()=>{hover=null;render();});
     canvas.addEventListener('wheel',e=>{
-      e.preventDefault();count=Math.min(450,Math.max(12,Math.round(count*(e.deltaY>0?1.16:.86))));render();
+      e.preventDefault();
+      const scale=e.deltaY>0?1.16:.86;
+      if(frame.review) reviewCount=Math.min(Math.max(12,all.length+2),Math.max(12,Math.round((reviewCount ?? all.length+2)*scale)));
+      else count=Math.min(450,Math.max(12,Math.round(count*scale)));
+      render();
     },{passive:false});
-    timeframe.onchange=()=>{tf=Number(timeframe.value);count=tf===1?110:90;offset=0;update();};
-    current.onclick=()=>{offset=0;render();};
+    timeframe.onchange=()=>{
+      tf=Number(timeframe.value);count=tf===1?110:90;offset=0;update();
+      if(selection){const index=reviewIndex(selection.minute);if(index>=0)reviewCenter=index;render();}
+    };
+    current.onclick=()=>{
+      offset=0;reviewCenter=null;reviewCount=null;selection=null;frame.resetFocus?.();render();
+    };
     for(const control of Object.values(layers))control.onchange=render;
     new ResizeObserver(render).observe(canvas);
-    return {update(next){if(next.id!==frame.id)offset=0;else if(offset)offset+=Math.max(0,Math.floor((next.bars.at(-1)?.m||0)/tf)-Math.floor((frame.bars.at(-1)?.m||0)/tf));frame=next;update();}};
+    return {
+      update(next){
+        if(next.id!==frame.id){offset=0;reviewCenter=null;reviewCount=null;selection=null;}
+        else if(offset)offset+=Math.max(0,Math.floor((next.bars.at(-1)?.m||0)/tf)-Math.floor((frame.bars.at(-1)?.m||0)/tf));
+        frame=next;update();
+      },
+      focus(minute,tradeId){
+        let index=reviewIndex(minute);
+        if(index<0 && tf!==1){tf=1;timeframe.value='1';update();index=reviewIndex(minute);}
+        if(index<0)return;
+        selection={minute,tradeId};
+        reviewCenter=index;
+        reviewCount=Math.min(80,Math.max(14,all.length));
+        hover=null;
+        render();
+      }
+    };
   }
   globalThis.GoodTraderChart={create,series};
 })();
