@@ -150,6 +150,7 @@
 | [`NQ_早盤掃低多_ATR門檻.pine`](../../NQ_早盤掃低多_ATR門檻.pine) | TradingView 指標，5 分K 用，已通過 TradingView 編譯 |
 | [`ai_prompt/03_多指標升級規則.md`](../../ai_prompt/03_多指標升級規則.md) | 貼給 AI 的升級規則 |
 | [`new_plan_trades.csv`](new_plan_trades.csv) | 新方案 479 筆逐筆（慢 1 分鐘） |
+| [`回測_2026-09至12月.md`](回測_2026-09至12月.md)、[CSV](回測_2026-09至12月.csv) | 2026-09-01～12-23 逐筆：理由、進場、TP、SL、結局。66 筆，勝率 81.8% |
 | `scripts/` | 全部程式 |
 
 重跑：需要分支 `claude/serene-ptolemy-54xyg9` 的 `autotrade/`、`data/`、`tradovate/`，放在工作資料夾的 `eng/` 裡。
