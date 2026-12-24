@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>NQ Trade Desk</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<header>
+  <button class="ic" id="back" title="上一頁" aria-label="上一頁">←</button>
+  <button class="ic" id="fwd" title="下一頁" aria-label="下一頁">→</button>
+  <button class="ic" id="reload" title="重新整理" aria-label="重新整理">⟳</button>
+  <form id="nav"><input id="url" type="text" spellcheck="false" autocomplete="off" placeholder="貼上你的看盤網址，按 Enter" aria-label="看盤網址"><button class="pri">開啟</button></form>
+</header>
+<main>
+  <section id="chart">
+    <div class="empty" id="empty">
+      <h1>貼上你習慣用的看盤網址</h1>
+      <p id="emptyText">任何網站都可以。這是獨立的瀏覽器，不會用到你 Chrome 的登入資料；在這裡登入一次，下次打開還在。</p>
+      <p class="mut">如果 Google 登入被擋，請改用該網站自己的帳號密碼登入。</p>
+    </div>
+  </section>
+  <div id="split" role="separator" aria-label="調整面板寬度"></div>
+  <aside id="panel">
+    <div class="src" id="src"><b id="srcName">讀取行情中…</b><span id="srcText"></span></div>
+    <nav role="tablist">
+      <button role="tab" data-t="now" aria-selected="true">現在</button><button role="tab" data-t="log">紀錄</button><button role="tab" data-t="ai">AI 意見</button><button role="tab" data-t="set">設定</button>
+    </nav>
+    <div class="err" id="err" hidden></div>
+    <div class="page" id="p-now"><p class="mut pad">正在讀取歷史資料，約需 10 秒…</p></div>
+    <div class="page" id="p-log" hidden></div>
+    <div class="page" id="p-ai" hidden>
+      <div class="card">
+        <h2>AI 第二意見</h2>
+        <p class="mut">定期把右邊的行情數據交給你電腦上已登入的 AI 命令列程式。只給參考，不會改下單票。</p>
+        <div class="row2"><label>使用<select id="aiCli"><option value="off">關閉</option><option value="claude">Claude Code</option><option value="codex">Codex</option></select></label>
+        <label>多久問一次<select id="aiEvery"><option value="0">只在我按的時候</option><option value="5">5 分鐘</option><option value="15">15 分鐘</option><option value="30">30 分鐘</option><option value="60">1 小時</option></select></label></div>
+        <button class="pri wide" id="aiAsk">現在問一次</button>
+      </div>
+      <div id="aiOut"></div>
+    </div>
+    <div class="page" id="p-set" hidden>
+      <form class="card" id="fFeed">
+        <h2>判斷用的行情</h2>
+        <label class="rad"><input type="radio" name="kind" value="yahoo"><span><b>Yahoo 免費行情</b><small>不用設定，但會落後，只適合看計畫和複盤</small></span></label>
+        <label class="rad"><input type="radio" name="kind" value="local"><span><b>自己的即時行情</b><small>由你的看盤或下單軟體把 1 分K 送到這台電腦</small></span></label>
+        <div class="sub" data-k="local"><label>連接埠<input name="port" type="number" min="1024" max="65535"></label><p class="mut">送到 <code id="feedUrl"></code></p><button type="button" id="copyKey">複製密碼</button></div>
+        <label class="rad"><input type="radio" name="kind" value="demo"><span><b>歷史示範</b><small>播放過去一天，熟悉畫面用</small></span></label>
+        <div class="sub row2" data-k="demo"><label>日期<input name="demoDay" type="date" min="2024-02-15"></label><label>每秒幾根<input name="demoSpeed" type="number" min="1" max="60"></label></div>
+        <button class="pri wide">套用</button>
+      </form>
+      <form class="card" id="fAcct">
+        <h2>帳戶</h2>
+        <label>到現在已經賺多少（美元，虧損填負數）<input name="earned" type="number" step="1"></label>
+        <label>現在離歷史最高點回落多少（美元）<input name="below" type="number" min="0" step="1"></label>
+        <label>基準口數（MNQ）<input name="base" type="number" min="1" max="10"></label>
+        <p class="mut">按下後從今天重新記帳。</p>
+        <button class="pri wide">重新記帳</button>
+      </form>
+      <div class="card">
+        <h2>其他</h2>
+        <label class="rad"><input type="checkbox" id="notify"><span><b>有新訊號時跳 Windows 通知</b><small>超過 60 秒的舊訊號不會通知</small></span></label>
+        <button class="wide" id="clear">清除左邊瀏覽器的登入資料</button>
+        <p class="mut" id="ver"></p>
+      </div>
+    </div>
+    <footer>判斷只供參考，不是投資建議。新資料（11/12 以後）的測試目前是虧損的。</footer>
+  </aside>
+</main>
+<script src="panel.js"></script>
+</body>
+</html>

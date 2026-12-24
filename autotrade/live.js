@@ -1,7 +1,7 @@
 // 即時自動交易。用法：
 //   node autotrade/live.js              依環境變數 MODE：paper（預設）｜demo（Tradovate 模擬）｜live（真錢）
 //   node autotrade/live.js --resume     停機後人工確認，恢復下單（先關掉正在跑的程式）
-const fs = require("fs"), path = require("path"), http = require("http"), crypto = require("crypto");
+const fs = require("fs"), path = require("path"), { barServer } = require("./feed.js");
 const cfg = require("./config.json"), { Bot } = require("./bot.js"), { loadRepo, yahooFront, mergeBars } = require("./data.js"), { Tradovate } = require("./broker_tradovate.js");
 const MODE = process.env.MODE || "paper", DIR = path.join(__dirname, "state", MODE), CACHE = path.join(__dirname, "state");
 const die = (s) => { console.error(s); process.exit(1); };
@@ -47,22 +47,15 @@ const readCache = (s) => (fs.existsSync(cacheFile(s)) ? fs.readFileSync(cacheFil
     const L = bot.e.levels();
     bot.say(`啟動（${MODE}）｜資料到 ${new Date(bot.last.NQ).toISOString()}｜VAL ${L.val} POC ${L.poc} VAH ${L.vah}｜波動 ${L.vol.toFixed(1)} 倍${bot.e.halted ? "｜⛔ 停機中：" + bot.e.halted : ""}`);
 
-    const eq = (a) => { const x = crypto.createHash("sha256").update(String(a)).digest(), y = crypto.createHash("sha256").update(KEY).digest(); return crypto.timingSafeEqual(x, y); };
-    http.createServer((req, res) => {
-        if (req.method !== "POST" || req.url !== "/bar") { res.writeHead(404); return res.end(); }
-        let body = ""; req.on("data", (c) => { body += c; if (body.length > 2000) req.destroy(); });
-        req.on("end", async () => {
-            try {
-                const j = JSON.parse(body); if (!eq(j.key)) { res.writeHead(403); return res.end(); }
-                if (!["NQ", "ES"].includes(j.s)) throw new Error("s 只能是 NQ 或 ES");
-                const b = { ms: +j.t, o: +j.o, h: +j.h, l: +j.l, c: +j.c, v: +j.v }, isNew = b.ms > bot.last[j.s];
-                res.writeHead(200); res.end("ok");
-                await bot.onBar(j.s, b, String(j.x || "?"));
-                if (isNew) fs.appendFileSync(cacheFile(j.s), [b.ms, b.o, b.h, b.l, b.c, b.v].join(",") + "\n");
-                if (j.s === "NQ") setTimeout(() => bot.drain(true).catch((e) => bot.say("❌ " + e.message)), 4000);   // ES 4 秒內沒到就不等（當作沒確認）
-            } catch (e) { if (!res.headersSent) { res.writeHead(400); res.end(); } console.error("K 棒錯誤：", e.message); }
-        });
-    }).listen(cfg.port, () => console.log(`等待 K 棒：POST http://<你的主機>:${cfg.port}/bar`));
+    barServer({
+        port: cfg.port, key: KEY, onListen: () => console.log(`等待 K 棒：POST http://<你的主機>:${cfg.port}/bar`), onError: (e) => console.error("K 棒錯誤：", e.message),
+        onBar: async (sym, b, contract) => {
+            const isNew = b.ms > bot.last[sym];
+            await bot.onBar(sym, b, contract);
+            if (isNew) fs.appendFileSync(cacheFile(sym), [b.ms, b.o, b.h, b.l, b.c, b.v].join(",") + "\n");
+            if (sym === "NQ") setTimeout(() => bot.drain(true).catch((e) => bot.say("❌ " + e.message)), 4000);   // ES 4 秒內沒到就不等（當作沒確認）
+        }
+    });
     let quiet = false;
     setInterval(() => {
         bot.tick();

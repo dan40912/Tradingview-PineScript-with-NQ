@@ -20,8 +20,9 @@ function mergeBars(...lists) {
     for (const L of lists) for (const b of L) if (!m.has(b.ms)) m.set(b.ms, b);
     return [...m.values()].sort((a, b) => a.ms - b.ms);
 }
-function loadRepo(sym) {
-    const files = fs.readdirSync(DATA).filter((f) => f.startsWith(sym + "_1m_") && f.endsWith(".csv.gz"));
+function loadRepo(sym, since = 0) {          // since：只讀結束日在這之後的檔案（檔名有起訖日），省啟動時間
+    const from = since ? +new Date(since - 864e5).toISOString().slice(0, 10).replace(/-/g, "") : 0;
+    const files = fs.readdirSync(DATA).filter((f) => f.startsWith(sym + "_1m_") && f.endsWith(".csv.gz") && +(/\d{8}-(\d{8})/.exec(f) || [0, 99999999])[1] >= from);
     files.sort((a, b) => (a.includes("continuous") ? 0 : 1) - (b.includes("continuous") ? 0 : 1) || a.localeCompare(b));
     return mergeBars(...files.map((f) => readCsvGz(path.join(DATA, f))));
 }

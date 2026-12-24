@@ -6,6 +6,8 @@
 
 ---
 
+> 🖥️ **桌面 App（左邊看盤、右邊判斷）**：見 [desktop/README.md](desktop/README.md)。
+>
 > 🤖 **自動交易與每日模擬（2026-09 起）**：見 [autotrade/README.md](autotrade/README.md)。
 
 ## 名詞小辭典（先看這個）

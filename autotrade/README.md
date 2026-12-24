@@ -58,6 +58,8 @@ TradingView 1 分K（NQ、ES）──快訊 webhook──▶ live.js ─▶ 引�
 
 ## 自己按下單（不接券商）
 
+最方便的是桌面 App：[desktop/README.md](../desktop/README.md)。
+
 `MODE=paper` 加 `NOTIFY_URL`：訊號成立時送出下單票，有方向、口數、TP、SL、平倉時間和「幾點後不要追」。
 
 ## 每日模擬（收盤後執行一次）
@@ -69,6 +71,8 @@ node autotrade/fetch_yahoo.js && node autotrade/simulate.js
 ```
 
 ## 即時自動交易
+
+> ⚠️ TradingView 的[使用條款](https://www.tradingview.com/policies/)只授權顯示用途，禁止用它的快訊或 webhook 自動產生委託。下面用 TradingView 送 K 棒的做法**只適合紙上觀察**；接 demo／live 下單時，請改用允許程式使用的行情來源送到同一個 `/bar`。
 
 需要一台一直開著的主機，還有 TradingView 付費方案（webhook）和**即時**的 CME 行情。延遲行情會被擋下來，不送單。
 

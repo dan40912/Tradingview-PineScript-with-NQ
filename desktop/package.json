@@ -1,0 +1,16 @@
+{
+  "name": "nq-trade-desk",
+  "productName": "NQ Trade Desk",
+  "version": "0.1.0",
+  "description": "左邊自己選的看盤網頁，右邊交易判斷與下單票",
+  "author": "NQ Trade Desk",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/app.test.js",
+    "pack:win": "node pack.js"
+  },
+  "dependencies": { "cross-spawn": "^7.0.6" },
+  "devDependencies": { "@electron/packager": "^20.3.1", "electron": "45.8.2" }
+}
