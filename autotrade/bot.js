@@ -4,18 +4,21 @@ const { Engine, PaperBroker, n0 } = require("./engine.js");
 const { etOf, tradeKey, hhmm, dash, frontContract } = require("./calendar.js");
 const MIN = 60000;
 
+const tw = (ms) => new Date(ms + 288e5).toISOString().slice(11, 16);
+const ticket = (d) => { const c = frontContract(d.key); return `📋 下單票（自己按）\n${d.dir === 1 ? "BUY" : "SELL"} ${d.qty} 口 MNQ${c[0]}${c[2]} 市價（約 ${d.ref}）\nTP ${d.tp}（限價）\nSL ${d.sl}（停損）\n台灣 ${tw(d.deadline + MIN)} 還沒出場就平倉｜台灣 ${tw(d.ms + MIN)} 後才看到就不要追`; };
+
 class Bot {
     constructor({ cfg, broker = null, stateDir, now = Date.now, notify = () => {} }) {
         Object.assign(this, { cfg, broker, now, notify, dir: stateDir });
         fs.mkdirSync(stateDir, { recursive: true });
         this.e = new Engine(cfg); this.p = new PaperBroker(this.e);
         this.q = { NQ: [], ES: [] }; this.last = { NQ: 0, ES: 0 }; this.live = false; this.wrong = {};
-        this.st = { position: null, streak: 0, cum10: 0, halted: "" };
+        this.st = { position: null, streak: 0, cum10: 0, halted: "", eq: 0, pk: 0 };
         const f = path.join(stateDir, "state.json");
         if (fs.existsSync(f)) this.st = JSON.parse(fs.readFileSync(f, "utf8"));
     }
     save() {
-        Object.assign(this.st, { streak: this.e.streak, cum10: this.e.cum10, halted: this.e.halted });
+        Object.assign(this.st, { streak: this.e.streak, cum10: this.e.cum10, halted: this.e.halted, eq: this.e.eq, pk: this.e.pk });
         const f = path.join(this.dir, "state.json"); fs.writeFileSync(f + ".tmp", JSON.stringify(this.st, null, 1)); fs.renameSync(f + ".tmp", f);
     }
     say(s) {
@@ -33,7 +36,7 @@ class Bot {
         }
         while (j < es.length) this.e.closeBar("ES", es[j++]);
         this.last.NQ = nq.length ? nq[nq.length - 1].ms : 0; this.last.ES = es.length ? es[es.length - 1].ms : 0;
-        Object.assign(this.e, { streak: this.st.streak, cum10: this.st.cum10, halted: this.st.halted });   // 停機狀態用存檔的
+        Object.assign(this.e, { streak: this.st.streak, cum10: this.st.cum10, halted: this.st.halted, eq: this.st.eq || 0, pk: this.st.pk || 0 });   // 停機狀態用存檔的
         this.live = true;
     }
 
@@ -73,11 +76,12 @@ class Bot {
     }
     async act(d) {
         this.say(`${d.kind} → ${d.text}`);
-        if (!d.take || !this.broker) return;
+        if (!d.take) return;
         const age = (this.now() - d.ms) / 1000;
         const block = d.halted ? `已停機（${d.halted}）` : this.flag("STOP") ? "有 STOP 檔" : age > this.cfg.maxSignalAgeSec ? `訊號晚了 ${Math.round(age)} 秒（行情延遲？）`
             : this.wrong.NQ || this.wrong.ES ? "圖表合約不是主力" : this.st.position ? "上一筆還沒確認平倉" : "";
         if (block) return this.say(`沒有送單：${block}`);
+        if (!this.broker) return this.say(ticket(d));      // 沒接券商：送出可以照著按的下單票
         const sym = this.broker.symbol(d.key);
         try {
             if (await this.broker.anyPosition()) return this.say("沒有送單：帳戶裡已經有部位");

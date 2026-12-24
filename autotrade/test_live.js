@@ -30,7 +30,7 @@ const bracketHit = (b) => { const o = S.oso[S.oso.length - 1]; if (!S.pos) retur
         Object.assign(S, { pos: 0, orders: [], oso: [], liq: 0, fail: !!o.fail });
         const dir = o.dir || fs.mkdtempSync(path.join(os.tmpdir(), "bot-")); let t = 0;
         if (o.state) fs.writeFileSync(path.join(dir, "state.json"), JSON.stringify(o.state)); if (o.stop) fs.writeFileSync(path.join(dir, "STOP"), "");
-        const mk = async () => { const br = new Tradovate("demo", {}, url); await br.init(); return new Bot({ cfg, broker: br, stateDir: dir, now: () => t }); };
+        const mk = async () => { const br = new Tradovate("demo", {}, url); await br.init(); return new Bot({ cfg, broker: o.paper ? null : br, stateDir: dir, now: () => t }); };
         const warm = (bot, end) => { const f = (A) => A.filter((b) => b.ms < end && b.ms > end - 45 * 864e5); bot.warm(f(NQ), f(ES)); };
         const inR = (b) => { const k = tradeKey(b.ms); return k >= from && k <= to; }, nq = NQ.filter(inR), es = new Map(ES.filter(inR).map((b) => [b.ms, b]));
         let bot = await mk(); warm(bot, nq[0].ms);
@@ -45,7 +45,7 @@ const bracketHit = (b) => { const o = S.oso[S.oso.length - 1]; if (!S.pos) retur
     const T = []; const ok = (n, c, x = "") => { T.push(!!c); console.log(c ? "✓" : "✗", n, x); };
 
     // 1) 即時流程和模擬的進場相同（9 月）
-    const sim = []; replay(cfg, NQ.filter((b) => b.ms > Date.UTC(2026, 6, 1) && tradeKey(b.ms) <= 20260930), ES.filter((b) => b.ms > Date.UTC(2026, 6, 1) && tradeKey(b.ms) <= 20260930), { decision: (d) => d.take && d.key >= 20260901 && sim.push(d) });
+    const sim = []; replay(cfg, NQ.filter((b) => b.ms > Date.UTC(2026, 6, 1) && tradeKey(b.ms) <= 20260930), ES.filter((b) => b.ms > Date.UTC(2026, 6, 1) && tradeKey(b.ms) <= 20260930), { decision: (d) => d.take && d.key >= 20260901 && sim.push(d) }, { startKey: 20260901 });
     let r = await run(20260901, 20260930);
     ok("9 月：即時流程送出的單數＝模擬", r.S.oso.length === sim.length, `${r.S.oso.length}/${sim.length}`);
     ok("方向、口數相同；參考價差 ≤ 5 點", r.S.oso.every((o, i) => o.action === (sim[i].dir === 1 ? "Buy" : "Sell") && o.orderQty === sim[i].qty && Math.abs(o.bracket1.price - sim[i].tp) <= 5));
@@ -55,6 +55,10 @@ const bracketHit = (b) => { const o = S.oso[S.oso.length - 1]; if (!S.pos) retur
     // 2) 持倉中重開機仍會到時間平倉（9/23 前低多 10:55 進、12:29 時間到）
     r = await run(20260923, 20260923, { restartAt: "2026-09-23690" });
     ok("持倉中重開機 → 沒有重複下單、時間到仍平倉", r.S.oso.length === 2 && r.S.liq === 1 && r.S.pos === 0);
+    // 紙上模式：不碰券商，只送下單票
+    r = await run(20260908, 20260908, { paper: true }); ok("紙上模式 → 3 張下單票、沒有送單", (r.log.match(/下單票/g) || []).length === 3 && !r.S.oso.length);
+    r = await run(20260908, 20260908, { state: { position: null, streak: 0, cum10: 0, halted: "", eq: -2500, pk: 0 } }); ok("回撤超過緩衝 1/3 → 口數減半", r.S.oso.length === 3 && r.S.oso[0].orderQty <= 3, "口數 " + r.S.oso.map((o) => o.orderQty));
+    r = await run(20260908, 20260908, { state: { position: null, streak: 0, cum10: 0, halted: "", eq: -5700, pk: 0 } }); ok("緩衝快用完 → 不送單", !r.S.oso.length && /緩衝快用完/.test(r.log));
     // 3) 不送單的情況
     r = await run(20260908, 20260908, { lag: 60 }); ok("行情延遲 60 秒 → 不送單", !r.S.oso.length && /訊號晚了/.test(r.log));
     r = await run(20260908, 20260908, { stop: true }); ok("有 STOP 檔 → 不送單", !r.S.oso.length && /STOP/.test(r.log));

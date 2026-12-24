@@ -2,7 +2,8 @@
 const { Engine, PaperBroker } = require("./engine.js");
 const { etOf } = require("./calendar.js");
 function replay(cfg, nq, es, hooks = {}, opt = {}) {
-    const e = new Engine(cfg), p = new PaperBroker(e, opt);
+    const e = new Engine(cfg); e.startKey = opt.startKey || 0;
+    const p = new PaperBroker(e, opt);
     let j = 0;
     for (const b of nq) {
         while (j < es.length && es[j].ms < b.ms) e.closeBar("ES", es[j++]);   // 這一分鐘之前的 ES 都已收盤

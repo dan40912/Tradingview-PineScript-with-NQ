@@ -21,18 +21,8 @@ const E = replay(cfg, nq.filter((b) => b.ms >= start && tradeKey(b.ms) <= to), e
         if (inR(d.key)) { day(d.key).dec.push(d); decs.push(d); }
     },
     exit: (d) => { if (inR(d.key)) trades.push(d); }
-});
-// 停機條件只從模擬起始日開始算（暖機期的單不算）
-{
-    let streak = 0, cum = 0, halted = "";
-    for (const d of trades) {
-        d.halted = halted; if (halted) continue;
-        streak = d.reason === "止損" ? streak + 1 : 0; cum += d.pnl10;
-        if (streak >= cfg.haltConsecutiveStops) halted = `連續 ${streak} 筆止損（${dash(d.key)}）`;
-        else if (cum <= -cfg.haltCumLossPer10) halted = `累計 ${n0(cum)}（${dash(d.key)}）`;
-    }
-    var haltInfo = halted;
-}
+}, { startKey: from });
+const haltInfo = (trades.find((t) => t.halted) || {}).halted || E.halted;   // 口數與停機都由引擎從起始日開始算
 const usd = (x) => (x >= 0 ? "+$" : "−$") + n0(Math.abs(x));
 const wk = (k) => "日一二三四五六"[new Date(dash(k) + "T12:00Z").getUTCDay()];
 
@@ -73,7 +63,7 @@ const cut = (T, a, b) => T.filter((t) => t.key >= a && t.key <= b);
 const alive = trades.filter((t) => !t.halted);
 let S = `# 模擬總結：${dash(from)} ～ ${dash(to)}\n\n共 ${days.size} 個交易日。規則見 [00_事先登記](../00_事先登記.md)，由 \`simulate.js\` 自動產生。\n\n## 帳本 A：固定 10 MNQ（主要結論）\n\n${HD}`;
 for (const [n, a, b] of P) S += `| ${n} | ${stat(cut(trades, a, b), p10)}\n`;
-S += `| 全部，每筆再滑 2 點 | ${stat(trades, slip)}\n\n## 帳本 B：上線設定（5 MNQ，波動 ≥ 2 倍改 2 口，含停機）\n\n${HD}`;
+S += `| 全部，每筆再滑 2 點 | ${stat(trades, slip)}\n\n## 帳本 B：上線設定（基準 5 MNQ，隨波動與回撤縮小，含停機）\n\n${HD}`;
 for (const [n, a, b] of P) S += `| ${n} | ${stat(cut(alive, a, b), (t) => t.pnl)}\n`;
 S += `\n停機條件：${haltInfo ? `**觸發：${haltInfo}**，之後 ${trades.length - alive.length} 筆只有紙上、沒有下單。` : "沒有觸發。"}\n\n## 逐月（A）\n\n${HD}`;
 for (const m of Object.keys(months)) S += `| ${m.slice(0, 4)}-${m.slice(4)} | ${stat(trades.filter((t) => Math.floor(t.key / 100) == m), p10)}\n`;

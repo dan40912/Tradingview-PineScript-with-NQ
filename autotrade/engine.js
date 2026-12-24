@@ -30,6 +30,8 @@ class Engine {
         this.open = [];                       // 持倉中的單
         this.day = null;                      // { key, realized10, asia, overnight, badData }
         this.streak = 0; this.cum10 = 0; this.halted = "";
+        this.eq = 0; this.pk = 0;             // 上線設定的累計損益與最高點（決定口數）
+        this.startKey = 0;                    // 這天以前的單不算進口數與停機
         this.observed = [];                   // 指標自己的紀錄（第二層紙上、I2 單獨統計用）
     }
     rollDayState(ms) {
@@ -68,6 +70,13 @@ class Engine {
         return out;
     }
 
+    // 口數＝基準 ÷ 波動倍數（1～3），離高點回撤超過緩衝 1/3 減半、2/3 再減半，最少 1 口
+    size(vol) {
+        const c = this.cfg, v = Math.min(3, Math.max(1, vol || 1)), u = (this.pk - this.eq) / c.accountCushion;
+        const cut = u > 2 / 3 ? 0.25 : u > 1 / 3 ? 0.5 : 1, qty = Math.max(1, Math.round(c.baseContracts / v * cut));
+        const note = [v > 1.05 ? `波動 ${v.toFixed(1)} 倍` : "", cut < 1 ? `回撤 $${n0(this.pk - this.eq)}` : ""].filter(Boolean).join("、");
+        return { qty, note: note && qty < c.baseContracts ? `（${note}，減碼）` : "" };
+    }
     decide(t, ms, price) {
         const c = this.cfg, L = this.levels(), dir = t.dir, vol = L.vol, no = [], yes = [];
         const vw = this.nq.vv > 0 ? this.nq.pv / this.nq.vv : NaN;
@@ -99,15 +108,16 @@ class Engine {
             else if (this.day.realized10 - 2948 * (this.open.length + 1) < -c.dailyLossLimitPer10)
                 no.push(this.open.length ? "已有持倉，再輸一筆會超過每日上限" : `今天已實現 ${n0(this.day.realized10)}（10 口計），再輸一筆會超過每日上限`);
         }
-        const take = no.length === 0, high = vol >= c.highVolMultiple;
+        const take = no.length === 0, sz = this.size(vol), worst = sz.qty * (c.slPoints * 2 + c.costPerContract);
+        const thin = !this.halted && c.accountCushion - (this.pk - this.eq) < worst * 1.5 ? "帳戶緩衝快用完" : "";
         const d = {
             id: ++this.id, key: this.day.key, ms, time: (etOf(ms).m >= 1080 ? "前晚 " : "") + hhmm(ms), kind: t.kind, dir, side, ref: price,
             tp: price + dir * c.tpPoints, sl: price - dir * c.slPoints,
             deadline: this.deadline(ms, ASIA.includes(t.kind)), take, why: yes.join("；"), no: no.join("；"),
-            vol: isNaN(vol) ? null : +vol.toFixed(2), qty: high ? c.highVolContracts : c.baseContracts, halted: this.halted
+            vol: isNaN(vol) ? null : +vol.toFixed(2), qty: sz.qty, halted: this.halted || thin
         };
         d.text = take
-            ? `做${side} ${n2(price)}｜TP ${n2(d.tp)}｜SL ${n2(d.sl)}｜${hhmm(d.deadline)} 前沒結果就平倉｜${d.qty} 口 MNQ${high ? `（波動 ${vol.toFixed(1)} 倍，減碼）` : ""}｜理由：${d.why}`
+            ? `做${side} ${n2(price)}｜TP ${n2(d.tp)}｜SL ${n2(d.sl)}｜${hhmm(d.deadline)} 前沒結果就平倉｜${d.qty} 口 MNQ${sz.note}｜理由：${d.why}`
             : `不做${side}｜看到：${d.why || "—"}｜不做的原因：${d.no}`;
         if (take) { this.open.push(d); if (ASIA.includes(t.kind)) this.day.asia = true; }
         return d;
@@ -125,8 +135,9 @@ class Engine {
         Object.assign(d, { exit: exitPrice, reason, exitMs: ms, pts, pnl10: pts * 20 - this.cfg.costPerContract * 10 });
         d.pnl = d.pnl10 / 10 * d.qty;
         if (this.day && this.day.key === d.key) this.day.realized10 += d.pnl10;
-        if (d.halted) return;                 // 停機後只剩紙上，不再累計
+        if (d.halted || d.key < this.startKey) return;                 // 停機後只剩紙上，不再累計
         this.streak = reason === "止損" ? this.streak + 1 : 0; this.cum10 += d.pnl10;
+        this.eq += d.pnl; this.pk = Math.max(this.pk, this.eq);
         if (this.streak >= this.cfg.haltConsecutiveStops) this.halted = `連續 ${this.streak} 筆止損`;
         else if (this.cum10 <= -this.cfg.haltCumLossPer10) this.halted = `累計虧損 ${n0(this.cum10)}（10 口計）`;
     }
@@ -141,7 +152,7 @@ class Engine {
         const dist = open > L.vah ? open - L.vah : L.val - open;
         s.push(open > L.vah ? `開在價值區上方 ${n0(dist)} 點 → I2 只找空，等收回 ${n0(L.vah)} 之下` : open < L.val ? `開在價值區下方 ${n0(dist)} 點 → I2 只找多，等收回 ${n0(L.val)} 之上` : "開在價值區內 → I2 不做");
         s.push(open > L.pdh ? "已在前日高之上，注意假突破收回做空" : open < L.pdl ? "已在前日低之下，注意破底翻做多" : `前日高 ${n0(L.pdh)}、低 ${n0(L.pdl)} 被掃過再收回才動作`);
-        if (L.vol >= this.cfg.highVolMultiple) s.push(`波動 ${L.vol.toFixed(1)} 倍 → 減為 ${this.cfg.highVolContracts} 口`);
+        const z = this.size(L.vol); s.push(`今天口數 ${z.qty} 口${z.note}`);
         return s.join("；") + "。";
     }
 }
