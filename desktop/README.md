@@ -1,53 +1,88 @@
-# NQ Trade Desk（Windows 桌面 App）
+# NQ Trade Desk（Windows 桌面 App，Rust 版）
 
-左邊是獨立瀏覽器，看盤網址自己貼；右邊告訴你做多、做空或觀望，以及口數、TP、SL、最晚平倉時間和理由。研究用途，不是投資建議。
+左邊是一般的瀏覽器，網址自己貼。右邊按「開始看盤」後，App 會定期截取左邊的畫面，透過你電腦上的 AI 命令列程式（Claude Code 或 Codex）判斷有沒有符合我們的計畫，再告訴你做多、做空或觀望、口數、TP、SL 和理由。研究用途，不是投資建議。
 
 ![畫面](screenshot.png)
 
 ## 安裝
-1. 解壓縮 `NQTradeDesk-win-x64.zip`，執行 `NQTradeDesk.exe`。不用安裝，也不用裝 Chrome 或 Node。
+1. 解壓縮 `NQTradeDesk-win-x64.zip`，執行 `NQTradeDesk.exe`。不用裝 Node 或 Chrome。
 2. Windows 可能跳出「已保護您的電腦」，因為程式沒有買簽章：按「其他資訊」→「仍要執行」。
-3. 上方貼上看盤網址。登入一次，下次打開還在；和你的 Chrome 完全分開。Google 通常不允許在內嵌瀏覽器登入，請改用該網站自己的帳號密碼。
-4. 到「設定」填已經賺多少、離最高點回落多少，口數才會算對。
+3. 需要 Microsoft Edge WebView2，Windows 11 已內建；沒有的話 App 會提示去哪裡下載。
+4. 電腦上要先裝好並登入 [Claude Code](https://code.claude.com/docs/en/setup) 或 Codex，用的是你自己的額度。
 
-## 判斷用的行情（自己選）
+## 使用
+1. 上方貼看盤網址並登入。和你的 Chrome／Edge 分開，登入一次下次還在。
+2. 開 NQ 的 5 分K，掛上「順勢多點」指標；價格軸和 VWAP 要看得到。**圖表要是即時行情**，延遲行情會被擋下。
+3. 「設定」填已經賺多少、離最高點回落多少，口數才會算對。
+4. 按「開始看盤」。預設每根 5 分K 收盤後 6 秒看一次，只在進場時段看（美東 09:30～11:31、18:00～02:01）。
+5. 想先練習：左邊播放過去的行情，「設定」打開「回放練習」。
 
-| 來源 | 即時嗎 | 用途 |
+## 怎麼判斷
+
+| 步驟 | 誰做 | 內容 |
 |---|---|---|
-| Yahoo 免費行情 | 否。2026-12-24 實測 1 分K 落後約 7 小時 | 看計畫、複盤 |
-| 自己的即時行情 | 是，看你的來源 | 照著下單 |
-| 歷史示範 | — | 熟悉畫面，2024-02 以後任何一天 |
+| 看圖 | AI | 讀現價、VWAP、突破和收回，對照六個進場點；畫面上有持倉也讀出來 |
+| 算價位 | 程式 | 價值區、前日高低、波動倍數、口數 |
+| 把關 | 程式 | 時段、方向、有沒有收回、順逆勢、ES 同步、同一種一天一次、每日風險、停機。有一項不過就是「觀望」，並寫出原因 |
+| 出單 | 程式 | TP +55、SL −145、最晚平倉時間。AI 不決定這些數字 |
+| 結算 | 程式 | 之後用 1 分K 核對這筆止盈還是止損，記在「紀錄」 |
 
-右上角一定會標出現在是即時還是落後多久。落後時下單票會標「不要照著下單」，也不會跳通知。
+畫面上如果有你的持倉，會檢查口數、停損、止盈有沒有照計畫。
 
-### 自己的即時行情怎麼送
-讓你的下單軟體在每根 1 分K 收盤時送到 `http://127.0.0.1:8787/bar`（只收這台電腦的連線），NQ 和 ES 都要。密碼在設定頁複製。
+準確度測試：18 張歷史 K 線圖（10 張有訊號、8 張沒有），AI 加程式把關的結論和規則引擎 18 張全部一致。這些圖是自己畫的乾淨圖，價位線都標好；真的看盤網站比較雜，可能會差一些。18 張都是美股早盤的 I2、前高空、前低多；需要 ES 的三個點還沒用圖測過。
+
+## 規則引擎的行情
+只用來算價位、口數和核對 AI，不影響 AI 看圖。
+
+| 來源 | 說明 |
+|---|---|
+| Yahoo 免費行情 | 不用設定。2026-12-24 實測：美股早盤落後約 12 分鐘，清晨那次落後約 7 小時 |
+| 自己的即時行情 | 1 分K 送到 `http://127.0.0.1:8787/bar`。這時 AI 說成立還要規則引擎也同意才出單 |
+| 歷史示範 | 播放 2024-02 以後任何一天 |
 
 ```json
 {"key":"設定頁的密碼","s":"NQ","x":"NQH2027","t":1798088280000,"o":28150,"h":28155,"l":28148.5,"c":28152,"v":120}
 ```
 
-`t` 是那根 K 棒**開始**時間的毫秒數，`x` 是合約代號。不是主力合約會被忽略並提示。請確認你的行情來源允許程式使用。
+NQ 和 ES 都要送。`t` 是那根 K 棒**開始**時間的毫秒數，`x` 是合約代號。
 
-## AI 第二意見
-選 Claude Code 或 Codex，設定多久問一次。App 會呼叫這台電腦上已登入的命令列程式，用的是你自己的額度。只送出價位、K 棒和規則判斷，不送左邊的網頁內容和你的帳戶資料。意見只顯示，不會改下單票。
-
-## 不會做的事
-- 不讀取左邊網頁，也不在上面點 BUY／SELL。TradingView 的[使用條款](https://www.tradingview.com/policies/)只授權顯示用途，禁止拿它的圖表、快訊、webhook 做自動交易或自動產生委託；而且點網頁無法確認口數、TP、SL 有沒有真的掛上。
-- 要自動下單，走券商 API：`autotrade/live.js` 已經有 Tradovate 模擬帳戶的版本。
+## 要知道的事
+- **不會自動下單，也不會點左邊的網頁。**
+- **截圖會傳給你選的 AI 公司。** 只截左邊瀏覽器；上面有帳號或餘額請先收起來。帳戶設定的金額不會傳。
+- **TradingView 條款**：[使用條款](https://www.tradingview.com/policies/)只授權顯示用途，禁止把它的資料用在自動交易和演算法判斷。定期截圖給 AI 判斷有違反的風險，要不要用在 TradingView 上請自己決定；其他看盤網站也請先看條款。
+- 需要 ES 同步的三個點（早盤夜低多、亞洲前低多、亞洲VAL多），畫面上要看得到 ES 圖或指標的 ES 確認標籤，否則不出單。
+- 資料存在 `%LOCALAPPDATA%\NQTradeDesk`：設定、AI 紀錄、出單當下的截圖。
 
 ## 開發
 
 ```bash
-cd desktop && npm install && node node_modules/electron/install.js
+cargo run
 ```
 ```bash
-npm start
-```
-```bash
-npm run pack:win
+./pack.sh
 ```
 
-- `main.js` 視窗和左邊瀏覽器；`panel/` 右邊面板；`ai.js` 呼叫 AI 命令列；判斷引擎是 `../autotrade/advisor.js`，也可以單獨在命令列用：`node autotrade/advisor.js --once`。
-- 測試：`node autotrade/test_advisor.js`（13 項）、`npm test`（16 項，會開真的 App，需要 playwright）。
-- 還沒測過：在真的 Windows 上執行、TradingView 登入、真的即時行情來源。
+| 檔案 | 內容 |
+|---|---|
+| `src/app.rs`、`src/shot.rs` | 視窗、左邊瀏覽器、截圖、排程 |
+| `src/ai.rs` | 給 AI 的計畫和格式、呼叫命令列程式 |
+| `src/judge.rs` | 把關、出單、檢查持倉、結算 |
+| `src/indicator.rs`、`engine.rs`、`advisor.rs` | 指標和規則引擎 |
+| `src/runner.rs`、`data.rs`、`cal.rs` | 行情來源、時間和換月 |
+| `ui/` | 網址列和右邊面板 |
+
+測試：
+
+```bash
+cargo test --release
+```
+```bash
+node tests/parity_ref.js > /tmp/ref.json && PARITY_REF=/tmp/ref.json cargo test --release --test parity -- --nocapture
+```
+```bash
+cargo build --release --features testhook && xvfb-run -a -s "-screen 0 1500x960x24" node tests/tools/ui.test.js
+```
+
+- 和 JS 版引擎對帳：約 105 萬根 K 棒、1,288 個決策、4,814 個畫面狀態完全相同。
+- AI 準確度：`examples/eval.rs`（會用到你的 AI 額度）。
+- 還沒測過：真的 Windows 上的視窗和截圖、TradingView 登入、登入後的 Codex。Windows 版只在 Wine 上測過引擎、呼叫命令列和啟動。

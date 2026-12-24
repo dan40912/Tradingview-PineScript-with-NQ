@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-Hant" data-view="panel">
+<head><meta charset="utf-8"><title>NQ Trade Desk</title><link rel="stylesheet" href="panel.css"></head>
+<body class="side">
+<div id="split" role="separator" aria-label="調整面板寬度"></div>
+<aside id="panel">
+  <nav role="tablist"><button role="tab" data-t="now" aria-selected="true">看盤</button><button role="tab" data-t="log">紀錄</button><button role="tab" data-t="set">設定</button></nav>
+  <div class="err" id="err" hidden></div>
+  <div class="page" id="p-now">
+    <div class="card go" id="go">
+      <button class="pri big" id="start">開始看盤</button>
+      <div class="row2"><label>AI<select id="cli"><option value="claude">Claude Code</option><option value="codex">Codex</option></select></label>
+      <label>多久看一次<select id="every"><option value="5">每根 5 分K 收盤</option><option value="1">每 1 分鐘</option><option value="15">每 15 分鐘</option><option value="30">每 30 分鐘</option></select></label></div>
+      <p id="mon" role="status"></p>
+      <button id="again" hidden>現在再看一次</button>
+      <p class="mut">開始後會定期截取左邊的畫面，傳給你選的 AI 判斷。畫面上如果有帳號或餘額，請先收起來。</p>
+    </div>
+    <div id="n-ai"></div><div id="n-tk"></div>
+    <div class="src" id="src"><b id="srcName">規則引擎：讀取行情中…</b><span id="srcText"></span></div>
+    <div id="n-rule"></div>
+  </div>
+  <div class="page" id="p-log" hidden></div>
+  <div class="page" id="p-set" hidden>
+    <div class="card">
+      <h2>看盤</h2>
+      <label class="rad"><input type="checkbox" id="sessionOnly"><span><b>只在進場時段看</b><small>美東 09:30～11:31、18:00～02:01；其他時間不問 AI，省用量</small></span></label>
+      <label class="rad"><input type="checkbox" id="practice"><span><b>回放練習</b><small>左邊在播過去的行情時打開：不檢查現在時間，單子標「練習」，不算進成績</small></span></label>
+      <label class="rad"><input type="checkbox" id="notify"><span><b>有新訊號時提醒</b><small>閃工作列並發出提示音</small></span></label>
+    </div>
+    <form class="card" id="fFeed">
+      <h2>規則引擎用的行情</h2>
+      <p class="mut">算價值區、前日高低、波動和口數，也用來核對 AI。</p>
+      <label class="rad"><input type="radio" name="kind" value="yahoo"><span><b>Yahoo 免費行情</b><small>不用設定，但會落後；AI 看左邊畫面不受影響</small></span></label>
+      <label class="rad"><input type="radio" name="kind" value="local"><span><b>自己的即時行情</b><small>由你的下單軟體把 1 分K 送到這台電腦</small></span></label>
+      <div class="sub" data-k="local"><label>連接埠<input name="port" type="number" min="1024" max="65535"></label><p class="mut">送到 <code id="feedUrl"></code></p><button type="button" id="copyKey">複製密碼</button></div>
+      <label class="rad"><input type="radio" name="kind" value="demo"><span><b>歷史示範</b><small>播放過去一天，熟悉畫面用</small></span></label>
+      <div class="sub row2" data-k="demo"><label>日期<input name="demoDay" type="date" min="2024-02-15"></label><label>每秒幾根<input name="demoSpeed" type="number" min="1" max="60"></label></div>
+      <button class="pri wide">套用</button>
+    </form>
+    <form class="card" id="fAcct">
+      <h2>帳戶</h2>
+      <label>到現在已經賺多少（美元，虧損填負數）<input name="earned" type="number" step="1"></label>
+      <label>現在離歷史最高點回落多少（美元）<input name="below" type="number" min="0" step="1"></label>
+      <label>基準口數（MNQ）<input name="base" type="number" min="1" max="10"></label>
+      <p class="mut">按下後從今天重新記帳。</p>
+      <button class="pri wide">重新記帳</button>
+    </form>
+    <div class="card"><h2>左邊瀏覽器</h2><button class="wide" id="clear">清除登入資料</button><p class="mut" id="ver"></p></div>
+  </div>
+  <footer>只給判斷，不會替你下單，也不是投資建議。這套規則在 11/12 之後的測試是虧損的。</footer>
+</aside>
+<script src="desk.js"></script><script src="panel.js"></script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+[package]
+name = "nq-trade-desk"
+version = "0.2.0"
+edition = "2021"
+description = "左邊瀏覽器、右邊 AI 看盤判斷（研究用途）"
+publish = false
+
+[[bin]]
+name = "NQTradeDesk"
+path = "src/main.rs"
+
+[dependencies]
+flate2 = "1"
+getrandom = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tao = "0.38"
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
+wry = { version = "0.58", features = ["linux-body"] }
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_System_Diagnostics_Debug"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+cairo-rs = { version = "0.22", features = ["png"] }
+gtk = "0.19"
+webkit2gtk = { version = "3.1", features = ["v2_40"] }
+
+[features]
+testhook = []
+
+[profile.release]
+opt-level = 2
+strip = true
+panic = "abort"
+
+[build-dependencies]
+winresource = "0.1"
