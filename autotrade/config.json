@@ -1,7 +1,7 @@
 {
   "tpPoints": 55,
   "slPoints": 145,
-  "baseContracts": 5,
+  "baseContracts": 4,
   "accountCushion": 6000,
   "accountDailyLoss": 3000,
   "costPerContract": 4.8,

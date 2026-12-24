@@ -63,7 +63,7 @@ const cut = (T, a, b) => T.filter((t) => t.key >= a && t.key <= b);
 const alive = trades.filter((t) => !t.halted);
 let S = `# 模擬總結：${dash(from)} ～ ${dash(to)}\n\n共 ${days.size} 個交易日。規則見 [00_事先登記](../00_事先登記.md)，由 \`simulate.js\` 自動產生。\n\n## 帳本 A：固定 10 MNQ（主要結論）\n\n${HD}`;
 for (const [n, a, b] of P) S += `| ${n} | ${stat(cut(trades, a, b), p10)}\n`;
-S += `| 全部，每筆再滑 2 點 | ${stat(trades, slip)}\n\n## 帳本 B：上線設定（基準 5 MNQ，隨波動與回撤縮小，含停機）\n\n${HD}`;
+S += `| 全部，每筆再滑 2 點 | ${stat(trades, slip)}\n\n## 帳本 B：上線設定（基準 ${cfg.baseContracts} MNQ，隨波動與回撤縮小，含停機）\n\n${HD}`;
 for (const [n, a, b] of P) S += `| ${n} | ${stat(cut(alive, a, b), (t) => t.pnl)}\n`;
 S += `\n停機條件：${haltInfo ? `**觸發：${haltInfo}**，之後 ${trades.length - alive.length} 筆只有紙上、沒有下單。` : "沒有觸發。"}\n\n## 逐月（A）\n\n${HD}`;
 for (const m of Object.keys(months)) S += `| ${m.slice(0, 4)}-${m.slice(4)} | ${stat(trades.filter((t) => Math.floor(t.key / 100) == m), p10)}\n`;
