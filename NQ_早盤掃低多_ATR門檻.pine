@@ -1,0 +1,69 @@
+//@version=6
+// 早盤掃低多＋ATR 門檻（配合「順勢多點 v18.1」使用）。研究用途，不是投資建議。
+// 用在 NQ／MNQ 當月合約的 5 分K，要開「延長時段」（ETH）。規則與回測：research/multi_indicator/README.md
+indicator("NQ 早盤掃低多＋ATR門檻", "掃低多", overlay = true, max_labels_count = 200, max_lines_count = 200)
+
+float atrMin = input.float(20, "ATR 門檻（點），低於就不做", minval = 0, step = 1)
+int   rsiMin = input.int(50, "RSI 要大於", minval = 0, maxval = 100)
+float tpPts  = input.float(55, "止盈（點）", minval = 1)
+float slPts  = input.float(145, "止損（點）", minval = 1)
+int   waitN  = input.int(3, "限價單等幾根 5 分K（3＝15 分鐘）", minval = 1, maxval = 12)
+
+bool is5 = timeframe.isminutes and timeframe.multiplier == 5
+if barstate.islast and not is5
+    runtime.error("請切到 5 分K")
+
+// ---- 四個條件 ----
+float atr = ta.atr(14)
+float rsi = ta.rsi(close, 14)
+[stLine, stDir] = ta.supertrend(3, 10)
+bool  stUp = stDir < 0
+float lo7 = ta.lowest(low, 7)
+var float swL = na                          // 最近的 5 分擺動低點：左右各 3 根都沒有更低
+if not na(lo7) and low[3] == lo7
+    swL := low[3]
+bool sweep = low < swL and close > swL      // 跌破擺動低，同一根收回上面
+
+// 進場時間（美東）09:35～11:30，跳過 09:58～10:02
+int  mm = hour(time_close, "America/New_York") * 60 + minute(time_close, "America/New_York")
+bool inTime = mm >= 575 and mm <= 690 and not (mm >= 598 and mm <= 602)
+// 暴衝：最近 30 分鐘任一根 5 分K 收盤差 ≥ 250 點就不做
+bool shock = ta.highest(math.abs(close - close[1]), 6) >= 250
+bool atrOk = atr >= atrMin
+bool sig = barstate.isconfirmed and sweep and rsi > rsiMin and stUp and atrOk and inTime and not shock
+
+// ---- 顯示 ----
+plot(swL, "擺動低", color = color.new(color.gray, 30), style = plot.style_stepline)
+plot(stLine, "Supertrend", color = stUp ? color.new(color.green, 40) : color.new(color.red, 40))
+var string last = "今天還沒有訊號"
+var int day = 0
+int dk = year(time_close, "America/New_York") * 10000 + month(time_close, "America/New_York") * 100 + dayofmonth(time_close, "America/New_York")
+if dk != day
+    day := dk
+    last := "今天還沒有訊號"
+if sig
+    string t = str.format_time(time_close, "HH:mm", "America/New_York")
+    last := t + " 限價買 " + str.tostring(close, format.mintick) + "｜TP " + str.tostring(close + tpPts, format.mintick) + "｜SL " + str.tostring(close - slPts, format.mintick)
+    label.new(bar_index, low, "BUY 掃低多\n限價 " + str.tostring(close, format.mintick) + "\nTP " + str.tostring(close + tpPts, format.mintick) + "\nSL " + str.tostring(close - slPts, format.mintick), style = label.style_label_up, color = color.green, textcolor = color.white, tooltip = "跌破 5 分擺動低 " + str.tostring(swL, format.mintick) + " 後收回；RSI " + str.tostring(rsi, "#.0") + "；Supertrend 向上；ATR " + str.tostring(atr, "#.0"))
+    line.new(bar_index, close, bar_index + waitN, close, color = color.blue, width = 2)
+    line.new(bar_index, close + tpPts, bar_index + waitN, close + tpPts, color = color.green)
+    line.new(bar_index, close - slPts, bar_index + waitN, close - slPts, color = color.red)
+bgcolor(inTime and not atrOk ? color.new(color.gray, 90) : na, title = "ATR 太低，不做")
+
+// ---- 右上角資訊表（給人和 AI 看）----
+var table tb = table.new(position.top_right, 2, 7, bgcolor = color.new(color.black, 20), border_width = 1, border_color = color.gray)
+row(int r, string a, string b, color c) =>
+    table.cell(tb, 0, r, a, text_color = color.white, text_halign = text.align_left)
+    table.cell(tb, 1, r, b, text_color = c, text_halign = text.align_left)
+if barstate.islast
+    color g = color.lime
+    color x = color.orange
+    row(0, "ATR(14) ≥ " + str.tostring(atrMin), str.tostring(atr, "#.0") + (atrOk ? "　可以做" : "　全部不做"), atrOk ? g : x)
+    row(1, "RSI(14) > " + str.tostring(rsiMin), str.tostring(rsi, "#.0"), rsi > rsiMin ? g : x)
+    row(2, "Supertrend(10,3)", stUp ? "向上" : "向下", stUp ? g : x)
+    row(3, "5 分擺動低", str.tostring(swL, format.mintick), color.white)
+    row(4, "時間（美東）", inTime ? "可進場" : "不進場", inTime ? g : x)
+    row(5, "30 分內暴衝", shock ? "有，不做" : "無", shock ? x : g)
+    row(6, "掃低多", last, color.white)
+
+alertcondition(sig, "掃低多 BUY", "NQ 早盤掃低多：限價買 {{close}}，TP +55，SL -145，15 分鐘沒成交就取消")
