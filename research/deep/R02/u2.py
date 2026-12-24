@@ -42,6 +42,9 @@ def solve(ap, au, ad, w, pol):
                         for k in range(len(w)): v += w[k] * step(V, e, dd, q, ap[k], au[k], ad[k])
                     if v > bv + 1e-9: bv, bq = v, q
                 N[a, b] = bv; best[t, a, b] = bq
+        for a in range(NE):                              # 紅隊抓到：最高點至少 $0，不可能的格子要借用最近的可行格，不能當 0
+            m = int(-(-CUSH + ST * a) / ST)
+            for b in range(min(max(m, 0), ND)): N[a, b] = N[a, m] if m < ND else 0.0; best[t, a, b] = best[t, a, m] if m < ND else 0
         V = N
     return V[int(CUSH / ST), 0], best
 @njit(cache=True)
@@ -91,7 +94,7 @@ def boot(pol, shift, usevol, reps=2000, seed=1):
     rg = np.random.default_rng(seed); s = np.zeros(3); nd = len(allday)
     for _ in range(reps):
         e = pk = 0.0; t = 0; st = 2
-        for blk in range(13):
+        for blk in range(40):                            # 紅隊抓到：13 塊平均只有 224 筆，要抽到滿 250 筆
             j = rg.integers(0, nd - 20)
             for dday in allday[j:j+20]:
                 d0 = e

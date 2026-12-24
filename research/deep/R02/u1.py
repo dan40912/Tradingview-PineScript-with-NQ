@@ -28,12 +28,12 @@ for nm, d in [("QQQ 1999～2011（估計）", tr), ("QQQ 2012～2023", q[(q.date
     out.append(f"| {nm} | {len(d)} | {e['現行']:.3f} | {e['A']:.3f} | {e['B']:.3f} | {100*(1-e['A']/e['現行']):+.1f} | {100*(1-e['B']/e['現行']):+.1f} | {c[0]:.2f}／{c[1]:.2f}／{c[2]:.2f} |")
 ok = {m: R["QQQ 2012～2023"][m] <= .95 * R["QQQ 2012～2023"]["現行"] and all(R[f"NQ {k}"][m] < R[f"NQ {k}"]["現行"] for k in ("S1", "S2", "S3")) for m in "AB"}
 out += ["", f"判定：A {'通過' if ok['A'] else '不通過'}、B {'通過' if ok['B'] else '不通過'}", "", "係數（log）：A " + "、".join(f"{k} {v:+.3f}" for k, v in fa.params.items()) + f"｜B " + "、".join(f"{k} {v:+.3f}" for k, v in fb.params.items()) + f"｜現行偏差 {bias:+.3f}"]
-P = pred(n); n["pB"] = np.exp(P["B"]) * n.open; n["pM"] = np.exp(P["現行"]) * n.open
+P = pred(n); n["pA"] = np.exp(P["A"]) * n.open; n["pB"] = np.exp(P["B"]) * n.open; n["pM"] = np.exp(P["現行"]) * n.open
 ev = every(g); ev = ev[ev.seg.isin(["S1", "S2", "S3"])].merge(n[["i", "pB", "pM"]], on="i"); r = run(g, ev); ev["pts"], ev["why"] = r[:, 0], r[:, 1]
 for c, lab in (("pB", "用 B 預測的振幅分五組"), ("pM", "用現行 10 天平均分五組")):
     ev["q"] = pd.qcut(ev[c], 5, labels=False); out += ["", f"「每天都做」（多空各半）{lab}", "| 組 | 預測振幅中位（點） | 筆數 | 止盈 | 止損 | 時間出場 | 每筆淨點（t） |", "|---|---:|---:|---:|---:|---:|---:|"]
     for k, x in ev.groupby("q"): out.append(f"| {k+1} | {x[c].median():.0f} | {len(x)} | {(x.why==1).mean()*100:.0f}% | {(x.why==2).mean()*100:.0f}% | {(x.why==3).mean()*100:.0f}% | {x.pts.mean()-2.4:+.1f}（{D.tday(x.pts-2.4, x.i):.2f}） |")
-sx = six(); sx = sx[sx.seg.isin(["S1", "S2", "S3"])].merge(n[["i", "pB"]], on="i"); sx["q"] = pd.qcut(sx.pB, 3, labels=False)
-out += ["", "六點依 B 預測振幅分三組（只看，不設標準）", "| 組 | 筆數 | 勝率 | 時間出場 | 每筆淨點（t） |", "|---|---:|---:|---:|---:|"]
+sx = six(); sx = sx[sx.seg.isin(["S1", "S2", "S3"])].merge(n[["i", "pA"]], on="i"); sx["q"] = pd.qcut(sx.pA, 3, labels=False)
+out += ["", "六點依 A 預測振幅分三組（只看，不設標準；原本用 B，但亞洲單進場時還不知道 09:30 的跳空，紅隊抓到後改用 A）", "| 組 | 筆數 | 勝率 | 時間出場 | 每筆淨點（t） |", "|---|---:|---:|---:|---:|"]
 for k, x in sx.groupby("q"): out.append(f"| {['小','中','大'][k]} | {len(x)} | {(x.pts>2.4).mean()*100:.0f}% | {(x.why==3).mean()*100:.0f}% | {x.pts.mean()-2.4:+.1f}（{D.tday(x.pts-2.4, x.i):.2f}） |")
 save("u1", out)
