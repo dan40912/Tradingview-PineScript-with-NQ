@@ -26,7 +26,7 @@ O, H, L, C, VW, LV, REF, F = scale(g); ei = {d: i for i, d in enumerate(e.dates)
 vol = g.adr / pd.Series(g.adr).rolling(250, min_periods=60).median().shift(1).to_numpy()      # 原規則「波動 ≥1.2 倍」改成和過去一年比
 DD, eDD = LV - REF, eLV - eREF; cost = 2.4 * F
 ok = g.trad & (J >= 0) & np.isfinite(DD).all(1) & np.isfinite(eDD).all(1) & np.isfinite(vol); days = np.where(ok)[0]; yr = np.array([YR.index(int(d[:4])) for d in g.dates])
-pc = np.array([C[g.prev[i], 930 + g.last[g.prev[i]]] * F[i] / F[g.prev[i]] if g.prev[i] >= 0 and np.isfinite(F[g.prev[i]]) else np.nan for i in range(len(g.dates))]); gap = np.nan_to_num(O[:, 930] - pc)
+pc = np.array([C[g.prev[i], 930 + g.last[g.prev[i]]] * F[i] / F[g.prev[i]] if g.prev[i] >= 0 and np.isfinite(F[g.prev[i]]) else np.nan for i in range(len(g.dates))]); gap = np.nan_to_num(O[:, 930] - pc); gapA = np.nan_to_num(REF[:, 5] - pc)      # gapA：亞洲盤進場前就知道的 18:00 跳空
 @njit(cache=True)
 def ibrk(O, H, L, C, val, vah, ph, pl):
     """順勢突破 IB30（combo docs/11 規則 2）：回傳 (進場, 方向, 停損距離)。"""
@@ -54,11 +54,11 @@ def bt(O, H, L, C, e, d, sl):
         last = C[s]
     return d * (last - p)
 @njit(parallel=True, cache=True)
-def run(P, days, O, H, L, C, VW, eH, eL, eC, REF, DD, eREF, eDD, vol):
+def run(P, PA, days, O, H, L, C, VW, eH, eL, eC, REF, DD, eREF, eDD, vol):
     out = np.zeros((P.shape[0], len(days), 7, 3))
     for r in prange(P.shape[0]):
         for x in range(len(days)):
-            i, j = days[x], P[r, x]; a, b = REF[i] + DD[j], eREF[i] + eDD[j]
+            i, j, ja = days[x], P[r, x], PA[r, x]; a, b = REF[i] + DD[j], eREF[i] + eDD[j]; a[5:] = REF[i, 5:] + DD[ja, 5:]; b[5:] = eREF[i, 5:] + eDD[ja, 5:]
             es, di = D.day_events(O[i], H[i], L[i], C[i], VW[i], a, O[i, 930], vol[i], eH[i], eL[i], eC[i], b, True)
             for k in range(6):
                 if es[k] < 0: continue
@@ -69,16 +69,18 @@ def run(P, days, O, H, L, C, VW, eH, eL, eC, REF, DD, eREF, eDD, vol):
             if s >= 0: p, q = bt(O[i], H[i], L[i], C[i], s, d, sl), bt(O[i], H[i], L[i], C[i], s, -d, sl); out[r, x, 6, 0] = 1; out[r, x, 6, 1] = p; out[r, x, 6, 2] = (p - q) / 2
     return out
 # 假價位：同一年、跳空大小相近（五組）的日子之間對調
-rng = np.random.default_rng(1); grp = np.zeros(len(days), int)
+# 亞洲盤的兩個價位用 18:00 的跳空分組（2026-12-24 第 4 輪修正：原本用隔天 09:30 的跳空，進場時還不知道）
+rng = np.random.default_rng(1); grp = np.zeros(len(days), int); gA = np.zeros(len(days), int)
 for y in set(yr[days]):
-    w = np.where(yr[days] == y)[0]; grp[w] = y * 10 + pd.qcut(pd.Series(gap[days][w]).rank(method="first"), 5, labels=False).to_numpy()
+    w = np.where(yr[days] == y)[0]; grp[w] = y * 10 + pd.qcut(pd.Series(gap[days][w]).rank(method="first"), 5, labels=False).to_numpy(); gA[w] = y * 10 + pd.qcut(pd.Series(gapA[days][w]).rank(method="first"), 5, labels=False).to_numpy()
 tot = np.zeros((N + 1, 7, 3)); real = None
 for c in range(0, N + 1, 50):
-    P = np.tile(days, (min(50, N + 1 - c), 1))
+    P = np.tile(days, (min(50, N + 1 - c), 1)); PA = P.copy()
     for r in range(len(P)):
         if c + r:
             for q in np.unique(grp): w = np.where(grp == q)[0]; P[r, w] = rng.permutation(days[w])
-    o = run(P, days, O, H, L, C, VW, eH, eL, eC, REF, DD, eREF, eDD, vol); real = o[0] if c == 0 else real; tot[c:c+len(P)] = o.sum(1)
+            for q in np.unique(gA): w = np.where(gA == q)[0]; PA[r, w] = rng.permutation(days[w])
+    o = run(P, PA, days, O, H, L, C, VW, eH, eL, eC, REF, DD, eREF, eDD, vol); real = o[0] if c == 0 else real; tot[c:c+len(P)] = o.sum(1)
 fc = cost[days]; T = [f"資料 {a}～{b}，可考 {len(days)} 天，假價位 {N} 次。單位：點（已換算成 ADR 255 點的大小；1 點＝0.39% ADR）", "| 項目 | 筆數 | 勝率 | 每筆淨點（t） | 方向優勢（t） | 假價位方向優勢 | p | " + " | ".join(map(str, YR)) + " | 判定 |", "|---|---:|---:|---:|---:|---:|---:|" + "---:|" * len(YR) + "---|"]
 for nm, ks in [("**主考：六點合併**", range(6)), ("**主考：I2 v1**", [0]), ("**主考：順勢突破 IB30**", [6])] + [(k, [n + 1]) for n, k in enumerate(D.KINDS[1:])]:
     z = real[:, list(ks)]; m = z[..., 0] > 0; dd = np.repeat(np.arange(len(days))[:, None], len(list(ks)), 1)[m]; net = (z[..., 1] - fc[:, None])[m]; ed = z[..., 2][m]; y = yr[days][dd]
