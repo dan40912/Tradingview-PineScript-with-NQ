@@ -140,7 +140,8 @@ class Engine {
         this.streak = reason === "止損" ? this.streak + 1 : 0; this.cum10 += d.pnl10;
         this.pk = Math.max(this.pk, this.eq + (d.mfe || 0) * 2 * d.qty);   // 最高點含持倉中的浮盈（較嚴格）
         this.eq += d.pnl; this.pk = Math.max(this.pk, this.eq);
-        if (this.streak >= this.cfg.haltConsecutiveStops) this.halted = `連續 ${this.streak} 筆止損`;
+        if (this.eq >= this.cfg.profitGoal) this.halted = `已達標 +$${n0(this.eq)}，可以出金`;
+        else if (this.streak >= this.cfg.haltConsecutiveStops) this.halted = `連續 ${this.streak} 筆止損`;
         else if (this.cum10 <= -this.cfg.haltCumLossPer10) this.halted = `累計虧損 ${n0(this.cum10)}（10 口計）`;
     }
 

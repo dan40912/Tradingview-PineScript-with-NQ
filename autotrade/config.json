@@ -4,6 +4,7 @@
   "baseContracts": 4,
   "accountCushion": 6000,
   "accountDailyLoss": 3000,
+  "profitGoal": 9000,
   "costPerContract": 4.8,
   "dailyLossLimitPer10": 3000,
   "shockPoints": 250,

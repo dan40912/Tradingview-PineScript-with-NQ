@@ -59,6 +59,7 @@ const bracketHit = (b) => { const o = S.oso[S.oso.length - 1]; if (!S.pos) retur
     r = await run(20260908, 20260908, { paper: true }); ok("紙上模式 → 3 張下單票、沒有送單", (r.log.match(/下單票/g) || []).length === 3 && !r.S.oso.length);
     r = await run(20260908, 20260908, { state: { position: null, streak: 0, cum10: 0, halted: "", eq: -2500, pk: 0 } }); ok("回撤超過緩衝 1/3 → 口數減半", r.S.oso.length === 3 && r.S.oso[0].orderQty <= 3, "口數 " + r.S.oso.map((o) => o.orderQty));
     r = await run(20260908, 20260908, { state: { position: null, streak: 0, cum10: 0, halted: "", eq: -5700, pk: 0 } }); ok("緩衝快用完 → 不送單", !r.S.oso.length && /緩衝快用完/.test(r.log));
+    r = await run(20260908, 20260908, { state: { position: null, streak: 0, cum10: 0, halted: "", eq: 8990, pk: 8990 } }); ok("賺到 $9,000 → 停止下單", r.S.oso.length >= 1 && r.S.oso.length < 3 && /停機：已達標/.test(r.log) && /^已達標/.test(r.st.halted), "送出 " + r.S.oso.length);
     // 3) 不送單的情況
     r = await run(20260908, 20260908, { lag: 60 }); ok("行情延遲 60 秒 → 不送單", !r.S.oso.length && /訊號晚了/.test(r.log));
     r = await run(20260908, 20260908, { stop: true }); ok("有 STOP 檔 → 不送單", !r.S.oso.length && /STOP/.test(r.log));

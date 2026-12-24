@@ -9,6 +9,7 @@ const die = (s) => { console.error(s); process.exit(1); };
 if (process.argv.includes("--resume")) {
     const f = path.join(DIR, "state.json"); if (!fs.existsSync(f)) die("沒有狀態檔");
     const s = JSON.parse(fs.readFileSync(f)); console.log("原本停機原因：", s.halted || "（沒有停機）");
+    if (/^已達標/.test(s.halted)) { Object.assign(s, { eq: 0, pk: 0 }); console.log("已達標：損益和最高點歸零，開始新的一輪。請先確認出金後帳戶的回撤上限還是 $" + cfg.accountCushion); }
     Object.assign(s, { halted: "", streak: 0, cum10: 0 }); fs.writeFileSync(f, JSON.stringify(s, null, 1)); console.log("已恢復"); process.exit(0);
 }
 const KEY = process.env.FEED_KEY || die("請設定 FEED_KEY（自己取一串 16 字以上的密碼，TradingView 指標裡填同一串）");

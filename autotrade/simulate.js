@@ -74,7 +74,7 @@ const why = {}; for (const d of decs) if (!d.take) { const r = d.no.replace(/[\d
 S += `\n## 看到但不做的 ${decs.filter((d) => !d.take).length} 次\n\n| 原因 | 次數 |\n|---|---:|\n` + Object.entries(why).sort((a, b) => b[1] - a[1]).map(([a, b]) => `| ${a} | ${b} |`).join("\n") + "\n";
 const obs = E.observed.filter((t) => inR(t.key) && !require("./calendar.js").isRoll(t.key) && t.why);
 const o = (T, f) => stat(T.map((t) => ({ ...t, reason: t.why === "移動停損" ? "止損" : t.why })), f);
-S += `\n## 只列示，不下單\n\n${HD}| I2 單獨（10 MNQ） | ${o(obs.filter((t) => t.kind === "I2"), (t) => t.pnl)}\n| 第二層 C1／TD10（5 MNQ，止損含移動停損） | ${o(obs.filter((t) => t.tier === 2), (t) => t.pnl)}\n`;
+S += `\n## 只列示，不下單\n\n${HD}| I2 單獨（10 MNQ） | ${o(obs.filter((t) => t.kind === "I2"), (t) => t.pnl)}\n| 開盤動能 C1（5 MNQ，止損含移動停損） | ${o(obs.filter((t) => t.kind === "C1"), (t) => t.pnl)}\n| C1，11/12 以後 | ${o(obs.filter((t) => t.kind === "C1" && t.key >= 20261112), (t) => t.pnl)}\n| 趨勢日 TD10（5 MNQ） | ${o(obs.filter((t) => t.kind === "TD10"), (t) => t.pnl)}\n`;
 S += `\n## 逐筆\n\n| 日期 | 點 | 方向 | 進場 | TP | SL | 出場 | 結果 | 10 口 | 上線設定 |\n|---|---|---|---|---:|---:|---|---|---:|---:|\n` + trades.map((d) => `| ${dash(d.key)} | ${d.kind} | ${d.side} | ${d.time} ${n2(d.entry)} | ${n2(d.tp)} | ${n2(d.sl)} | ${hhmm(d.exitMs)} ${n2(d.exit)} | ${d.reason} | ${usd(d.pnl10)} | ${d.halted ? "停機" : `${d.qty} 口 ${usd(d.pnl)}`} |`).join("\n") + "\n";
 fs.writeFileSync(path.join(OUT, "summary.md"), S);
 console.log(S);
