@@ -19,6 +19,7 @@ S = {}                                                     # 名稱 → {標的:
 spy = Z["SPY"]; y = rd("TNX").close.reindex(spy.index).ffill(); rb = (y.shift(1) / 100 / 252 - 8 * (y - y.shift(1)) / 100).fillna(0).to_numpy(); rs = spy.cc.fillna(0).to_numpy(); ix = spy.index.to_numpy(); mon = np.array([x[:7] for x in ix]); n = len(ix)
 last = np.zeros(n, int); c = 0
 for i in range(n - 1, -1, -1): c = 1 if i == n - 1 or mon[i] != mon[i + 1] else c + 1; last[i] = c
+last[mon == mon[-1]] = 99                                # 紅隊抓到：最後一個月還沒過完，不能當成月底
 dr = lambda w, i: w * (1 + rs[i]) / (w * (1 + rs[i]) + (1 - w) * (1 + rb[i]))
 a, w, dev = np.zeros(n), .6, np.zeros(n)
 for i in range(n):
@@ -68,4 +69,7 @@ out += ["", "V1a 多空：" + "、".join(f"{n} {pool({k: v[v.s == s] for k, v in
 out += ["V2 其他天數（1999～2023）：" + "、".join(f"{L} 天 {f(pool(m, 'x', '1999-01-01', '2023-12-31'), 63)}" for L, m in X2.items())]
 out += ["V3 四格方向（QQQ 1999～2004 平均基點）：" + "、".join(f"{n} {cellm[k]:+.1f}" for k, n in ((0, "昨跌＋夜跌"), (1, "昨跌＋夜漲"), (2, "昨漲＋夜跌"), (3, "昨漲＋夜漲")))]
 out += ["V5 鄰近參數（1999～2023）：" + "、".join(f"{h} 倍 {f(pool(m, 'x', '1999-01-01', '2023-12-31'), 5)}、未減對照 {pool(m, 'raw', '1999-01-01', '2023-12-31').mean():+.1f}" for h, m in X5.items()) + f"；0.3 倍未減對照 {pool(S['V5'], 'raw', '1999-01-01', '2023-12-31').mean():+.1f}"]
+eq = lambda c, a0, b0: pd.concat([v[(v.index >= a0) & (v.index <= b0)][c] for v in S["V5"].values()]).sort_index()
+def cl(x): h = x.groupby(level=0).agg(["sum", "size"]); m = h["sum"].sum() / h["size"].sum(); r = h["sum"] - m * h["size"]; return f"{m:+.1f}（{m / (np.sqrt((r**2).sum()) / h['size'].sum()):.2f}、{len(x)} 筆）"
+out += ["", "V5 更正（紅隊抓到：先把同一天平均，會把只有一檔觸發的日子放大；進場時並不知道另一檔會不會觸發）。改成每筆等重：" + "、".join(f"{p} {cl(eq('x', a0, b0))}" for p, a0, b0 in P[:4]) + f"；1999～2023 未減對照 {cl(eq('raw', '1999-01-01', '2023-12-31'))} → 證據不足"]
 open(os.path.join(HERE, "out_daily.md"), "w").write("\n".join(out) + "\n"); print("\n".join(out))
