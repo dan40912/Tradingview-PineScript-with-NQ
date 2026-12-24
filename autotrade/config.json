@@ -3,6 +3,7 @@
   "slPoints": 145,
   "baseContracts": 5,
   "accountCushion": 6000,
+  "accountDailyLoss": 3000,
   "costPerContract": 4.8,
   "dailyLossLimitPer10": 3000,
   "shockPoints": 250,

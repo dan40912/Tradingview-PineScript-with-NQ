@@ -8,13 +8,14 @@ const days = [...new Set(NQ.map((b) => tradeKey(b.ms)))].filter((k) => k <= END)
 const clip = (v) => Math.min(3, Math.max(1, v || 1));
 const usd = (x) => (x < 0 ? "−$" : "+$") + n0(Math.abs(x));
 
+let mfe = 0;                      // 上一次 exitOf 的最大浮盈
 function exitOf(d, tp, sl) {      // 回傳 [點數, 最大逆向]
-    let mae = 0;
+    let mae = 0; mfe = 0;
     for (let i = at.get(d.ms); i < NQ.length; i++) {
         const b = NQ[i], s = d.dir, e = d.ref;
         if (b.ms > d.deadline) return [s * (b.o - e), mae];
         const bad = s === 1 ? e - b.l : b.h - e, good = s === 1 ? b.h - e : e - b.l;
-        mae = Math.max(mae, bad);
+        mae = Math.max(mae, bad); mfe = Math.min(tp, Math.max(mfe, good));
         if (bad >= sl) { const g = -s * (b.o - e), loss = b.ms > d.ms && g > sl ? g : sl; return [-loss, loss]; }
         if (good >= tp) return [tp, mae];
         if (b.ms === d.deadline) return [s * (b.c - e), mae];
@@ -28,7 +29,7 @@ const X = {
 const T = {};
 for (const [n, f] of Object.entries(X)) T[n] = D.map((d) => {
     const v = clip(d.vol), [tp, sl] = f(v), [p, mae] = exitOf(d, tp, sl);
-    return { key: d.key, v, p, mae };
+    return { key: d.key, v, p, mae, mfe };
 });
 function mult(mode, t, st, cushion) {
     let q = mode === "S0" ? 1 : 1 / t.v;
@@ -58,7 +59,8 @@ S += all.map((a) => `| ${a.x} | ${a.m} | ${a.r.map(cell).join(" | ")} |`).join("
 // ---- 帳戶存活 ----
 let seed = 1;
 const rnd = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
-function survive(tr, mode, base, cushion, edge) {
+// strict＝最高點含浮盈，且單日（含浮虧）到 −$3,000 強平、當天停止
+function survive(tr, mode, base, cushion, edge, strict) {
     const mean = tr.reduce((s, t) => s + t.p - 2.4, 0) / tr.length;
     const by = new Map(days.map((k) => [k, []]));
     for (const t of tr) by.get(t.key).push({ ...t, p: t.p - mean * (1 - edge) });
@@ -67,10 +69,15 @@ function survive(tr, mode, base, cushion, edge) {
         const s = { eq: 0, pk: 0, pk0: 0, run: 0 }; let dead = false;
         for (let d = 0, j = 0; d < 250 && !dead; d++) {
             if (d % 20 === 0) j = Math.floor(rnd() * (L.length - 20));
+            const d0 = s.eq;
             for (const t of L[j++]) {
+                if (strict && s.eq - d0 <= -3000) break;
                 const q = Math.max(1, Math.round(base * mult(mode, t, s, cushion)));
+                if (strict) s.pk0 = s.pk = Math.max(s.pk, s.eq + q * t.mfe * 2);
                 if (s.eq - q * t.mae * 2 <= s.pk0 - cushion) { dead = true; break; }
-                const pnl = q * (t.p * 2 - 4.8); s.eq += pnl;
+                let pnl = q * (t.p * 2 - 4.8);
+                if (strict && s.eq - d0 - q * t.mae * 2 <= -3000) pnl = -3000 - (s.eq - d0) - q * 4.8;
+                s.eq += pnl;
                 if (pnl > 0) s.run = 0; else s.run++;
             }
             s.pk = Math.max(s.pk, s.eq); s.pk0 = s.pk;
@@ -79,6 +86,12 @@ function survive(tr, mode, base, cushion, edge) {
     }
     fin.sort((a, b) => a - b);
     return `${(bust / 50).toFixed(0)}%／${usd(fin[2500])}`;
+}
+if (process.argv.includes("--strict")) {
+    let R = "# 帳戶存活（你的帳戶規則，嚴格版）\n\n單日 −$3,000 強平；從最高點（含浮盈）回落 $6,000 出局；250 個交易日；5,000 次重排。每格是「出局機率／損益中位數」。由 `risk_study.js --strict` 產生。\n\n| 做法 | 基準口數 | 歷史優勢 | 優勢打對折 | 沒有優勢 |\n|---|---:|---|---|---|\n";
+    for (const [n, m] of [["固定口數", "S0"], ["隨波動與回撤縮小", "S3"]]) for (const b of [3, 4, 5, 6, 7])
+        R += `| ${n} | ${b} | ${[1, 0.5, 0].map((e) => survive(T["55/145（現行）"], m, b, 6000, e, true)).join(" | ")} |\n`;
+    fs.writeFileSync(path.join(__dirname, "03_帳戶存活_嚴格版.md"), R); console.log(R); process.exit(0);
 }
 const best = all[0];
 const C = [["現行 55/145 S0", "55/145（現行）", "S0"], ["55/145 S1", "55/145（現行）", "S1"], ["55/145 S3", "55/145（現行）", "S3"], [`挑中：${best.x} ${best.m}`, best.x, best.m]];

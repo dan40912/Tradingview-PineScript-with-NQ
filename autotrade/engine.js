@@ -36,7 +36,7 @@ class Engine {
     }
     rollDayState(ms) {
         const k = tradeKey(ms);
-        if (!this.day || this.day.key !== k) this.day = { key: k, realized10: 0, asia: false, overnight: 0, badData: false };
+        if (!this.day || this.day.key !== k) this.day = { key: k, realized10: 0, realized: 0, asia: false, overnight: 0, badData: false };
     }
     // 上一個美股盤中時段缺的根數
     missingRth() { const r = this.rth; return !r ? 0 : r.key !== this.day.key ? r.last - 570 + 1 - r.n : this.prevMissing || 0; }
@@ -109,7 +109,8 @@ class Engine {
                 no.push(this.open.length ? "已有持倉，再輸一筆會超過每日上限" : `今天已實現 ${n0(this.day.realized10)}（10 口計），再輸一筆會超過每日上限`);
         }
         const take = no.length === 0, sz = this.size(vol), worst = sz.qty * (c.slPoints * 2 + c.costPerContract);
-        const thin = !this.halted && c.accountCushion - (this.pk - this.eq) < worst * 1.5 ? "帳戶緩衝快用完" : "";
+        const thin = !this.halted && c.accountCushion - (this.pk - this.eq) < worst * 1.5 ? "帳戶緩衝快用完"
+            : !this.halted && this.day.realized - this.open.reduce((s, x) => s + x.qty * (c.slPoints * 2 + c.costPerContract), 0) - worst < -c.accountDailyLoss * 0.9 ? "再輸一筆會接近單日強平線" : "";
         const d = {
             id: ++this.id, key: this.day.key, ms, time: (etOf(ms).m >= 1080 ? "前晚 " : "") + hhmm(ms), kind: t.kind, dir, side, ref: price,
             tp: price + dir * c.tpPoints, sl: price - dir * c.slPoints,
@@ -134,9 +135,10 @@ class Engine {
         const pts = d.dir * (exitPrice - d.entry);
         Object.assign(d, { exit: exitPrice, reason, exitMs: ms, pts, pnl10: pts * 20 - this.cfg.costPerContract * 10 });
         d.pnl = d.pnl10 / 10 * d.qty;
-        if (this.day && this.day.key === d.key) this.day.realized10 += d.pnl10;
+        if (this.day && this.day.key === d.key) { this.day.realized10 += d.pnl10; if (!d.halted) this.day.realized += d.pnl; }
         if (d.halted || d.key < this.startKey) return;                 // 停機後只剩紙上，不再累計
         this.streak = reason === "止損" ? this.streak + 1 : 0; this.cum10 += d.pnl10;
+        this.pk = Math.max(this.pk, this.eq + (d.mfe || 0) * 2 * d.qty);   // 最高點含持倉中的浮盈（較嚴格）
         this.eq += d.pnl; this.pk = Math.max(this.pk, this.eq);
         if (this.streak >= this.cfg.haltConsecutiveStops) this.halted = `連續 ${this.streak} 筆止損`;
         else if (this.cum10 <= -this.cfg.haltCumLossPer10) this.halted = `累計虧損 ${n0(this.cum10)}（10 口計）`;
@@ -160,7 +162,7 @@ class Engine {
 // 紙上成交：掛著的 OCO（TP＋SL），同一分鐘都碰到算 SL
 class PaperBroker {
     constructor(engine, opt = {}) { this.e = engine; this.gapFill = opt.gapFill !== false; }
-    fill(d, price) { d.entry = price; d.entryMs = d.ms; d.mae = 0; }
+    fill(d, price) { d.entry = price; d.entryMs = d.ms; d.mae = 0; d.mfe = 0; }
     onBar(b) {
         const done = [];
         for (const d of [...this.e.open]) {
@@ -171,6 +173,7 @@ class PaperBroker {
             else if (L ? b.h >= d.tp : b.l <= d.tp) { x = d.tp; why = "止盈"; }
             else if (b.ms === d.deadline) { x = b.c; why = "時間到"; }
             d.mae = Math.max(d.mae, L ? d.entry - b.l : b.h - d.entry);
+            d.mfe = Math.min(this.e.cfg.tpPoints, Math.max(d.mfe, L ? b.h - d.entry : d.entry - b.l));
             if (why) { this.e.closed(d, x, why, b.ms); done.push(d); }
         }
         return done;
