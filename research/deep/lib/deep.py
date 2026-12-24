@@ -120,17 +120,18 @@ def _va(h, l, c, v, bin_, frac, alloc):
 
 
 def levels(g, bin_=5.0, frac=0.70, alloc=0):
-    """每天可用的前日價位：欄位 0 VAL、1 VAH、2 前日高、3 前日低、4 夜盤低。"""
+    """每天可用的前日價位：欄位 0 VAL、1 VAH、2 前日高、3 前日低、4 夜盤低、5 前日低（亞洲用）、6 VAL（亞洲用）。"""
     n = len(g.dates)
     s = slice(RTH, RTH + 390)
     va = np.array([_va(g.H[i, s], g.L[i, s], g.C[i, s], g.V[i, s], bin_, frac, alloc) if g.has[i] else (np.nan,) * 3 for i in range(n)])
-    out = np.full((n, 5), np.nan)
+    out = np.full((n, 7), np.nan)
     for i in range(n):
         j = g.prev[i]
         if j < 0:
             continue
         out[i, 0], out[i, 1] = va[j, 0], va[j, 2]
         out[i, 2], out[i, 3] = np.nanmax(g.H[j, s]), np.nanmin(g.L[j, s])
+        out[i, 5], out[i, 6] = out[i, 3], out[i, 0]
         on = g.L[i, :RTH]
         if np.isfinite(on).any():
             out[i, 4] = np.nanmin(on)
@@ -219,7 +220,7 @@ def day_events(O, H, L, C, vw, lev, op, vol, eH, eL, eC, elev, eok):
     es[1], di[1] = s, -1
     s = sig_sweep(H, L, C, lev[3], 1, False)
     es[2], di[2] = s, 1
-    for k, col, asia in ((3, 4, False), (4, 3, True), (5, 0, True)):
+    for k, col, asia in ((3, 4, False), (4, 5, True), (5, 6, True)):
         s = sig_sweep(H, L, C, lev[col], 1, asia)
         if s >= 0:
             q = sig_sweep(eH, eL, eC, elev[col], 1, asia) if eok else -1
