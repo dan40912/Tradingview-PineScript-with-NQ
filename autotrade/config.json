@@ -1,0 +1,16 @@
+{
+  "tpPoints": 55,
+  "slPoints": 145,
+  "baseContracts": 5,
+  "highVolMultiple": 2.0,
+  "highVolContracts": 2,
+  "costPerContract": 4.8,
+  "dailyLossLimitPer10": 3000,
+  "shockPoints": 250,
+  "minOvernightBars": 700,
+  "maxMissingRthBars": 15,
+  "haltConsecutiveStops": 3,
+  "haltCumLossPer10": 8700,
+  "maxSignalAgeSec": 20,
+  "port": 8080
+}

@@ -1,0 +1,10 @@
+//@version=5
+// 把每根收盤的 1 分K 送給 autotrade/live.js。NQ、ES 各開一張 1 分鐘圖（單一合約，延長交易時段），各建一個快訊。
+indicator("NQ/ES 1 分K 傳送", shorttitle="Bar feed", overlay=true)
+key = input.string("", "FEED_KEY（和主機相同）")
+if barstate.islast and (not timeframe.isminutes or timeframe.multiplier != 1)
+    runtime.error("請用 1 分鐘圖")
+s = str.contains(syminfo.ticker, "NQ") ? "NQ" : str.contains(syminfo.ticker, "ES") ? "ES" : "?"
+f(x) => str.tostring(x, "0.00")
+if barstate.isconfirmed and barstate.isrealtime
+    alert('{"key":"' + key + '","s":"' + s + '","x":"' + syminfo.ticker + '","t":' + str.tostring(time, "0") + ',"o":' + f(open) + ',"h":' + f(high) + ',"l":' + f(low) + ',"c":' + f(close) + ',"v":' + str.tostring(nz(volume), "0") + '}', alert.freq_once_per_bar_close)
