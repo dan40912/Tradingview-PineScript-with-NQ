@@ -1,0 +1,21 @@
+"""補充：(1) 廣度合併的假價位 p (2)「每天只算一次」在 IB30 的天生偏差 (3) Y1C 的一致率拆開看、跳動單位、只取一致的 (4) 登記規則怎麼數失敗。"""
+from rt5 import *
+o = ["## 廣度（進場當下 ≥ n 家 減 < n 家），和 300 次假價位比", "| 資料 | n | 真的差 | 假價位平均（5%～95%） | p | 達到門檻的那組：真、假價位平均、p |", "|---|---:|---:|---|---:|---|"]; Z = [np.load(f"{R5}/null_{s}.npz") for s in COINS]; E = np.stack([z["E"] for z in Z]).astype(int); d = np.stack([z["d"] for z in Z]); X = np.stack([z["X"] for z in Z]).astype(float); ERA = np.stack([z["era"] for z in Z])
+CN = np.zeros(E.shape, int)
+for q in (1, -1):
+    a = np.where((E >= 0) & (d == q), E, 99999)
+    for k in range(10): CN[k] += np.where(d[k] == q, (a <= E[k][None]).sum(0), 0)
+for lab, w in (("Y1A", ERA == "Y1A"), ("2017～2023", np.isin(ERA, ["R4", "Y1B"])), ("合併", ERA != "")):
+    for n in (2, 3, 4, 5):
+        h = (E >= 0) & w[:, None]; hi, lo = h & (CN >= n), h & (CN < n); f = lambda m: np.where(m, X, 0).sum((0, 2)) / m.sum((0, 2)); a = f(hi); v = a - f(lo); p = lambda u: (1 + (u[1:] >= u[0]).sum()) / len(u); o.append(f"| {lab} | {n} | {v[0]:+.1f} | {v[1:].mean():+.1f}（{np.quantile(v[1:],.05):+.1f}～{np.quantile(v[1:],.95):+.1f}） | {p(v):.3f} | {a[0]:+.1f}、{a[1:].mean():+.1f}、{p(a):.3f} |")
+T = load(); T["b0"] = T.groupby(["date", "d"]).e.rank(method="max"); q = T[T.b0 >= 4]; o.append(f"\n合併 ≥4 家：淨 {q.net.mean():+.1f}（t {D.tday(q.net.to_numpy(), q.date.to_numpy()):.2f}）；≥2 家：淨 {T[T.b0>=2].net.mean():+.1f}（t {D.tday(T[T.b0>=2].net.to_numpy(), T[T.b0>=2].date.to_numpy()):.2f}）")
+Q = [np.load(f"{R5}/ibnull_{s}.npz") for s in COINS]; XX = np.stack([z["X"] for z in Q]); e2 = np.stack([z["era"] for z in Q]); o += ["", "## IB30「每天只算一次（各幣平均）」的天生偏差（假價位 200 次）"]
+for lab, w in (("Y1A", e2 == "Y1A"), ("全部", e2 != "")):
+    import warnings; warnings.simplefilter("ignore"); Y = np.where(w[:, None], XX, np.nan); pl = np.nanmean(Y, (0, 2)); da = np.nanmean(np.nanmean(Y, 0), 1); o.append(f"- {lab}：每筆平均 真 {pl[0]:+.1f}／假 {pl[1:].mean():+.1f}；每天各幣平均 真 {da[0]:+.1f}／假 {da[1:].mean():+.1f} → 這種寫法天生少 {pl[1:].mean()-da[1:].mean():.1f} 點")
+import runpy; sys.argv = ["y1c.py", "none"]
+src = open(os.path.join(HERE, "..", "y1c.py")).read().split('if sys.argv[1] == "c":')[0].replace("from common5 import *", ""); ns = dict(globals()); ns["__name__"] = "y1c_part"; open(f"{R5}/y1c_part.py", "w").write("import os, sys\nsys.path.insert(0, %r)\nfrom common5 import *\n" % os.path.join(HERE, "..") + src); sys.path.insert(0, R5); import y1c_part as Y
+g = Y.nq(); a = mk("NQ", g.dates, g.O, g.H, g.L, g.C, g.V); a.prev = g.prev.copy(); a.trad = g.trad; k = np.isfinite(g.adr) & (g.prev >= 0); b = Y.from_bars("NQ", g.dates, *Y.agg(g, 5), 5); b.trad = g.trad; b.prev = g.prev.copy(); A = i2_trades(a, ok=k); B, v5, h5 = Y.trades(b, k); m = A.merge(B, on="date", how="outer", suffixes=("", "5")); bo = m.d.notna() & m.d5.notna(); o += ["", "## Y1C 的「80% 一致」拆開看（NQ）", f"- 兩邊都有訊號 {bo.sum()} 天，其中方向相同 {(m.d==m.d5).sum()} 天、進場同一分鐘 {((m.d==m.d5)&(m.e==m.e5)).sum()} 天、進場差 5～10 分鐘 {((m.d==m.d5)&(m.e!=m.e5)&((m.e-m.e5).abs()<=10)).sum()} 天；只有 1 分 K 有 {(m.d5.isna()).sum()} 天、只有 5 分 K 有 {(m.d.isna()).sum()} 天", f"- 同方向一致率（不管哪一分鐘）{100*(m.d==m.d5).sum()/len(m):.0f}%；同一天的方向優勢相關 {np.corrcoef(m.x[bo], m.x5[bo])[0,1]:.2f}；方向優勢 1 分 K {A.x.mean():+.1f}（t {D.tstat(A.x):.2f}）、5 分 K {B.x.mean():+.1f}（t {D.tstat(B.x):.2f}）"]
+Dt = pd.read_csv(f"{W}/stocks/5m.csv.gz"); C = pd.read_csv(f"{W}/cache/y1c.csv"); full = Dt.groupby("date").sym.nunique(); r = Dt[(Dt.time >= "09:30") & (Dt.time < "16:00")].groupby(["sym", "date"]).agg(h=("high", "max"), l=("low", "min")); rg = (r.h - r.l).groupby("sym").mean(); tk = .01 / rg * 255.2; o.append(f"- 99 檔的跳動單位（$0.01）換成縮放點：中位數 {tk.median():.2f}，大於 5 點格子的有 {(tk>5).sum()} 檔（{'、'.join(tk[tk>5].index)}）")
+C = C[(C.date >= "2026-10-16") & (C.date != "2026-11-27")]; C = C.assign(tk=C.sym.map(tk)); f = lambda q: fm(q).replace(" | ", " "); o.append(f"- Y1C 只算跳動 ≤ 1 點的股票：{f(C[C.tk<=1])}；> 1 點：{f(C[C.tk>1])}")
+C["b0"] = C.groupby(["date", "d"]).e.rank(method="max"); o.append("- Y1C 依進場當下已有同方向訊號的檔數：" + "、".join(f"{l} {f(C[w])}" for l, w in (("1～5", C.b0 <= 5), ("6～15", (C.b0 > 5) & (C.b0 <= 15)), ("16 以上", C.b0 > 15)))); w = C[C.e == C.groupby("date").e.transform("min")].groupby("date").x.mean(); o.append(f"- Y1C 每天只取最早進場的那幾筆：{w.mean():+.1f}（t {D.tstat(w):.2f}、{len(w)} 天）")
+out("out_b9.md", o)
