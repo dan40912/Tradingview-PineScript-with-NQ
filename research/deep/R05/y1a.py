@@ -34,5 +34,5 @@ else:
         F = []
         for s, z in Z.items(): r = z["real"][:, ks]; m = r[..., 0] > 0; F.append(pd.DataFrame({"sym": s, "date": np.repeat(z["dates"][:, None], len(ks), 1)[m], "x": r[..., 2][m], "net": r[..., 1][m] - 2.4}))
         T = pd.concat(F); t = sum(z["tot"][:, ks].sum(1) for z in Z.values()); v = t[:, 2] / t[:, 0]; p = (1 + (v[1:] >= v[0]).sum()) / len(v); m, tt, *_ = st(T.x, T.date); out.append(line(nm, T, f"{v[1:].mean():+.1f}（{np.quantile(v[1:],.05):+.1f}～{np.quantile(v[1:],.95):+.1f}）、{p:.3f}")); J[nm] = judge(m, tt, T.net.mean(), p) if len(ks) == 1 and ks[0] == 0 else f"t {tt:.2f}"
-        out += [line(f"　{u}", T[T.date.str[:4] == u]) for u in ("2024", "2025", "2026")] + ([line(f"　{s}", T[T.sym == s]) for s in COINS] if ks in ([0], [6]) else []) + [line("　每天只算一次（各幣平均）", T.groupby("date")[["x", "net"]].mean().reset_index())]
+        out += [line(f"　{u}", T[T.date.str[:4] == u]) for u in ("2024", "2025", "2026")] + ([line(f"　{s}", T[T.sym == s]) for s in COINS] if ks in ([0], [6]) else []) + [line("　每天只算一次（各幣平均；會偷看，不可引用）", T.groupby("date")[["x", "net"]].mean().reset_index())]
     save("out_y1a.md", out + ["", "判定：" + "、".join(f"{k} {v}" for k, v in J.items())])

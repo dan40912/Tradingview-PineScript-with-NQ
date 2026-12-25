@@ -12,7 +12,7 @@ def bars5(sym, d):
     return from_bars(sym, ds.astype("U10"), *R, 5)
 @njit(cache=True)
 def shock5(S, e):
-    k = [S[x] for x in range(max(0, e - 31), e) if np.isfinite(S[x])]; m = 0.0
+    k = [S[x] for x in range(max(0, e - 30), e) if np.isfinite(S[x])]; m = 0.0
     for j in range(len(k) - 1): m = max(m, abs(k[j + 1] - k[j]))
     return m
 @njit(cache=True)
@@ -46,17 +46,18 @@ def agg(g, m):
     return first(R[0]), np.nanmax(R[1], 2), np.nanmin(R[2], 2), last(R[3]), np.where(np.isfinite(R[4]).any(2), np.nansum(R[4], 2), np.nan)
 if sys.argv[1] == "c":
     g = nq(); a = mk("NQ", g.dates, g.O, g.H, g.L, g.C, g.V); a.prev = g.prev.copy(); k = np.isfinite(g.adr); A = i2_trades(a, ok=k & (g.prev >= 0)); b = from_bars("NQ", g.dates, *agg(g, 5), 5); b.trad = g.trad; a.trad = g.trad; A = i2_trades(a, ok=k & (g.prev >= 0)); b.prev = g.prev.copy(); B, *_ = trades(b, k & (g.prev >= 0)); m = A.merge(B, on="date", how="outer", suffixes=("", "5")); same = ((m.d == m.d5) & (m.e == m.e5)).sum(); agr = same / len(m); out = [f"NQ 5 分 K 做法 vs 1 分 K：1 分 K {len(A)} 筆、5 分 K {len(B)} 筆，日期、方向、進場都相同 {same}／{len(m)} ＝ {agr*100:.0f}% → {'可以考' if agr >= .9 else '只當參考'}", f"方向優勢 1 分 K {A.x.mean():+.1f}、5 分 K {B.x.mean():+.1f}", ""]
-    Dt = pd.read_csv(ST + "5m.csv.gz"); Dt = Dt[Dt.date <= "2026-12-23"]; G = [bars5(s, q) for s, q in Dt.groupby("sym")]; full = max(G, key=lambda g: len(g.dates)).dates; T = []; rng = np.random.default_rng(5); base = None; tot = np.zeros((1001, 3))
+    Dt = pd.read_csv(ST + "5m.csv.gz"); Dt = Dt[Dt.date <= "2026-12-23"]; late = Dt[(Dt.time > "13:00") & (Dt.time < "16:00")].groupby("date").size(); Dt = Dt[Dt.date.isin(late.index) | (Dt.time < "13:00")];   # 半天日的 13:00 收盤競價不算（核對代理抓到）
+    G = [bars5(s, q) for s, q in Dt.groupby("sym")]; full = max(G, key=lambda g: len(g.dates)).dates; T = []; rng = np.random.default_rng(5); base = None; tot = np.zeros((1001, 3))
     days = [d for d in full if all(d in set(g.dates) for g in G) and all(g.trad[list(g.dates).index(d)] and np.isfinite(g.adr[list(g.dates).index(d)]) for g in G)]; P = np.vstack([np.arange(len(days))] + [rng.permutation(len(days)) for _ in range(1000)])
     for g in G:
         q, val, vah = trades(g, np.isfinite(g.adr)); T.append(q); i = np.searchsorted(g.dates, days); tot += many(g.o[i], g.h[i], g.l[i], g.c[i], g.S[i], g.op[i], val[i] - g.op[i], vah[i] - g.op[i], P)
     T = pd.concat(T); T.to_csv(f"{W}/cache/y1c.csv", index=False); Q = T[T.date.isin(days)]; assert len(Q) == tot[0, 0] and abs(Q.x.sum() - tot[0, 2]) < 1e-6; v = tot[:, 2] / tot[:, 0]; p = (1 + (v[1:] >= v[0]).sum()) / 1001; m, t, *_ = st(Q.x, Q.date)
-    out += [f"{len(G)} 檔、{len(days)} 個共同交易日（{days[0]}～{days[-1]}）"] + HD + [line("**I2 v1（主考 Y1C）**", Q, f"{v[1:].mean():+.1f}（{np.quantile(v[1:],.05):+.1f}～{np.quantile(v[1:],.95):+.1f}）、{p:.3f}"), line("　做空", Q[Q.d == -1]), line("　做多", Q[Q.d == 1]), line("　每天只算一次", Q.groupby("date")[["x", "net"]].mean().reset_index())] + [line(f"　{k}", w) for k, w in Q.groupby(Q.date.str[:7])]
+    out += [f"{len(G)} 檔、{len(days)} 個共同交易日（{days[0]}～{days[-1]}）"] + HD + [line("**I2 v1（主考 Y1C）**", Q, f"{v[1:].mean():+.1f}（{np.quantile(v[1:],.05):+.1f}～{np.quantile(v[1:],.95):+.1f}）、{p:.3f}"), line("　做空", Q[Q.d == -1]), line("　做多", Q[Q.d == 1]), line("　每天只算一次（會偷看，不可引用）", Q.groupby("date")[["x", "net"]].mean().reset_index())] + [line(f"　{k}", w) for k, w in Q.groupby(Q.date.str[:7])]
     save("out_y1c.md", out + ["", f"判定：Y1C {judge(m, t, Q.net.mean(), p)}{'' if agr >= .9 else '（只當參考）'}"])
 else:
     def coarse(sym, ds, O, H, L, C, V, prev=None, ok=None):
         """O..V：天 × 7 根小時線（最後一根半小時）。第一根收回區內 → 10:30 進，抱到 11:30 那根收盤。"""
-        r = np.nanmax(H, 1) - np.nanmin(L, 1); n = len(ds); full = np.isfinite(C[:, 3:]).any(1); adr = np.full(n, np.nan); q = []; j = -1; R = []
+        r = np.nanmax(H, 1) - np.nanmin(L, 1); n = len(ds); full = np.isfinite(C[:, 4:]).any(1); adr = np.full(n, np.nan); q = []; j = -1; R = []
         for i in range(n):
             if len(q) >= 10: adr[i] = np.mean(q[-10:])
             p = j if prev is None else prev[i]
@@ -79,5 +80,5 @@ else:
             ds = np.array(sorted(d.date.unique())); i = np.searchsorted(ds, d.date); k = d.time.map(slot).to_numpy(); R = []
             for c in ("open", "high", "low", "close", "volume"): A = np.full((len(ds), 7), np.nan); A[i, k] = d[c]; R.append(A)
             T.append(coarse(s, ds, *R))
-        T = pd.concat(T); T.to_csv(f"{W}/cache/y1d.csv", index=False); m, t, *_ = st(T.x, T.date); J = "成功" if t >= 2 and T.net.mean() > 0 else "失敗" if m <= 0 or m + 1.96 * abs(m / t) < 4 / 2.552 else "還不夠"; out += ["", f"## 考試：{T.sym.nunique()} 檔美股小時線"] + hd + [L("**粗版 I2（主考 Y1D）**", T), L("　做空", T[T.d == -1]), L("　做多", T[T.d == 1])] + [L(f"　{y}", T[T.date.str[:4] == y]) for y in ("2024", "2025", "2026")] + [L("　每天只算一次", T.groupby("date")[["x", "net"]].mean().reset_index()), "", f"判定：Y1D {J}"]
+        T = pd.concat(T); T.to_csv(f"{W}/cache/y1d.csv", index=False); m, t, *_ = st(T.x, T.date); J = "成功" if t >= 2 and T.net.mean() > 0 else "失敗" if m <= 0 or m + 1.96 * abs(m / t) < 4 / 2.552 else "還不夠"; out += ["", f"## 考試：{T.sym.nunique()} 檔美股小時線"] + hd + [L("**粗版 I2（主考 Y1D）**", T), L("　做空", T[T.d == -1]), L("　做多", T[T.d == 1])] + [L(f"　{y}", T[T.date.str[:4] == y]) for y in ("2024", "2025", "2026")] + [L("　每天只算一次（會偷看，不可引用）", T.groupby("date")[["x", "net"]].mean().reset_index()), "", f"判定：Y1D {J}"]
     save("out_y1d.md", out)
